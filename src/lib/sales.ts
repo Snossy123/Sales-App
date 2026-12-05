@@ -249,8 +249,13 @@ export function serviceContractPrintPath(
 export function usesServiceContractPrint(invoice: SalesInvoice): boolean {
   if (invoice.contract_kind === 'ownership_transfer') return false
   const lines = invoice.lines ?? []
-  const hasDeviceLine = lines.some((line) => !isServiceInvoiceLine(line))
-  if (hasDeviceLine) return false
+  const hasNewDeviceSaleLine = lines.some(
+    (line) =>
+      !isServiceInvoiceLine(line) &&
+      line.line_contract_kind !== 'subscription_renewal' &&
+      !(invoice.contract_kind === 'mixed' && Boolean(line.renewal_type)),
+  )
+  if (hasNewDeviceSaleLine) return false
   return invoice.contract_kind === 'mixed' || lines.some((line) => isServiceInvoiceLine(line))
 }
 

@@ -49,6 +49,62 @@ describe('usesServiceContractPrint', () => {
       ),
     ).toBe(false)
   })
+
+  it('prints the service receipt for a combined service contract with subscription renewal', () => {
+    expect(
+      usesServiceContractPrint(
+        invoice({
+          contract_kind: 'mixed',
+          lines: [
+            {
+              id: 1,
+              line_type: 'device',
+              line_contract_kind: 'subscription_renewal',
+              renewal_type: 'annual',
+              product_unit_id: 9,
+              description: 'تجديد اشتراك سنوي',
+              unit_price: 825,
+            },
+            { id: 2, line_type: 'service', service_id: 4, description: 'رسوم تركيب', unit_price: 150 },
+          ],
+        }),
+      ),
+    ).toBe(true)
+  })
+
+  it('keeps standalone subscription renewal contracts on the renewal contract print', () => {
+    expect(
+      usesServiceContractPrint(
+        invoice({
+          contract_kind: 'subscription_renewal',
+          lines: [
+            {
+              id: 1,
+              line_type: 'device',
+              line_contract_kind: 'subscription_renewal',
+              renewal_type: 'annual',
+              product_unit_id: 9,
+              unit_price: 825,
+            },
+          ],
+        }),
+      ),
+    ).toBe(false)
+  })
+
+  it('keeps mixed contracts with a new device sale on the device print', () => {
+    expect(
+      usesServiceContractPrint(
+        invoice({
+          contract_kind: 'mixed',
+          lines: [
+            { id: 1, line_type: 'device', product_unit_id: 9, unit_price: 1500 },
+            { id: 2, line_type: 'service', service_id: 4, description: 'رسوم تركيب', unit_price: 150 },
+          ],
+        }),
+      ),
+    ).toBe(false)
+  })
 })
 
 describe('sales installment helpers', () => {
