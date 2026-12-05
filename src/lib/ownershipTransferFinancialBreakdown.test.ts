@@ -74,8 +74,7 @@ describe('buildOwnershipTransferFinancialBreakdown', () => {
     expect(breakdown.remainingInstallmentsOnSource).toBe(4000)
     expect(breakdown.paidAmount).toBe(450)
     expect(breakdown.remainingBalance).toBe(5900)
-    expect(breakdown.paymentScheduleText).toContain('أسبوعياً')
-    expect(breakdown.paymentScheduleText).toContain('2023/10/28')
+    expect(breakdown.paymentSchedule).toEqual({ frequency: 'أسبوعياً', firstDueDate: '2023/10/28' })
   })
 
   it('ignores a duplicated device price stored on the invoice and subtracts only collected fees', () => {
@@ -220,6 +219,6 @@ describe('buildOwnershipTransferFinancialBreakdown', () => {
 
     expect(breakdown.paidAmount).toBe(800)
     expect(breakdown.remainingBalance).toBe(5160)
-    expect(breakdown.paymentScheduleText).toContain('أسبوعياً')
+    expect(breakdown.paymentSchedule?.frequency).toBe('أسبوعياً')
   })
 })

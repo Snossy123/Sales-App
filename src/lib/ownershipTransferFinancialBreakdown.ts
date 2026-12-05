@@ -9,7 +9,7 @@ export interface OwnershipTransferFinancialBreakdown {
   remainingInstallmentsOnSource: number
   paidAmount: number
   remainingBalance: number
-  paymentScheduleText: string | null
+  paymentSchedule: { frequency: string; firstDueDate: string } | null
 }
 
 function lineAmount(line: SalesInvoiceLine): number {
@@ -140,7 +140,7 @@ function intervalLabel(intervalType?: string | null): string {
 function buildScheduleFromPlan(
   intervalType: string | undefined | null,
   firstDueDate: string | undefined | null,
-): string | null {
+): OwnershipTransferFinancialBreakdown['paymentSchedule'] {
   if (!firstDueDate) {
     return null
   }
@@ -148,7 +148,7 @@ function buildScheduleFromPlan(
   if (date === '—') {
     return null
   }
-  return `يتم الدفع ${intervalLabel(intervalType)} — تاريخ أول قسط: ${date}`
+  return { frequency: intervalLabel(intervalType), firstDueDate: date }
 }
 
 function findTransferServiceInstallmentPlan(invoice: SalesInvoice) {
@@ -206,12 +206,12 @@ function findNextUnpaidSourceItem(invoice: SalesInvoice): InstallmentItem | null
   return unpaid[0] ?? null
 }
 
-function resolvePaymentScheduleText(invoice: SalesInvoice): string | null {
+function resolvePaymentSchedule(invoice: SalesInvoice) {
   const transferPlan = findTransferServiceInstallmentPlan(invoice)
   if (transferPlan) {
-    const text = buildScheduleFromPlan(transferPlan.interval_type, transferPlan.first_due_date)
-    if (text) {
-      return text
+    const schedule = buildScheduleFromPlan(transferPlan.interval_type, transferPlan.first_due_date)
+    if (schedule) {
+      return schedule
     }
   }
 
@@ -253,6 +253,6 @@ export function buildOwnershipTransferFinancialBreakdown(
     remainingInstallmentsOnSource,
     paidAmount,
     remainingBalance,
-    paymentScheduleText: resolvePaymentScheduleText(invoice),
+    paymentSchedule: resolvePaymentSchedule(invoice),
   }
 }

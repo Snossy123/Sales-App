@@ -13,6 +13,8 @@ export function useConversations(userId: number | undefined, interval?: number) 
         data: ChatConversationSummary[]
         unread_count: number
         notification_count?: number
+        announcements_unread_count?: number
+        can_publish_announcements?: boolean
       }>('/chat/conversations', { signal, skipGlobalLoader: true })
       return data
     },

@@ -44,22 +44,20 @@ function card(title: string, icon: string, children: ReactNode, className?: stri
 }
 
 function infoRow(
-  label: string,
+  label: ReactNode,
   value: string,
   icon: string,
-  opts?: { dir?: 'ltr' | 'rtl'; tone?: 'remaining'; wide?: boolean },
+  opts?: { dir?: 'ltr' | 'rtl'; tone?: 'remaining' },
 ) {
   return (
-    <div className={`ic-ot-row${opts?.tone ? ` ic-ot-row--${opts.tone}` : ''}${opts?.wide ? ' ic-ot-row--wide' : ''}`}>
+    <div className={`ic-ot-row${opts?.tone ? ` ic-ot-row--${opts.tone}` : ''}`}>
       <span className="ic-ot-row-icon">
         <Icon name={icon} size={14} />
       </span>
       <span className="ic-ot-row-label">{label}</span>
-      {opts?.wide ? null : (
-        <span className="ic-ot-row-value" dir={opts?.dir}>
-          {value}
-        </span>
-      )}
+      <span className="ic-ot-row-value" dir={opts?.dir}>
+        {value}
+      </span>
     </div>
   )
 }
@@ -173,8 +171,13 @@ export function OwnershipTransferContractDocument({
               {infoRow('باقي المبلغ', fmtContractMoney(financial.remainingBalance), 'account_balance_wallet', {
                 tone: 'remaining',
               })}
-              {financial.paymentScheduleText
-                ? infoRow(financial.paymentScheduleText, '', 'calendar_month', { wide: true })
+              {financial.paymentSchedule
+                ? infoRow(
+                    <>يتم الدفع {financial.paymentSchedule.frequency}<br />تاريخ أول قسط:</>,
+                    financial.paymentSchedule.firstDueDate,
+                    'calendar_month',
+                    { dir: 'ltr' },
+                  )
                 : null}
             </>,
             'ic-ot-financial',

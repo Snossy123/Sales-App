@@ -18,7 +18,7 @@ interface Outgoing {
   reply: ChatMessage | null
 }
 
-export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBack, onPreference, preferenceBusy }: {
+export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBack, onPreference, preferenceBusy, visible }: {
   conversation: ChatConversationSummary
   userId: number
   detailsOpen: boolean
@@ -26,6 +26,7 @@ export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBac
   onBack: () => void
   onPreference: (patch: Partial<Pick<ChatConversationSummary, 'pinned' | 'favorite'>>) => void
   preferenceBusy: boolean
+  visible: boolean
 }) {
   const id = conversation.id
   const queryClient = useQueryClient()
@@ -40,7 +41,7 @@ export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBac
   const deltaKey = ['chat', userId, 'new', id, initial] as const
   const delta = useQuery({
     queryKey: deltaKey,
-    enabled: history.isSuccess,
+    enabled: history.isSuccess && visible,
     queryFn: async ({ signal }) => {
       const cached = queryClient.getQueryData<ChatMessage[]>(deltaKey) ?? []
       let cursor = cached.at(-1)?.id ?? initial
@@ -62,7 +63,7 @@ export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBac
   const [searchText, setSearchText] = useState('')
   const search = useInfiniteQuery({
     queryKey: ['chat', userId, 'search', id, searchText],
-    enabled: searchOpen && !!searchText,
+    enabled: visible && searchOpen && !!searchText,
     queryFn: ({ pageParam, signal }) => messageWindow(id, { mode: 'window', q: searchText, before: pageParam }, signal),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (page) => page.has_more ? page.data[0]?.id : undefined,
@@ -149,16 +150,16 @@ export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBac
   }, [])
 
   useEffect(() => {
-    if (!active || searching || !nearBottom || !latest || latest <= readThrough.current) return
+    if (!visible || !active || searching || !nearBottom || !latest || latest <= readThrough.current) return
     readThrough.current = latest
     void api.post(`/chat/conversations/${id}/read`, { message_id: latest }, { skipGlobalLoader: true })
       .then(() => queryClient.invalidateQueries({ queryKey: conversationKey(userId) }))
       .catch(() => { if (readThrough.current === latest) readThrough.current = 0 })
-  }, [active, id, latest, nearBottom, queryClient, searching, userId, conversation.unread_count, delta.dataUpdatedAt])
+  }, [active, id, latest, nearBottom, queryClient, searching, userId, visible, conversation.unread_count, delta.dataUpdatedAt])
 
   useLayoutEffect(() => {
     const node = scroller.current
-    if (!node || searching) return
+    if (!node || searching || !visible) return
     const position = olderPosition.current
     if (position && !history.isFetchingNextPage) {
       node.scrollTop = position.top + node.scrollHeight - position.height
@@ -166,7 +167,7 @@ export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBac
     } else if (!position && shouldFollow.current) {
       node.scrollTop = node.scrollHeight
     }
-  }, [history.data, history.isFetchingNextPage, latest, outgoing, searching])
+  }, [history.data, history.isFetchingNextPage, latest, outgoing, searching, visible])
 
   useLayoutEffect(() => {
     const input = composer.current

@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../../api/client'
 import type { ChatContact, ChatConversationSummary } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
 import { useAuthStore } from '../../../stores/authStore'
 import { conversationKey, messageDate, messagePreview, messageTime, useConversations } from '../chatApi'
-import { Avatar, ChatError, ChatIconButton, ChatSkeleton, ConversationDetails, actionClass, fieldClass, panelClass, primaryClass } from '../components/ChatParts'
+import { Avatar, ChatError, ChatSkeleton, ConversationDetails, actionClass, fieldClass, panelClass, primaryClass } from '../components/ChatParts'
+import { ChatDialog } from '../components/ChatDialog'
+import { AnnouncementsPanel } from '../components/AnnouncementsPanel'
 import { ChatThread } from '../components/ChatThread'
 import './messages.css'
 
@@ -17,26 +18,6 @@ const filters: { id: Filter; label: string }[] = [
   { id: 'unread', label: 'غير مقروءة' },
   { id: 'favorite', label: 'المفضلة' },
 ]
-
-function ChatDialog({ open, onClose, title, children, drawer }: {
-  open: boolean; onClose: () => void; title: string; children: ReactNode; drawer?: boolean
-}) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const titleId = useId()
-  useEffect(() => {
-    const node = dialog.current
-    if (open && node && !node.open) node.showModal()
-    if (!open && node?.open) node.close()
-  }, [open])
-
-  return createPortal(<dialog ref={dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose() }} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
-    className={`chat-dialog fixed w-[calc(100%-1.5rem)] max-w-md overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest p-0 text-on-surface shadow-xl backdrop:bg-black/40 ${drawer ? 'chat-drawer' : 'max-h-[90dvh]'}`}>
-    {drawer ? <><h2 id={titleId} className="sr-only">{title}</h2>{children}</> : <div className="flex max-h-[90dvh] flex-col">
-      <header className="flex items-center justify-between border-b border-outline-variant px-4 py-2"><h2 id={titleId} className="font-bold">{title}</h2><ChatIconButton icon="close" label="إغلاق" onClick={onClose} /></header>
-      {children}
-    </div>}
-  </dialog>, document.body)
-}
 
 function NewConversation({ onClose, onSelect, userId }: { onClose: () => void; onSelect: (id: number) => void; userId: number }) {
   const [needle, setNeedle] = useState('')
@@ -79,6 +60,7 @@ function MessagesWorkspace({ userId }: { userId: number }) {
   const [search, setSearch] = useState('')
   const [newOpen, setNewOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [announcements, setAnnouncements] = useState(false)
   const workspace = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<WorkspaceLayout>('single')
   const wide = layout === 'wide'
@@ -128,8 +110,16 @@ function MessagesWorkspace({ userId }: { userId: number }) {
         <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary"><Icon name="forum" size={26} /></span>
         <div><h1 className="text-2xl font-bold sm:text-3xl">الرسائل</h1><p className="text-sm text-on-surface-variant">محادثات داخلية بين الموظفين</p></div>
       </header>
-      {preference.isError && <ChatError error={preference.error} />}
-      <div className="chat-grid grid min-h-0 flex-1 gap-3" data-layout={layout} data-selected={selectedId !== null} data-details={!!selected && wide && detailsOpen}>
+      <nav aria-label="أقسام الرسائل" className="flex shrink-0 flex-wrap gap-2">
+        <button type="button" className={`${actionClass} ${!announcements ? 'bg-primary/12 text-primary' : ''}`} aria-pressed={!announcements} onClick={() => setAnnouncements(false)}>المحادثات</button>
+        <button type="button" className={`${actionClass} ${announcements ? 'bg-primary/12 text-primary' : ''}`} aria-pressed={announcements} onClick={() => { setDetailsOpen(false); setAnnouncements(true) }}>
+          <Icon name="campaign" size={20} />الإعلانات
+          {!!query.data?.announcements_unread_count && <span className="rounded-full bg-primary px-2 text-xs text-on-primary" aria-label={`${query.data.announcements_unread_count} غير مقروءة`}>{query.data.announcements_unread_count}</span>}
+        </button>
+      </nav>
+      {announcements && <AnnouncementsPanel userId={userId} canPublish={!!query.data?.can_publish_announcements} />}
+      {!announcements && preference.isError && <ChatError error={preference.error} />}
+      <div className={`chat-grid min-h-0 flex-1 gap-3 ${announcements ? 'hidden' : 'grid'}`} data-layout={layout} data-selected={selectedId !== null} data-details={!!selected && wide && detailsOpen}>
         <aside aria-label="المحادثات" className={`${panelClass} chat-list flex flex-col overflow-hidden`}>
           <div className="shrink-0 space-y-3 border-b border-outline-variant/65 p-3 sm:p-4">
             <button type="button" className={`${primaryClass} min-h-12 w-full`} onClick={() => setNewOpen(true)}><Icon name="add" size={23} />محادثة جديدة</button>
@@ -165,7 +155,7 @@ function MessagesWorkspace({ userId }: { userId: number }) {
         </aside>
 
         <div className="chat-center flex min-h-0 min-w-0 flex-col gap-1">
-          {selected ? <ChatThread key={selected.id} conversation={selected} userId={userId} detailsOpen={detailsOpen}
+          {selected ? <ChatThread key={selected.id} conversation={selected} userId={userId} detailsOpen={detailsOpen} visible={!announcements}
             onBack={() => { setDetailsOpen(false); setSelectedId(null) }} onDetails={() => setDetailsOpen((open) => !open)}
             preferenceBusy={preference.isPending} onPreference={(patch) => preference.mutate({ id: selected.id, patch })} />
           : <div className={`${panelClass} flex flex-1 items-center justify-center p-6 text-center`}>

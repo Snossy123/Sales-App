@@ -8,7 +8,8 @@ export function ChatWidget() {
   const { pathname } = useLocation()
   const conversationsQuery = useConversations(userId, /^\/messages\/?$/.test(pathname) ? undefined : 10000)
 
-  const unread = conversationsQuery.data?.notification_count ?? conversationsQuery.data?.unread_count ?? 0
+  const unread = (conversationsQuery.data?.notification_count ?? conversationsQuery.data?.unread_count ?? 0)
+    + (conversationsQuery.data?.announcements_unread_count ?? 0)
 
   return (
     <Link
