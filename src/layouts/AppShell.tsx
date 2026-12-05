@@ -266,6 +266,21 @@ export function AppShell() {
 
   const unreadCount = notificationsQuery.data?.unread_count ?? 0
 
+  const handleEnableBrowserNotifications = async () => {
+    unlockAudioContext()
+    const result = await requestBrowserNotificationPermission()
+    setNotificationPermission(result)
+    if (result === 'granted') {
+      setBrowserNotificationsEnabled(true)
+      if (soundEnabled) playNotificationSound('notification')
+      showBrowserNotification({
+        title: 'تم تفعيل إشعارات المتصفح',
+        body: 'ستصلك تنبيهات النظام والرسائل ومواعيد المتابعة هنا.',
+        tag: 'browser-notif-enabled',
+      })
+    }
+  }
+
   const orgName = organization?.name_ar || organization?.name || 'العراقي'
   const logoUrl = resolvePublicStorageUrl(general?.logo_url)
 
@@ -395,6 +410,17 @@ export function AppShell() {
               <ChatWidget />
               <IncompleteProceduresBanner />
               <FontSizeControl />
+              {isBrowserNotificationSupported() && notificationPermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => void handleEnableBrowserNotifications()}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/20"
+                  title="تفعيل إشعارات المتصفح والصوت"
+                >
+                  <Icon name="notifications_active" size={16} />
+                  <span className="hidden sm:inline">تفعيل الإشعارات</span>
+                </button>
+              )}
               <div className="relative">
                 <button
                   type="button"
@@ -454,20 +480,7 @@ export function AppShell() {
                             <span className="text-on-surface-variant">إشعارات المتصفح غير مفعلة</span>
                             <button
                               type="button"
-                              onClick={async () => {
-                                unlockAudioContext()
-                                const result = await requestBrowserNotificationPermission()
-                                setNotificationPermission(result)
-                                if (result === 'granted') {
-                                  setBrowserNotificationsEnabled(true)
-                                  if (soundEnabled) playNotificationSound('notification')
-                                  showBrowserNotification({
-                                    title: 'تم تفعيل إشعارات المتصفح',
-                                    body: 'ستصلك تنبيهات النظام والرسائل ومواعيد المتابعة هنا.',
-                                    tag: 'browser-notif-enabled',
-                                  })
-                                }
-                              }}
+                              onClick={() => void handleEnableBrowserNotifications()}
                               className="rounded-md bg-primary px-2 py-0.5 font-semibold text-on-primary hover:opacity-90"
                             >
                               تفعيل
