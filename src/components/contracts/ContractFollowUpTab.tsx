@@ -1,3 +1,10 @@
+import {
+  CollectionActionsHistorySection,
+  type CollectionActionHistory,
+} from '../installments/CollectionActionsHistorySection'
+import { ContractCollectionActions } from '../installments/CustomerCollectionActions'
+import { userHasPermission } from '../../lib/access'
+import { useAuthStore } from '../../stores/authStore'
 import { AppDateTimePicker } from '../AppDateTimePicker'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -157,6 +164,11 @@ function FollowUpForm({ invoice }: { invoice: SalesInvoice }) {
 
 export function ContractFollowUpTab({ invoice, active }: ContractFollowUpTabProps) {
   const invoiceId = invoice.id
+  const user = useAuthStore((s) => s.user)
+  const canManageActions =
+    userHasPermission(user, 'review.confirm_collections') ||
+    userHasPermission(user, 'installments.collect')
+
   const query = useQuery({
     queryKey: ['collection-follow-ups', invoiceId],
     queryFn: async () => {
@@ -168,9 +180,21 @@ export function ContractFollowUpTab({ invoice, active }: ContractFollowUpTabProp
     enabled: active && invoiceId > 0,
   })
 
-  const logs = query.data ?? []
+  const actionsQuery = useQuery({
+    queryKey: ['collection-actions-history', invoiceId],
+    queryFn: async () => {
+      const { data } = await api.get<{ data: CollectionActionHistory[] }>(
+        `/sales-invoices/${invoiceId}/collection-actions`,
+      )
+      return data.data
+    },
+    enabled: active && invoiceId > 0,
+  })
 
-  if (query.isLoading) {
+  const logs = query.data ?? []
+  const collectionActions = actionsQuery.data ?? []
+
+  if (query.isLoading || actionsQuery.isLoading) {
     return <p className="py-md text-center text-sm text-on-surface-variant">جاري التحميل...</p>
   }
 
@@ -178,16 +202,38 @@ export function ContractFollowUpTab({ invoice, active }: ContractFollowUpTabProp
     return <p className="text-sm text-error">تعذر تحميل سجل المتابعة</p>
   }
 
+  const actionsSection = canManageActions ? (
+    <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
+      <h2 className="mb-3 text-base font-semibold">إجراءات التحصيل</h2>
+      <p className="mb-3 text-xs text-on-surface-variant">
+        رسيت متأخر وفقد إشارة الجهاز إجراءات على مستوى العميل وتشمل كل عقوده. إلغاء تسجيل التحذير لا يسحب رسالة واتساب المرسلة.
+      </p>
+      <ContractCollectionActions
+        customerId={invoice.customer_id}
+        invoiceId={invoice.id}
+        hasPhone={Boolean(invoice.customer?.phone)}
+      />
+    </section>
+  ) : null
+
   if (logs.length === 0) {
     return (
-      <div className="rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-lg text-center text-sm text-on-surface-variant">
-        <p>لا يوجد سجل متابعة بعد</p>
-        <div className="mt-md text-start">
-          <FollowUpForm invoice={invoice} />
+      <div className="space-y-md">
+        <div className="rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-lg text-center text-sm text-on-surface-variant">
+          <p>لا يوجد سجل متابعة بعد</p>
+          <div className="mt-md text-start">
+            <FollowUpForm invoice={invoice} />
+          </div>
+          <Link to="/installments" className="mt-sm inline-flex font-medium text-primary hover:underline">
+            تحصيل الأقساط
+          </Link>
         </div>
-        <Link to="/installments" className="mt-sm inline-flex font-medium text-primary hover:underline">
-          تحصيل الأقساط
-        </Link>
+        {actionsSection}
+        <CollectionActionsHistorySection
+          invoice={invoice}
+          collectionActions={collectionActions}
+          followUps={logs}
+        />
       </div>
     )
   }
@@ -230,6 +276,12 @@ export function ContractFollowUpTab({ invoice, active }: ContractFollowUpTabProp
           </ul>
         </section>
       ))}
+      {actionsSection}
+      <CollectionActionsHistorySection
+        invoice={invoice}
+        collectionActions={collectionActions}
+        followUps={logs}
+      />
     </div>
   )
 }

@@ -70,6 +70,7 @@ export function ContractCollectionActions({
       }
       void queryClient.invalidateQueries({ queryKey: ['review-collection'] })
       void queryClient.invalidateQueries({ queryKey: ['review-collections'] })
+      void queryClient.invalidateQueries({ queryKey: ['collection-actions-history'] })
       setError('')
       setModalOpen(false)
     },
@@ -93,6 +94,7 @@ export function ContractCollectionActions({
       setDeviceNotes('')
       void queryClient.invalidateQueries({ queryKey: ['review-collection'] })
       void queryClient.invalidateQueries({ queryKey: ['review-collections'] })
+      void queryClient.invalidateQueries({ queryKey: ['collection-actions-history'] })
       setError('')
     },
     onError: (err) => setError(getErrorMessage(err)),
@@ -113,6 +115,7 @@ export function ContractCollectionActions({
       }
       void queryClient.invalidateQueries({ queryKey: ['review-collection'] })
       void queryClient.invalidateQueries({ queryKey: ['review-collections'] })
+      void queryClient.invalidateQueries({ queryKey: ['collection-actions-history'] })
       setError('')
       setModalOpen(false)
     },
@@ -132,6 +135,7 @@ export function ContractCollectionActions({
       }
       void queryClient.invalidateQueries({ queryKey: ['review-collection'] })
       void queryClient.invalidateQueries({ queryKey: ['review-collections'] })
+      void queryClient.invalidateQueries({ queryKey: ['collection-actions-history'] })
       setError('')
       setModalOpen(false)
     },
@@ -152,6 +156,7 @@ export function ContractCollectionActions({
       }
       void queryClient.invalidateQueries({ queryKey: ['review-collection'] })
       void queryClient.invalidateQueries({ queryKey: ['review-collections'] })
+      void queryClient.invalidateQueries({ queryKey: ['collection-actions-history'] })
       setDeviceModalOpen(false)
       setError('')
       setModalOpen(false)

@@ -94,7 +94,7 @@ export function ReviewCollectionsPage() {
         key: 'invoice_number',
         header: 'رقم العقد',
         render: (row: CollectionReviewRow) => (
-          <Link to={`/review/collections/${row.id}`} className="font-medium text-primary hover:underline">
+          <Link to={`/contracts/${row.id}`} className="font-medium text-primary hover:underline">
             {row.invoice_number}
           </Link>
         ),
