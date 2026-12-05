@@ -62,12 +62,31 @@ export function AppShell() {
   const logout = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
   const location = useLocation()
+  const chatLayout = /^\/messages\/?$/.test(location.pathname)
+  const shellRef = useRef<HTMLDivElement>(null)
   const showStockTicker = shouldShowStockTicker(location.pathname)
   const navEntries = getNavEntriesForUser(user, { departmentId, departments })
   const role = getUserRole(user)
   const dataScopeLabel = getDataScopeLabel(user)
   const showPosShortcut = role === 'super_admin' || role === 'admin' || role === 'sales'
   const procedureDrafts = useProcedureDraftStore((s) => s.drafts)
+
+  useEffect(() => {
+    const shell = shellRef.current
+    const viewport = window.visualViewport
+    if (!chatLayout || !shell || !viewport) return
+    const resize = () => {
+      if (viewport.scale === 1) shell.style.setProperty('--chat-viewport-height', `${viewport.height}px`)
+      else shell.style.removeProperty('--chat-viewport-height')
+    }
+    resize()
+    viewport.addEventListener('resize', resize)
+    return () => {
+      viewport.removeEventListener('resize', resize)
+      shell.style.removeProperty('--chat-viewport-height')
+    }
+  }, [chatLayout])
+
   const posDraftIds = new Set<string>([
     PROCEDURE_DRAFT_IDS.posDevice,
     PROCEDURE_DRAFT_IDS.posService,
@@ -188,7 +207,7 @@ export function AppShell() {
 
   return (
     <TourProvider>
-    <div className="app-shell flex h-screen overflow-hidden bg-background print:h-auto print:overflow-visible">
+    <div ref={shellRef} className={`app-shell flex overflow-hidden bg-background print:h-auto print:overflow-visible ${chatLayout ? 'h-[var(--chat-viewport-height,100dvh)]' : 'h-screen'}`}>
       {sidebarVisible && !printLayout ? (
         <button
           type="button"
@@ -272,7 +291,7 @@ export function AppShell() {
       </aside>
 
       <main
-        className={`flex h-full flex-grow flex-col overflow-y-auto scroll-pt-24 bg-background print:h-auto print:overflow-visible ${
+        className={`flex h-full min-w-0 flex-grow flex-col scroll-pt-24 bg-background print:h-auto print:overflow-visible ${chatLayout ? 'overflow-hidden' : 'overflow-y-auto'} ${
           printLayout ? '' : 'lg:mr-[4.5rem]'
         }`}
       >
@@ -395,12 +414,12 @@ export function AppShell() {
         {showStockTicker ? <BranchStockTickerBar /> : null}
         </div>
 
-        <div className={`relative flex-grow p-margin pb-36 md:pb-24 print:p-0 ${printLayout ? 'p-0' : ''}`}>
+        <div className={`relative p-margin print:p-0 ${chatLayout ? 'min-h-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-4' : 'flex-grow pb-36 md:pb-24'} ${printLayout ? 'p-0' : ''}`}>
           <Outlet />
           <ContentLoader />
         </div>
         <div className={printLayout ? 'hidden' : 'print:hidden'}>
-          <ChatbotWidget />
+          {!chatLayout && <ChatbotWidget />}
           <MobileBottomNav user={user} />
         </div>
       </main>

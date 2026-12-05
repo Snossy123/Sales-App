@@ -1,29 +1,21 @@
-import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { api } from '../../../api/client'
-import type { ChatConversationSummary } from '../../../api/types'
+import { Link, useLocation } from 'react-router-dom'
 import { Icon } from '../../../components/Icon'
+import { useAuthStore } from '../../../stores/authStore'
+import { useConversations } from '../chatApi'
 
 export function ChatWidget() {
-  const conversationsQuery = useQuery({
-    queryKey: ['chat', 'conversations'],
-    queryFn: async () => {
-      const { data } = await api.get<{ data: ChatConversationSummary[]; unread_count: number }>(
-        '/chat/conversations',
-        { skipGlobalLoader: true },
-      )
-      return data
-    },
-    refetchInterval: 10000,
-  })
+  const userId = useAuthStore((state) => state.user?.id)
+  const { pathname } = useLocation()
+  const conversationsQuery = useConversations(userId, /^\/messages\/?$/.test(pathname) ? undefined : 10000)
 
-  const unread = conversationsQuery.data?.unread_count ?? 0
+  const unread = conversationsQuery.data?.notification_count ?? conversationsQuery.data?.unread_count ?? 0
 
   return (
     <Link
       to="/messages"
       className="relative flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container"
       title="الرسائل"
+      aria-label={unread ? `الرسائل، ${unread} غير مقروءة` : 'الرسائل'}
     >
       <Icon name="chat" size={20} />
       {unread > 0 && (

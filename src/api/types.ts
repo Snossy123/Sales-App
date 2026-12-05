@@ -1244,15 +1244,39 @@ export interface ChatMessage {
   body: string
   created_at?: string
   sender?: { id: number; name: string; email?: string }
+  client_id?: string | null
+  attachment_name?: string | null
+  attachment_mime?: string | null
+  attachment_size?: number | null
+  reply_to?: Pick<ChatMessage, 'id' | 'body' | 'sender' | 'attachment_name'> | null
+}
+
+export interface ChatContact {
+  id: number
+  name: string
+  email?: string
+  photo_url?: string | null
+  job_title?: string | null
+  department?: string | null
+  branch?: string | null
+  phone?: string | null
+  employee_id?: number | null
 }
 
 export interface ChatConversationSummary {
   id: number
   type: string
-  other_user?: { id: number; name: string; email?: string }
-  last_message?: ChatMessage
+  other_user?: ChatContact | null
+  last_message?: ChatMessage | null
   unread_count: number
   updated_at?: string
+  favorite?: boolean
+  pinned?: boolean
+  muted?: boolean
+  last_read_message_id?: number | null
+  last_read_at?: string | null
+  other_last_read_message_id?: number | null
+  other_last_read_at?: string | null
 }
 
 export interface Employee {

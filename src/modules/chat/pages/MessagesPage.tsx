@@ -1,248 +1,182 @@
-import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, getErrorMessage } from '../../../api/client'
-import type {
-  AdminUser,
-  ChatConversationSummary,
-  ChatMessage,
-  PaginatedResponse,
-} from '../../../api/types'
-import { AsyncState } from '../../../components/AsyncState'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { api } from '../../../api/client'
+import type { ChatContact, ChatConversationSummary } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
-import { Modal } from '../../../components/Modal'
-import { SalesPageShell } from '../../../components/SalesPageShell'
 import { useAuthStore } from '../../../stores/authStore'
+import { conversationKey, messageDate, messagePreview, messageTime, useConversations } from '../chatApi'
+import { Avatar, ChatError, ChatIconButton, ChatSkeleton, ConversationDetails, actionClass, fieldClass, panelClass, primaryClass } from '../components/ChatParts'
+import { ChatThread } from '../components/ChatThread'
+import './messages.css'
 
-export function MessagesPage() {
-  const user = useAuthStore((s) => s.user)
-  const queryClient = useQueryClient()
-  const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [draft, setDraft] = useState('')
-  const [newChatOpen, setNewChatOpen] = useState(false)
-  const [recipientId, setRecipientId] = useState<number | ''>('')
-  const bottomRef = useRef<HTMLDivElement>(null)
+type Filter = 'all' | 'unread' | 'favorite'
+const filters: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'الكل' },
+  { id: 'unread', label: 'غير مقروءة' },
+  { id: 'favorite', label: 'المفضلة' },
+]
 
-  const conversationsQuery = useQuery({
-    queryKey: ['chat', 'conversations'],
-    queryFn: async () => {
-      const { data } = await api.get<{ data: ChatConversationSummary[]; unread_count: number }>(
-        '/chat/conversations',
-      )
-      return data
-    },
-    refetchInterval: 10000,
-  })
-
-  const messagesQuery = useQuery({
-    queryKey: ['chat', 'messages', selectedId],
-    queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<ChatMessage>>(
-        `/chat/conversations/${selectedId}/messages`,
-        { params: { per_page: 100 } },
-      )
-      return data.data ?? []
-    },
-    enabled: Boolean(selectedId),
-    refetchInterval: selectedId ? 10000 : false,
-  })
-
-  const usersQuery = useQuery({
-    queryKey: ['chat', 'contacts'],
-    queryFn: async () => {
-      const { data } = await api.get<{ data: AdminUser[] }>('/chat/contacts')
-      return data.data ?? []
-    },
-    enabled: newChatOpen,
-  })
-
+function ChatDialog({ open, onClose, title, children, drawer }: {
+  open: boolean; onClose: () => void; title: string; children: ReactNode; drawer?: boolean
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messagesQuery.data])
+    const node = dialog.current
+    if (open && node && !node.open) node.showModal()
+    if (!open && node?.open) node.close()
+  }, [open])
 
-  useEffect(() => {
-    if (selectedId) {
-      api.post(`/chat/conversations/${selectedId}/read`).then(() => {
-        queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
-      })
-    }
-  }, [selectedId, queryClient])
+  return <dialog ref={dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose() }} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+    className={`fixed max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-md overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest p-0 text-on-surface shadow-xl backdrop:bg-black/40 ${drawer ? 'm-0 ms-auto h-dvh max-h-dvh rounded-e-none' : 'm-auto'}`}>
+    {drawer ? <><h2 id={titleId} className="sr-only">{title}</h2>{children}</> : <div className="flex max-h-[90dvh] flex-col">
+      <header className="flex items-center justify-between border-b border-outline-variant px-4 py-2"><h2 id={titleId} className="font-bold">{title}</h2><ChatIconButton icon="close" label="إغلاق" onClick={onClose} /></header>
+      {children}
+    </div>}
+  </dialog>
+}
 
-  const sendMutation = useMutation({
-    mutationFn: async (body: string) => {
-      const { data } = await api.post<ChatMessage>(`/chat/conversations/${selectedId}/messages`, {
-        body,
-      })
-      return data
+function NewConversation({ onClose, onSelect, userId }: { onClose: () => void; onSelect: (id: number) => void; userId: number }) {
+  const [needle, setNeedle] = useState('')
+  const contacts = useQuery({
+    queryKey: ['chat', userId, 'contacts'],
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<{ data: ChatContact[] }>('/chat/contacts', { signal, skipGlobalLoader: true })
+      return data.data
     },
-    onSuccess: () => {
-      setDraft('')
-      queryClient.invalidateQueries({ queryKey: ['chat', 'messages', selectedId] })
-      queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
-    },
+    staleTime: 60000,
   })
-
-  const startChatMutation = useMutation({
+  const start = useMutation({
     mutationFn: async (recipient_user_id: number) => {
-      const { data } = await api.post<{ id: number }>('/chat/conversations', { recipient_user_id })
-      return data
+      const { data } = await api.post<{ id: number }>('/chat/conversations', { recipient_user_id }, { skipGlobalLoader: true })
+      return data.id
     },
-    onSuccess: (conversation) => {
-      setSelectedId(conversation.id)
-      setNewChatOpen(false)
-      setRecipientId('')
-      queryClient.invalidateQueries({ queryKey: ['chat', 'conversations'] })
-    },
+    onSuccess: onSelect,
   })
+  const matches = contacts.data?.filter((contact) => `${contact.name} ${contact.email ?? ''}`.toLocaleLowerCase().includes(needle.trim().toLocaleLowerCase())) ?? []
 
-  const conversations = conversationsQuery.data?.data ?? []
-  const selected = conversations.find((c) => c.id === selectedId)
+  return <ChatDialog open onClose={onClose} title="محادثة جديدة">
+    <div className="min-h-0 space-y-3 overflow-y-auto p-4">
+      <input autoFocus aria-label="ابحث عن موظف" placeholder="ابحث بالاسم أو البريد الإلكتروني..." type="search" className={`${fieldClass} w-full`} value={needle} onChange={(event) => setNeedle(event.target.value)} />
+      {contacts.isPending && <ChatSkeleton />}
+      {contacts.isError && <ChatError error={contacts.error} retry={() => void contacts.refetch()} />}
+      {start.isError && <ChatError error={start.error} />}
+      {contacts.isSuccess && !matches.length && <p className="py-5 text-center text-sm text-on-surface-variant">لا يوجد موظفون مطابقون.</p>}
+      <ul className="max-h-[50dvh] divide-y divide-outline-variant/50 overflow-y-auto">{matches.map((contact) => <li key={contact.id}>
+        <button type="button" className={`${actionClass} w-full justify-start py-2 text-start`} disabled={start.isPending} onClick={() => start.mutate(contact.id)}>
+          <Avatar contact={contact} /><span className="min-w-0 flex-1"><b dir="auto" className="block truncate">{contact.name}</b><small dir="auto" className="block truncate text-on-surface-variant">{contact.email}</small></span><Icon name="chat" size={18} />
+        </button>
+      </li>)}</ul>
+    </div>
+  </ChatDialog>
+}
+
+function MessagesWorkspace({ userId }: { userId: number }) {
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [search, setSearch] = useState('')
+  const [newOpen, setNewOpen] = useState(false)
+  const [desktopDetails, setDesktopDetails] = useState(true)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const workspace = useRef<HTMLDivElement>(null)
+  const [wide, setWide] = useState(false)
+  const client = useQueryClient()
+  const query = useConversations(userId, 3000)
+  const selected = query.data?.data.find((item) => item.id === selectedId)
+
+  useEffect(() => {
+    const node = workspace.current
+    if (!node) return
+    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 1040))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  const preference = useMutation({
+    mutationFn: async ({ id, patch }: { id: number; patch: Partial<Pick<ChatConversationSummary, 'favorite' | 'pinned' | 'muted'>> }) => {
+      await api.patch(`/chat/conversations/${id}/preferences`, patch, { skipGlobalLoader: true })
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: conversationKey(userId) }),
+  })
+  const details = selected && <ConversationDetails conversation={selected} userId={userId} busy={preference.isPending}
+    onClose={() => { if (wide) setDesktopDetails(false); else setDrawerOpen(false) }}
+    onPreference={(patch) => preference.mutate({ id: selected.id, patch })} />
+  const needle = search.trim().toLocaleLowerCase()
+  const conversations = (query.data?.data ?? [])
+    .filter((item) => {
+      if (filter === 'unread' && !item.unread_count) return false
+      if (filter === 'favorite' && !item.favorite) return false
+      return `${item.other_user?.name ?? ''} ${item.other_user?.department ?? ''} ${item.last_message?.body ?? ''} ${item.last_message?.attachment_name ?? ''}`.toLocaleLowerCase().includes(needle)
+    })
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)
+      || (b.updated_at ?? '').localeCompare(a.updated_at ?? '') || b.id - a.id)
+
+  function select(id: number) {
+    preference.reset()
+    setDrawerOpen(false)
+    setSelectedId(id)
+  }
 
   return (
-    <SalesPageShell
-      title="الرسائل"
-      subtitle="محادثات داخلية بين الموظفين"
-      actions={
-        <button
-          type="button"
-          onClick={() => setNewChatOpen(true)}
-          className="rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary"
-        >
-          محادثة جديدة
-        </button>
-      }
-    >
-      <div className="grid min-h-[28rem] grid-cols-1 overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest md:grid-cols-[280px_1fr]">
-        <aside className="border-b border-outline-variant md:border-b-0 md:border-l">
-          <AsyncState
-            isLoading={conversationsQuery.isLoading}
-            isError={conversationsQuery.isError}
-            error={conversationsQuery.error}
-          >
-            <ul className="max-h-[28rem] overflow-y-auto">
-              {conversations.length === 0 ? (
-                <li className="p-md text-center text-sm text-on-surface-variant">لا محادثات</li>
-              ) : (
-                conversations.map((conv) => (
-                  <li key={conv.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(conv.id)}
-                      className={`flex w-full items-start gap-sm border-b border-outline-variant/50 px-md py-sm text-right hover:bg-surface-container ${
-                        selectedId === conv.id ? 'bg-primary/10' : ''
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">{conv.other_user?.name ?? 'مستخدم'}</p>
-                        <p className="truncate text-xs text-on-surface-variant">
-                          {conv.last_message?.body ?? '—'}
-                        </p>
-                      </div>
-                      {conv.unread_count > 0 && (
-                        <span className="rounded-full bg-primary px-2 py-0.5 text-xs text-on-primary">
-                          {conv.unread_count}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))
-              )}
-            </ul>
-          </AsyncState>
+    <div ref={workspace} className="chat-workspace flex h-full min-h-0 min-w-0 flex-col gap-3 text-on-surface">
+      <header className="chat-title flex shrink-0 items-center gap-3 pb-1">
+        <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary"><Icon name="forum" size={26} /></span>
+        <div><h1 className="text-2xl font-bold sm:text-3xl">الرسائل</h1><p className="text-sm text-on-surface-variant">محادثات داخلية بين الموظفين</p></div>
+      </header>
+      {preference.isError && <ChatError error={preference.error} />}
+      <div className="chat-grid grid min-h-0 flex-1 gap-3" data-selected={selectedId !== null} data-details={!!selected && wide && desktopDetails}>
+        <aside aria-label="المحادثات" className={`${panelClass} chat-list flex flex-col overflow-hidden`}>
+          <div className="shrink-0 space-y-3 border-b border-outline-variant/65 p-3 sm:p-4">
+            <button type="button" className={`${primaryClass} min-h-12 w-full`} onClick={() => setNewOpen(true)}><Icon name="add" size={23} />محادثة جديدة</button>
+            <label className={`${fieldClass} flex items-center gap-2`}><Icon name="search" size={20} /><input aria-label="ابحث عن محادثة" type="search" className="w-full min-w-0 bg-transparent outline-none" placeholder="ابحث عن محادثة..." value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+            <div role="group" aria-label="تصفية المحادثات" className="grid grid-cols-[0.75fr_1.35fr_1fr] gap-1">
+              {filters.map((entry) => <button key={entry.id} type="button" aria-pressed={filter === entry.id} onClick={() => setFilter(entry.id)} className={`${actionClass} gap-1 px-1 text-xs ${filter === entry.id ? 'bg-primary/12 text-primary' : ''}`}>
+                {entry.label}{entry.id === 'favorite' && <Icon name="star" size={15} />}
+                {entry.id === 'unread' && !!query.data?.unread_count && <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] text-on-primary">{query.data.unread_count}</span>}
+              </button>)}
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+            {query.isPending && <ChatSkeleton />}
+            {query.isError && <ChatError error={query.error} retry={() => void query.refetch()} />}
+            {query.isSuccess && !conversations.length && <div className="p-5 text-center text-sm text-on-surface-variant"><Icon name="forum" size={28} /><p className="mt-2">{needle || filter !== 'all' ? 'لا توجد محادثات مطابقة.' : 'لا توجد محادثات بعد.'}</p></div>}
+            <ul className="divide-y divide-outline-variant/55">{conversations.map((item) => (
+              <li key={item.id} className={`group relative rounded-xl ${item.id === selectedId ? 'bg-primary/12' : 'hover:bg-surface-container-low'}`}>
+                <button type="button" onClick={() => select(item.id)} aria-current={item.id === selectedId ? 'true' : undefined} className="flex min-h-18 w-full items-center gap-2 rounded-xl px-2 py-2 text-start focus-visible:outline-2 focus-visible:outline-primary">
+                  <Avatar contact={item.other_user} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1"><b dir="auto" className="truncate text-sm">{item.other_user?.name ?? 'محادثة'}</b>{item.pinned && <Icon name="push_pin" size={14} className="text-primary" />}{item.favorite && <Icon name="star" size={14} className="text-primary" />}</span>
+                    {item.other_user?.department && <span className="block truncate text-[11px] text-on-surface-variant">{item.other_user.department}</span>}
+                    <span dir="auto" className="block truncate text-xs text-on-surface-variant">{item.last_message ? messagePreview(item.last_message) : 'لا توجد رسائل بعد'}</span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1 text-[11px] text-on-surface-variant">
+                    <time dateTime={item.updated_at}>{messageDate(item.updated_at) === 'اليوم' ? messageTime(item.updated_at) : messageDate(item.updated_at)}</time>
+                    {!!item.unread_count && <span className="rounded-full bg-primary px-2 py-0.5 font-semibold text-on-primary">{item.unread_count}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}</ul>
+          </div>
         </aside>
 
-        <section className="flex flex-col">
-          {!selectedId ? (
-            <div className="flex flex-1 items-center justify-center p-lg text-sm text-on-surface-variant">
-              اختر محادثة أو ابدأ محادثة جديدة
-            </div>
-          ) : (
-            <>
-              <header className="border-b border-outline-variant px-md py-sm font-medium">
-                {selected?.other_user?.name ?? 'محادثة'}
-              </header>
-              <div className="flex-1 space-y-sm overflow-y-auto p-md">
-                <AsyncState
-                  isLoading={messagesQuery.isLoading}
-                  isError={messagesQuery.isError}
-                  error={messagesQuery.error}
-                >
-                  {(messagesQuery.data ?? []).map((msg) => {
-                    const mine = msg.sender_id === user?.id
-                    return (
-                      <div
-                        key={msg.id}
-                        className={`flex ${mine ? 'justify-start' : 'justify-end'}`}
-                      >
-                        <div
-                          className={`max-w-[80%] rounded-xl px-md py-sm text-sm ${
-                            mine
-                              ? 'bg-primary text-on-primary'
-                              : 'bg-surface-container text-on-surface'
-                          }`}
-                        >
-                          {!mine && (
-                            <p className="mb-xs text-xs opacity-80">{msg.sender?.name}</p>
-                          )}
-                          <p>{msg.body}</p>
-                        </div>
-                      </div>
-                    )
-                  })}
-                  <div ref={bottomRef} />
-                </AsyncState>
-              </div>
-              <form
-                className="flex gap-sm border-t border-outline-variant p-md"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (!draft.trim() || sendMutation.isPending) return
-                  sendMutation.mutate(draft.trim())
-                }}
-              >
-                <input
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="اكتب رسالة..."
-                  className="flex-1 rounded-lg border border-outline-variant px-sm py-2 text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={sendMutation.isPending || !draft.trim()}
-                  className="rounded-lg bg-primary px-md py-sm text-on-primary disabled:opacity-60"
-                >
-                  <Icon name="send" size={20} />
-                </button>
-              </form>
-              {sendMutation.isError && (
-                <p className="px-md pb-sm text-sm text-error">{getErrorMessage(sendMutation.error)}</p>
-              )}
-            </>
-          )}
-        </section>
-      </div>
+        <div className="chat-center flex min-h-0 min-w-0 flex-col gap-1">
+          {selected ? <ChatThread key={selected.id} conversation={selected} userId={userId} detailsOpen={wide ? desktopDetails : drawerOpen}
+            onBack={() => setSelectedId(null)} onDetails={() => wide ? setDesktopDetails(!desktopDetails) : setDrawerOpen(!drawerOpen)}
+            preferenceBusy={preference.isPending} onPreference={(patch) => preference.mutate({ id: selected.id, patch })} />
+          : <div className={`${panelClass} flex flex-1 items-center justify-center p-6 text-center`}>
+            {selectedId && query.isFetching ? <ChatSkeleton /> : <div><span className="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"><Icon name="forum" size={29} /></span><h2 className="font-bold">{selectedId ? 'المحادثة غير متاحة' : 'الرسائل الداخلية'}</h2><p className="mt-1 text-sm text-on-surface-variant">اختر محادثة أو ابدأ محادثة جديدة.</p>{selectedId && <button type="button" className={actionClass} onClick={() => setSelectedId(null)}>العودة للمحادثات</button>}</div>}
+          </div>}
+        </div>
 
-      <Modal open={newChatOpen} onClose={() => setNewChatOpen(false)} title="محادثة جديدة">
-        <select
-          value={recipientId}
-          onChange={(e) => setRecipientId(e.target.value ? Number(e.target.value) : '')}
-          className="mb-sm w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
-        >
-          <option value="">اختر مستخدم</option>
-          {(usersQuery.data ?? []).map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          disabled={!recipientId || startChatMutation.isPending}
-          onClick={() => startChatMutation.mutate(Number(recipientId))}
-          className="rounded-lg bg-primary px-md py-sm text-sm text-on-primary disabled:opacity-60"
-        >
-          بدء المحادثة
-        </button>
-      </Modal>
-    </SalesPageShell>
+        {wide && desktopDetails && selected && <aside aria-label="تفاصيل المحادثة" className={`${panelClass} chat-details overflow-hidden`}>{details}</aside>}
+      </div>
+      {!wide && selected && drawerOpen && <ChatDialog drawer open title="تفاصيل المحادثة" onClose={() => setDrawerOpen(false)}>{details}</ChatDialog>}
+      {newOpen && <NewConversation userId={userId} onClose={() => setNewOpen(false)} onSelect={(id) => { select(id); setNewOpen(false); void client.invalidateQueries({ queryKey: conversationKey(userId) }) }} />}
+    </div>
   )
+}
+
+export function MessagesPage() {
+  const userId = useAuthStore((state) => state.user?.id)
+  return userId == null ? null : <MessagesWorkspace key={userId} userId={userId} />
 }
