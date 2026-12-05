@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { Icon } from '../Icon'
 import { PosSectionCard } from './PosSectionCard'
 import { NumericInput } from '../ui/NumericInput'
-import { posInputClass, posLabelClass } from './posFormStyles'
+import { posInputClass, posLabelClass, posModeToggle, posModeToggleGroupClass } from './posFormStyles'
 
 export interface PosOwnershipTransferFeesSectionProps {
   includeDisassemblyAndAssembly: boolean
@@ -244,14 +244,19 @@ export function PosOwnershipTransferFeesSection({
 
                 <div>
                   <label className={`${posLabelClass} mb-xs`}>دورية القسط</label>
-                  <select
-                    value={intervalType}
-                    onChange={(e) => onIntervalTypeChange(e.target.value as 'monthly' | 'weekly')}
-                    className={posInputClass}
-                  >
-                    <option value="monthly">شهري</option>
-                    <option value="weekly">أسبوعي</option>
-                  </select>
+                  <div className={`${posModeToggleGroupClass} w-full bg-surface-container-lowest`}>
+                    {(['monthly', 'weekly'] as const).map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        aria-pressed={intervalType === type}
+                        onClick={() => onIntervalTypeChange(type)}
+                        className={posModeToggle(intervalType === type)}
+                      >
+                        {type === 'monthly' ? 'شهري' : 'أسبوعي'}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
