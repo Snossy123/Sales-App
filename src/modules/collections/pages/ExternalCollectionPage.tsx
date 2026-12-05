@@ -35,7 +35,9 @@ export function ExternalCollectionPage() {
   const [collectionReminderAt, setCollectionReminderAt] = useState('')
   const [collectionNotes, setCollectionNotes] = useState('')
   const [deferDate, setDeferDate] = useState('')
+  const [deferNotes, setDeferNotes] = useState('')
   const [dueDateEdits, setDueDateEdits] = useState<Record<number, string>>({})
+  const [dueDatesNotes, setDueDatesNotes] = useState('')
   const [showReconcile, setShowReconcile] = useState(false)
   const [responsibleUserId, setResponsibleUserId] = useState<number | ''>('')
   const [reconcileNotes, setReconcileNotes] = useState('')
@@ -177,7 +179,9 @@ export function ExternalCollectionPage() {
     setCollectionReminderAt('')
     setCollectionNotes('')
     setDeferDate('')
+    setDeferNotes('')
     setDueDateEdits({})
+    setDueDatesNotes('')
     setShowReconcile(false)
     setResponsibleUserId('')
     setReconcileNotes('')
@@ -277,6 +281,7 @@ export function ExternalCollectionPage() {
       if (!selected?.sales_invoice_id || !deferDate) throw new Error('حدد تاريخ البداية')
       const { data } = await api.post(`/sales-invoices/${selected.sales_invoice_id}/installments/defer`, {
         new_first_due_date: deferDate,
+        notes: deferNotes.trim() || undefined,
       })
       return data
     },
@@ -298,6 +303,7 @@ export function ExternalCollectionPage() {
       }))
       const { data } = await api.put(`/sales-invoices/${selected.sales_invoice_id}/installment-due-dates`, {
         items,
+        notes: dueDatesNotes.trim() || undefined,
       })
       return data
     },
@@ -491,8 +497,12 @@ export function ExternalCollectionPage() {
               onCollectionNotesChange={setCollectionNotes}
               deferDate={deferDate}
               onDeferDateChange={setDeferDate}
+              deferNotes={deferNotes}
+              onDeferNotesChange={setDeferNotes}
               dueDateEdits={dueDateEdits}
               onDueDateEditsChange={setDueDateEdits}
+              dueDatesNotes={dueDatesNotes}
+              onDueDatesNotesChange={setDueDatesNotes}
               showReconcile={showReconcile}
               responsibleUserId={responsibleUserId}
               onResponsibleUserIdChange={setResponsibleUserId}

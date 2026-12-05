@@ -189,7 +189,9 @@ type InstallmentDraft = {
   collectionReminderAt: string
   collectionNotes: string
   deferDate: string
+  deferNotes: string
   dueDateEdits: Record<number, string>
+  dueDatesNotes: string
   showReconcile: boolean
   responsibleUserId: number | ''
   reconcileNotes: string
@@ -350,9 +352,11 @@ export function InstallmentCollectionPage() {
   )
   const [collectionNotes, setCollectionNotes] = useState(() => savedDraft?.collectionNotes ?? '')
   const [deferDate, setDeferDate] = useState(() => savedDraft?.deferDate ?? '')
+  const [deferNotes, setDeferNotes] = useState(() => savedDraft?.deferNotes ?? '')
   const [dueDateEdits, setDueDateEdits] = useState<Record<number, string>>(
     () => savedDraft?.dueDateEdits ?? {},
   )
+  const [dueDatesNotes, setDueDatesNotes] = useState(() => savedDraft?.dueDatesNotes ?? '')
   const [showReconcile, setShowReconcile] = useState(() => savedDraft?.showReconcile ?? false)
   const [responsibleUserId, setResponsibleUserId] = useState<number | ''>(
     () => savedDraft?.responsibleUserId ?? '',
@@ -662,7 +666,9 @@ export function InstallmentCollectionPage() {
       collectionReminderAt,
       collectionNotes,
       deferDate,
+      deferNotes,
       dueDateEdits,
+      dueDatesNotes,
       showReconcile,
       responsibleUserId,
       reconcileNotes,
@@ -681,7 +687,9 @@ export function InstallmentCollectionPage() {
       collectionReminderAt,
       collectionNotes,
       deferDate,
+      deferNotes,
       dueDateEdits,
+      dueDatesNotes,
       showReconcile,
       responsibleUserId,
       reconcileNotes,
@@ -719,7 +727,9 @@ export function InstallmentCollectionPage() {
     setCollectionReminderAt('')
     setCollectionNotes('')
     setDeferDate('')
+    setDeferNotes('')
     setDueDateEdits({})
+    setDueDatesNotes('')
     setShowReconcile(false)
     setResponsibleUserId('')
     setReconcileNotes('')
@@ -932,6 +942,7 @@ export function InstallmentCollectionPage() {
       if (!selected?.sales_invoice_id || !deferDate) throw new Error('حدد تاريخ البداية')
       const { data } = await api.post(`/sales-invoices/${selected.sales_invoice_id}/installments/defer`, {
         new_first_due_date: deferDate,
+        notes: deferNotes.trim() || undefined,
       })
       return data
     },
@@ -957,6 +968,7 @@ export function InstallmentCollectionPage() {
       }))
       const { data } = await api.put(`/sales-invoices/${selected.sales_invoice_id}/installment-due-dates`, {
         items,
+        notes: dueDatesNotes.trim() || undefined,
       })
       return data
     },
@@ -1203,6 +1215,7 @@ export function InstallmentCollectionPage() {
               value: collectionStatusFilter,
               onChange: (v) => {
                 exitSpecialListModes()
+                if (followUpToday) setSortByReminder(false)
                 setFollowUpToday(false)
                 if (v && statusFilter === 'paid') setStatusFilter('')
                 setCollectionStatusFilter(v)
@@ -1218,6 +1231,7 @@ export function InstallmentCollectionPage() {
                 exitSpecialListModes()
                 if (value !== '') setContractTierFilter('all')
                 if (value === 'paid') {
+                  if (followUpToday) setSortByReminder(false)
                   setFollowUpToday(false)
                   setCollectionStatusFilter('')
                 }
@@ -1288,6 +1302,7 @@ export function InstallmentCollectionPage() {
               paidActive={paidToday}
               onSelectStatus={(status) => {
                 setCompletedContracts(false)
+                if (followUpToday) setSortByReminder(false)
                 setFollowUpToday(false)
                 setPaidToday(false)
                 if (status && statusFilter === 'paid') setStatusFilter('')
@@ -1301,8 +1316,10 @@ export function InstallmentCollectionPage() {
                 setPaidToday(false)
                 if (next) {
                   resetIncompatibleBarFilters()
+                  setSortByReminder(true)
                 } else {
                   setCollectionStatusFilter('')
+                  setSortByReminder(false)
                 }
                 setSelected(null)
               }}
@@ -1485,8 +1502,12 @@ export function InstallmentCollectionPage() {
                 onCollectionNotesChange={setCollectionNotes}
                 deferDate={deferDate}
                 onDeferDateChange={setDeferDate}
+                deferNotes={deferNotes}
+                onDeferNotesChange={setDeferNotes}
                 dueDateEdits={dueDateEdits}
                 onDueDateEditsChange={setDueDateEdits}
+                dueDatesNotes={dueDatesNotes}
+                onDueDatesNotesChange={setDueDatesNotes}
                 showReconcile={showReconcile}
                 responsibleUserId={responsibleUserId}
                 onResponsibleUserIdChange={setResponsibleUserId}

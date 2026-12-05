@@ -85,8 +85,12 @@ export interface InstallmentCollectionPanelProps {
   onCollectionNotesChange: (value: string) => void
   deferDate: string
   onDeferDateChange: (value: string) => void
+  deferNotes?: string
+  onDeferNotesChange?: (value: string) => void
   dueDateEdits: Record<number, string>
   onDueDateEditsChange: (value: Record<number, string>) => void
+  dueDatesNotes?: string
+  onDueDatesNotesChange?: (value: string) => void
   showReconcile: boolean
   responsibleUserId: number | ''
   onResponsibleUserIdChange: (value: number | '') => void
@@ -172,8 +176,12 @@ export function InstallmentCollectionPanel({
   onCollectionNotesChange,
   deferDate,
   onDeferDateChange,
+  deferNotes = '',
+  onDeferNotesChange,
   dueDateEdits,
   onDueDateEditsChange,
+  dueDatesNotes = '',
+  onDueDatesNotesChange,
   showReconcile,
   responsibleUserId,
   onResponsibleUserIdChange,
@@ -903,6 +911,15 @@ export function InstallmentCollectionPanel({
                   onChange={(e) => onDeferDateChange(e)}
                   className="mb-sm w-full rounded border border-outline-variant px-sm py-2 text-sm"
                 />
+                <label className="mb-xs block text-xs text-on-surface-variant">ملاحظة</label>
+                <TextArea
+                  mode="arabic"
+                  value={deferNotes}
+                  onChange={(e) => onDeferNotesChange?.(e.target.value)}
+                  rows={2}
+                  placeholder="ملاحظة على ترحيل الأقساط (اختياري)..."
+                  className="mb-sm w-full rounded border border-outline-variant px-sm py-2 text-sm"
+                />
                 <button
                   type="button"
                   onClick={() => deferMutation.mutate()}
@@ -932,6 +949,15 @@ export function InstallmentCollectionPanel({
                   />
                 </div>
               ))}
+              <label className="mb-xs block text-xs text-on-surface-variant">ملاحظة</label>
+              <TextArea
+                mode="arabic"
+                value={dueDatesNotes}
+                onChange={(e) => onDueDatesNotesChange?.(e.target.value)}
+                rows={2}
+                placeholder="ملاحظة على تعديل التواريخ (اختياري)..."
+                className="mb-sm w-full rounded border border-outline-variant px-sm py-2 text-sm"
+              />
               <button
                 type="button"
                 onClick={() => dueDatesMutation.mutate()}

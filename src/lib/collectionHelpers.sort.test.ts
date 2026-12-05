@@ -65,6 +65,33 @@ describe('collection sort helpers', () => {
     expect(compareContractCollection(expired, future, 'reminder')).toBeLessThan(0)
   })
 
+  it('ranks earlier reminder times first even when later reminders have older due dates, using earliest row reminder', () => {
+    const sevenPmNewerDueDate = [
+      makeRow({
+        id: 1,
+        display_tier: 'overdue',
+        due_date: '2026-11-21',
+        collection_reminder_at: '2026-12-05T19:00:00.000Z',
+      }),
+    ]
+    const sevenThirtyPmOlderDueDate = [
+      makeRow({
+        id: 2,
+        display_tier: 'overdue',
+        due_date: '2026-10-31',
+        collection_reminder_at: '2026-12-05T20:00:00.000Z',
+      }),
+      makeRow({
+        id: 3,
+        display_tier: 'overdue',
+        due_date: '2026-10-31',
+        collection_reminder_at: '2026-12-05T19:30:00.000Z',
+      }),
+    ]
+
+    expect(compareContractCollection(sevenPmNewerDueDate, sevenThirtyPmOlderDueDate, 'reminder')).toBeLessThan(0)
+  })
+
   it('puts customers with overdue contracts before due-only customers', () => {
     const rows: InstallmentCollectionRow[] = [
       makeRow({

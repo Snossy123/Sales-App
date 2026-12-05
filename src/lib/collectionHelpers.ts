@@ -493,8 +493,10 @@ export function contractCollectionSortKey(
   const totalDue = current ? -rowRemaining(current) : 0
 
   if (mode === 'reminder') {
-    const reminderAt = rows.find((row) => row.collection_reminder_at)?.collection_reminder_at
-    const reminderKey = reminderAt ? new Date(reminderAt).getTime() : Number.MAX_SAFE_INTEGER
+    const reminderTimestamps = rows
+      .map((row) => (row.collection_reminder_at ? new Date(row.collection_reminder_at).getTime() : Number.NaN))
+      .filter((time) => !Number.isNaN(time))
+    const reminderKey = reminderTimestamps.length > 0 ? Math.min(...reminderTimestamps) : Number.MAX_SAFE_INTEGER
 
     return [reminderKey, tierOrder, dueDate, totalDue]
   }
