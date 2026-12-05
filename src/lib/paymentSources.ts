@@ -14,12 +14,13 @@ export const paymentSourceFilterOptions = Object.entries(paymentSourceLabels).ma
   label,
 }))
 
-export const installmentPaymentSourceFilterOptions = (
-  ['installment', 'external'] as const
-).map((value) => ({
-  value,
-  label: paymentSourceLabels[value],
-}))
+export const installmentPaymentSourceFilterOptions = [
+  { value: 'installment', label: paymentSourceLabels.installment },
+  { value: 'external', label: paymentSourceLabels.external },
+  { value: 'follow_up', label: 'متابعة تحصيل' },
+  { value: 'reminder', label: 'ميعاد تذكير مستحق' },
+  { value: 'action', label: 'إجراء تحصيل' },
+]
 
 export const paymentMethodLabels: Record<string, string> = {
   cash: 'نقدي',

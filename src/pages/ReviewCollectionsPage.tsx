@@ -41,6 +41,7 @@ interface CollectionReviewRow {
   payment_sources?: string[]
   payment_methods?: string[]
   source_label?: string | null
+  source_labels?: string[]
   installment_summary?: InstallmentSummary | null
   payment_term?: string
 }
@@ -160,10 +161,29 @@ export function ReviewCollectionsPage() {
       {
         key: 'source_label',
         header: 'مصدر القيمة',
-        render: (row: CollectionReviewRow) =>
-          row.source_label
-          || row.payment_sources?.map((s) => paymentSourceLabels[s] ?? s).join('، ')
-          || '—',
+        render: (row: CollectionReviewRow) => {
+          const labels =
+            row.source_labels && row.source_labels.length > 0
+              ? row.source_labels
+              : row.source_label
+                ? row.source_label.split('، ').filter(Boolean)
+                : row.payment_sources?.map((s) => paymentSourceLabels[s] ?? s) ?? []
+
+          if (labels.length === 0) return '—'
+
+          return (
+            <div className="flex flex-wrap gap-1">
+              {labels.map((label) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center rounded-md bg-surface-container-high px-2 py-0.5 text-xs font-medium text-on-surface"
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+          )
+        },
       },
       {
         key: 'payment_methods',
