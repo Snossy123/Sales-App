@@ -11,8 +11,9 @@ import { SalesPageShell } from '../components/SalesPageShell'
 import { PaymentOriginLink } from '../components/payments/PaymentOriginLink'
 import { RefundPaymentModal, type RefundPaymentTarget } from '../components/payments/RefundPaymentModal'
 import { openPaymentReceiptPrint } from '../lib/paymentReceipt'
-import { userCanPerform } from '../lib/access'
+import { isAnyAdmin, userCanPerform } from '../lib/access'
 import { canPickBranch } from '../lib/dataScope'
+import { paymentMethodLabels, paymentSourceFilterOptions, paymentSourceLabels } from '../lib/paymentSources'
 import { useAuthStore } from '../stores/authStore'
 
 export interface PaymentTransactionRow {
@@ -33,33 +34,8 @@ interface PaymentsListResponse extends PaginatedResponse<PaymentTransactionRow> 
   total_amount?: string | number
 }
 
-const sourceLabels: Record<string, string> = {
-  installment: 'قسط',
-  external: 'تحصيل خارجي',
-  down_payment: 'مقدم',
-  pos_cash: 'دفعة تعاقد كاش',
-  transportation_fee: 'رسوم تنقلات',
-  distributor_balance: 'رصيد عمولة',
-  contract_disbursement: 'أمر دفع',
-  verification: 'تحقق من سجل قديم',
-}
-
-const paymentSourceFilterOptions = Object.entries(sourceLabels).map(([value, label]) => ({
-  value,
-  label,
-}))
-
 type PaymentPeriod = 'day' | 'week' | 'month' | 'year' | 'custom'
 type ChannelFilter = '' | 'cash' | 'transfer'
-
-const paymentMethodLabels: Record<string, string> = {
-  cash: 'نقدي',
-  wallet: 'محفظة',
-  instapay: 'إنستاباي',
-  bank_transfer: 'تحويل بنكي',
-  card: 'بطاقة',
-  distributor_balance: 'رصيد موزع',
-}
 
 const periodOptions: { id: PaymentPeriod; label: string }[] = [
   { id: 'day', label: 'يوم' },
@@ -89,6 +65,7 @@ function formatPaidAt(value?: string) {
 export function PaymentsPage() {
   const user = useAuthStore((s) => s.user)
   const canRefund = userCanPerform(user, 'payments.refund')
+  const canSeeOnePercent = isAnyAdmin(user)
   const isSales =
     user?.roles?.some((role) => role.name === 'Sales') || user?.demo_role === 'sales'
   const showBranchFilter = canPickBranch(user) && !isSales
@@ -333,17 +310,19 @@ export function PaymentsPage() {
       />
 
       {customReady && paymentsQuery.data ? (
-        <div className="mb-md grid max-w-2xl gap-sm sm:grid-cols-2">
+        <div className={`mb-md grid gap-sm ${canSeeOnePercent ? 'max-w-2xl sm:grid-cols-2' : 'max-w-sm'}`}>
           <KpiCard
             label="إجمالي المدفوعات"
             value={`${formatMoney(totalAmount)} ج.م`}
             icon="payments"
           />
-          <KpiCard
-            label="1% من الإجمالي"
-            value={`${formatMoney(onePercentAmount)} ج.م`}
-            icon="percent"
-          />
+          {canSeeOnePercent && (
+            <KpiCard
+              label="1% من الإجمالي"
+              value={`${formatMoney(onePercentAmount)} ج.م`}
+              icon="percent"
+            />
+          )}
         </div>
       ) : null}
 
@@ -370,7 +349,7 @@ export function PaymentsPage() {
                 header: 'المصدر',
                 render: (r) => (
                   <PaymentOriginLink invoiceId={r.sales_invoice?.id}>
-                    {r.source_label || sourceLabels[r.payment_source ?? ''] || r.payment_source || '—'}
+                    {r.source_label || paymentSourceLabels[r.payment_source ?? ''] || r.payment_source || '—'}
                   </PaymentOriginLink>
                 ),
               },

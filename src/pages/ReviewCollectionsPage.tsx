@@ -11,6 +11,12 @@ import { FilterBar } from '../components/FilterBar'
 import { SalesPageShell } from '../components/SalesPageShell'
 import { StatusBadge } from '../components/StatusBadge'
 import { getListScopeQueryKey, mergeScopedListParams } from '../lib/dataScope'
+import {
+  installmentPaymentSourceFilterOptions,
+  paymentMethodFilterOptions,
+  paymentMethodLabels,
+  paymentSourceLabels,
+} from '../lib/paymentSources'
 import { formatMoney } from '../lib/theme'
 import { useAuthStore } from '../stores/authStore'
 
@@ -23,6 +29,9 @@ interface CollectionReviewRow {
   collection_review_status: string | null
   collection_reviewed_at?: string | null
   total_collected: number
+  payment_sources?: string[]
+  payment_methods?: string[]
+  source_label?: string | null
   payment_term?: string
 }
 
@@ -59,11 +68,13 @@ export function ReviewCollectionsPage() {
   const listScopeKey = getListScopeQueryKey(user)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [sourceFilters, setSourceFilters] = useState<string[]>([])
+  const [methodFilters, setMethodFilters] = useState<string[]>([])
   const [category, setCategory] = useState<CollectionCategory | ''>('')
   const [date, setDate] = useState(todayDate)
   const [page, setPage] = useState(1)
   const debouncedSearch = useDebouncedValue(search, 300)
-  const filterKey = JSON.stringify([listScopeKey, statusFilter, branchFilter, category, debouncedSearch, date])
+  const filterKey = JSON.stringify([listScopeKey, statusFilter, sourceFilters, methodFilters, branchFilter, category, debouncedSearch, date])
   const [previousFilterKey, setPreviousFilterKey] = useState(filterKey)
   if (previousFilterKey !== filterKey) {
     setPreviousFilterKey(filterKey)
@@ -71,7 +82,7 @@ export function ReviewCollectionsPage() {
   }
 
   const query = useQuery({
-    queryKey: ['review-collections', listScopeKey, statusFilter, branchFilter, category, debouncedSearch, date, page],
+    queryKey: ['review-collections', listScopeKey, statusFilter, sourceFilters, methodFilters, branchFilter, category, debouncedSearch, date, page],
     queryFn: async () => {
       const params = mergeScopedListParams(user, {
         date: date || undefined,
@@ -79,6 +90,8 @@ export function ReviewCollectionsPage() {
         page,
         search: debouncedSearch.trim() || undefined,
         collection_category: category || undefined,
+        ...(sourceFilters.length > 0 ? { payment_source: sourceFilters } : {}),
+        ...(methodFilters.length > 0 ? { payment_method: methodFilters } : {}),
         ...(branchFilter ? { action_branch_id: branchFilter } : {}),
         ...(statusFilter ? { collection_review_status: statusFilter } : {}),
       })
@@ -116,6 +129,22 @@ export function ReviewCollectionsPage() {
         render: (row: CollectionReviewRow) => formatMoney(row.total_collected),
       },
       {
+        key: 'source_label',
+        header: 'مصدر القيمة',
+        render: (row: CollectionReviewRow) =>
+          row.source_label
+          || row.payment_sources?.map((s) => paymentSourceLabels[s] ?? s).join('، ')
+          || '—',
+      },
+      {
+        key: 'payment_methods',
+        header: 'طريقة الدفع',
+        render: (row: CollectionReviewRow) =>
+          row.payment_methods && row.payment_methods.length > 0
+            ? row.payment_methods.map((m) => paymentMethodLabels[m] ?? m).join('، ')
+            : '—',
+      },
+      {
         key: 'status',
         header: 'حالة المراجعة',
         render: (row: CollectionReviewRow) => (
@@ -151,11 +180,33 @@ export function ReviewCollectionsPage() {
               onChange: setStatusFilter,
             },
           ]}
-          showClear={Boolean(search || statusFilter !== 'all' || branchFilter || category || date !== todayDate())}
+          multiSelects={[
+            {
+              id: 'payment_source',
+              label: 'المصدر',
+              values: sourceFilters,
+              emptyLabel: 'كل المصادر',
+              countNoun: 'مصادر',
+              options: installmentPaymentSourceFilterOptions,
+              onChange: setSourceFilters,
+            },
+            {
+              id: 'payment_method',
+              label: 'طريقة الدفع',
+              values: methodFilters,
+              emptyLabel: 'كل طرق الدفع',
+              countNoun: 'طرق',
+              options: paymentMethodFilterOptions,
+              onChange: setMethodFilters,
+            },
+          ]}
+          showClear={Boolean(search || statusFilter !== 'all' || sourceFilters.length > 0 || methodFilters.length > 0 || branchFilter || category || date !== todayDate())}
           onClear={() => {
             setDate(todayDate())
             setSearch('')
             setStatusFilter('all')
+            setSourceFilters([])
+            setMethodFilters([])
             setCategory('')
             setBranchFilter('')
           }}
