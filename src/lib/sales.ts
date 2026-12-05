@@ -245,6 +245,25 @@ export function serviceContractPrintPath(
   return `/invoices/${invoiceId}/service-contract${qs ? `?${qs}` : ''}`
 }
 
+/** Whether a line represents a subscription renewal bundled inside a combined (`mixed`) contract. */
+export function isMixedRenewalLine(
+  line: {
+    line_contract_kind?: string | null
+    renewal_type?: string | null
+  },
+  contractKind?: string | null,
+): boolean {
+  return contractKind === 'mixed' && (line.line_contract_kind === 'subscription_renewal' || Boolean(line.renewal_type))
+}
+
+/** Whether a line should be displayed and summarized as a service (including bundled renewals in `mixed` contracts). */
+export function isServiceDetailLine(
+  line: Parameters<typeof isServiceInvoiceLine>[0] & { line_contract_kind?: string | null },
+  invoice?: Pick<SalesInvoice, 'contract_kind'> | null,
+): boolean {
+  return isServiceInvoiceLine(line) || isMixedRenewalLine(line, invoice?.contract_kind)
+}
+
 /** Service-only and combined-service contracts print the service receipt, not a device contract. */
 export function usesServiceContractPrint(invoice: SalesInvoice): boolean {
   if (invoice.contract_kind === 'ownership_transfer') return false
@@ -253,7 +272,7 @@ export function usesServiceContractPrint(invoice: SalesInvoice): boolean {
     (line) =>
       !isServiceInvoiceLine(line) &&
       line.line_contract_kind !== 'subscription_renewal' &&
-      !(invoice.contract_kind === 'mixed' && Boolean(line.renewal_type)),
+      !isMixedRenewalLine(line, invoice.contract_kind),
   )
   if (hasNewDeviceSaleLine) return false
   return invoice.contract_kind === 'mixed' || lines.some((line) => isServiceInvoiceLine(line))

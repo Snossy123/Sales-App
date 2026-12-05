@@ -24,7 +24,7 @@ import {
   resolveOwnershipTransferNewOwner,
   resolveOwnershipTransferPreviousOwner,
 } from '../../lib/ownershipTransferContract'
-import { isServiceInvoiceLine, paymentTermLabel } from '../../lib/sales'
+import { isMixedRenewalLine, isServiceDetailLine, paymentTermLabel } from '../../lib/sales'
 import { CustomerAttachmentsSection } from '../customers/CustomerAttachmentsSection'
 import { DataTable } from '../DataTable'
 import { PosSectionCard } from '../pos/PosSectionCard'
@@ -39,13 +39,16 @@ function moneyOrDash(value: string | number | null | undefined): string {
 }
 
 function resolveServiceLineLabel(line: SalesInvoiceLine): string {
-  return (
-    line.description ??
-    line.service?.name_ar ??
-    line.service?.name ??
-    line.product_name_ar ??
-    '—'
-  )
+  const explicit =
+    line.description?.trim() ||
+    line.service?.name_ar?.trim() ||
+    line.service?.name?.trim() ||
+    line.product_name_ar?.trim()
+  if (explicit) return explicit
+  if (line.line_contract_kind === 'subscription_renewal' || line.renewal_type) {
+    return 'تجديد اشتراك سنوي'
+  }
+  return '—'
 }
 
 function CashDueList({ payments }: { payments: CashDuePayment[] }) {
@@ -328,6 +331,19 @@ function DeviceDetailCard({
   if (installmentMethod && installmentMethod !== '—' && !sharedPlan) {
     cells.push({ label: 'طريقة الأقساط', value: installmentMethod })
   }
+  if (isMixedRenewalLine(line, invoice.contract_kind)) {
+    const renewalLabel = resolveRenewalTypeLabel(line)
+    if (renewalLabel !== '—') cells.push({ label: 'نوع الاشتراك', value: renewalLabel })
+    if (line.subscription_renewal_date) {
+      cells.push({ label: 'تاريخ تجديد الاشتراك', value: fmtContractDate(line.subscription_renewal_date) })
+    }
+    const serial = resolveSerial(line, invoice.customer)
+    if (serial !== '—') cells.push({ label: 'السيريال', value: serial })
+    const username = resolveUsername(line, invoice.customer)
+    if (username !== '—') cells.push({ label: 'المستخدم', value: username })
+    const sim = resolveSim(line, invoice.customer)
+    if (sim !== '—') cells.push({ label: 'رقم الشريحة', value: sim })
+  }
 
   const renewalTypeLabel = resolveRenewalTypeLabel(line, invoice)
   if (renewalTypeLabel && renewalTypeLabel !== '—') {
@@ -389,6 +405,19 @@ function ServiceDetailCard({
   const installmentMethod = resolveInstallmentMethodLabel(line, invoice)
   if (installmentMethod && installmentMethod !== '—' && !sharedPlan) {
     cells.push({ label: 'طريقة الأقساط', value: installmentMethod })
+  }
+  if (isMixedRenewalLine(line, invoice.contract_kind)) {
+    const renewalLabel = resolveRenewalTypeLabel(line)
+    if (renewalLabel !== '—') cells.push({ label: 'نوع الاشتراك', value: renewalLabel })
+    if (line.subscription_renewal_date) {
+      cells.push({ label: 'تاريخ تجديد الاشتراك', value: fmtContractDate(line.subscription_renewal_date) })
+    }
+    const serial = resolveSerial(line, invoice.customer)
+    if (serial !== '—') cells.push({ label: 'السيريال', value: serial })
+    const username = resolveUsername(line, invoice.customer)
+    if (username !== '—') cells.push({ label: 'المستخدم', value: username })
+    const sim = resolveSim(line, invoice.customer)
+    if (sim !== '—') cells.push({ label: 'رقم الشريحة', value: sim })
   }
 
   return (
@@ -499,8 +528,8 @@ function ContractKindReviewNotice({ invoice }: { invoice: SalesInvoice }) {
 export function ContractReviewDetails({ invoice }: ContractReviewDetailsProps) {
   const customer = invoice.customer
   const allLines = invoice.lines ?? []
-  const deviceLines = allLines.filter((line) => !isServiceInvoiceLine(line))
-  const serviceLines = allLines.filter((line) => isServiceInvoiceLine(line))
+  const deviceLines = allLines.filter((line) => !isServiceDetailLine(line, invoice))
+  const serviceLines = allLines.filter((line) => isServiceDetailLine(line, invoice))
   const guarantors = customer?.guarantors ?? []
   const summary = invoiceContractSummary(invoice)
   const paymentSummary = contractPaymentSummary(invoice)

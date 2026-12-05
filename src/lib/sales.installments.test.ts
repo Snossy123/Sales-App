@@ -4,11 +4,13 @@ import {
   computeInstallmentDownPayment,
   computeMinDownPayment,
   installmentCountExceedsMaxMessage,
+  isServiceDetailLine,
   normalizeInstallmentItem,
   paymentTermLabel,
   suggestInstallmentAmount,
   usesServiceContractPrint,
 } from './sales'
+import { invoiceContractSummary } from './contractFields'
 import type { SalesInvoice } from '../api/types'
 
 describe('usesServiceContractPrint', () => {
@@ -104,6 +106,36 @@ describe('usesServiceContractPrint', () => {
         }),
       ),
     ).toBe(false)
+  })
+
+  it('treats bundled subscription renewals in mixed contracts as service detail lines', () => {
+    const mixedInvoice = invoice({
+      contract_kind: 'mixed',
+      total: 1525,
+      lines: [
+        {
+          id: 1,
+          line_type: 'device',
+          line_contract_kind: 'subscription_renewal',
+          renewal_type: 'annual',
+          product_unit_id: 9,
+          description: 'تجديد اشتراك سنوي',
+          unit_price: 825,
+          line_total: 825,
+        },
+        { id: 2, line_type: 'service', service_id: 4, description: 'رسوم تركيب', unit_price: 150, line_total: 150 },
+        { id: 3, line_type: 'service', service_id: 5, description: 'برمجه', unit_price: 225, line_total: 225 },
+        { id: 4, line_type: 'service', service_id: 6, description: 'رسوم سوفت وير', unit_price: 325, line_total: 325 },
+      ],
+    })
+
+    expect(isServiceDetailLine(mixedInvoice.lines![0], mixedInvoice)).toBe(true)
+    expect(isServiceDetailLine(mixedInvoice.lines![0], { contract_kind: 'subscription_renewal' })).toBe(false)
+
+    const summary = invoiceContractSummary(mixedInvoice)
+    expect(summary.lineCount).toBe(0)
+    expect(summary.serviceLineCount).toBe(4)
+    expect(summary.servicesSubtotal).toBe(1525)
   })
 })
 

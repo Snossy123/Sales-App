@@ -15,7 +15,7 @@ import {
   linePaidNow,
   type CashSchedule,
 } from './cashSchedule'
-import { distributorLabel, isServiceInvoiceLine } from './sales'
+import { distributorLabel, isServiceDetailLine } from './sales'
 
 export const vehicleTypeLabels: Record<string, string> = {
   car: 'سيارة',
@@ -589,8 +589,8 @@ export function resolveVehicleDistinctiveDetail(line: SalesInvoiceLine): string 
 
 export function invoiceContractSummary(invoice: SalesInvoice): InvoiceContractSummary {
   const allLines = invoice.lines ?? []
-  const deviceLines = allLines.filter((line) => !isServiceInvoiceLine(line))
-  const serviceLines = allLines.filter((line) => isServiceInvoiceLine(line))
+  const deviceLines = allLines.filter((line) => !isServiceDetailLine(line, invoice))
+  const serviceLines = allLines.filter((line) => isServiceDetailLine(line, invoice))
   const lineCount = deviceLines.length
   const deviceQuantity = deviceLines.reduce((sum, line) => sum + lineQuantity(line), 0)
   const serviceLineCount = serviceLines.length
