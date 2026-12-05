@@ -66,6 +66,24 @@ function invoice(extras: Partial<SalesInvoice>): SalesInvoice {
 }
 
 describe('splitOwnershipTransferInstallmentItems', () => {
+  it('previews both fee and carried installments when a transfer contract becomes the source', () => {
+    const source = invoice({
+      contract_kind: 'ownership_transfer',
+      installment_plans: [
+        {
+          id: 1, installment_count: 1, down_payment: 0, transfer_origin: 'ownership_transfer_fee',
+          items: [{ id: 1, due_date: '2026-12-12', amount: 200, paid_amount: 50, status: 'pending' }],
+        },
+        {
+          id: 2, installment_count: 1, down_payment: 0, transfer_origin: 'transferred_balance',
+          items: [{ id: 2, due_date: '2027-01-05', amount: 270, paid_amount: 0, status: 'pending' }],
+        },
+      ],
+    })
+
+    expect(ownershipTransferInstallmentSummary(source)).toEqual({ paidCount: 1, remaining: 420 })
+  })
+
   it('splits transferred_balance vs ownership_transfer_fee plans', () => {
     const feeItem = {
       id: 1,

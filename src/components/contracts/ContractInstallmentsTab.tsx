@@ -42,13 +42,13 @@ function OwnershipTransferSourceLink({ invoice }: { invoice: SalesInvoice }) {
   return (
     <div className="rounded-lg border border-primary/25 bg-primary/5 px-md py-sm text-sm text-on-surface">
       <p>
-        أقساط الجهاز المتبقية تُجمَّد على التعاقد الأصلي وتُنسخ على عقد النقل عند التأكيد.
+        الأقساط المتبقية تُجمَّد على العقد السابق وتُنقل إلى عقد النقل عند التأكيد.
       </p>
       <Link
         to={`/contracts/${sourceContractId}?tab=installments`}
         className="mt-xs inline-flex font-medium text-primary hover:underline"
       >
-        عرض أقساط التعاقد الأصلي
+        عرض أقساط العقد السابق
         {sourceInvoiceNumber ? ` (${sourceInvoiceNumber})` : ''}
       </Link>
     </div>
@@ -176,7 +176,7 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
         <div className="space-y-md">
           <div className="rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-lg text-center text-sm text-on-surface-variant">
             <p>
-              أقساط الجهاز المتبقية تُجمَّد على التعاقد الأصلي وتُنسخ على عقد النقل عند التأكيد.
+              الأقساط المتبقية تُجمَّد على العقد السابق وتُنقل إلى عقد النقل عند التأكيد.
             </p>
           </div>
           <OwnershipTransferSourceLink invoice={invoice} />
@@ -197,7 +197,7 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
 
       {isOwnershipTransfer && transferredBalanceItems.length > 0 ? (
         <div className="space-y-sm">
-          <h3 className="text-sm font-bold text-on-surface">أقساط الجهاز المنقولة</h3>
+          <h3 className="text-sm font-bold text-on-surface">الأقساط المنقولة من العقد السابق</h3>
           <div className="grid gap-sm sm:grid-cols-2 lg:grid-cols-3">
             <SummaryCard label="عدد الأقساط" value={String(transferredBalanceItems.length)} />
             <SummaryCard

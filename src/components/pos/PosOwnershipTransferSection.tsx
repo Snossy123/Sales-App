@@ -72,6 +72,7 @@ export function PosOwnershipTransferSection({
   const [legacyDevices, setLegacyDevices] = useState<LegacyDeviceDraft[]>([emptyLegacyDeviceDraft()])
   const [legacyShowErrors, setLegacyShowErrors] = useState(false)
   const [legacyError, setLegacyError] = useState<string | null>(null)
+  const [deviceSourceError, setDeviceSourceError] = useState<string | null>(null)
   const [savingLegacyDevice, setSavingLegacyDevice] = useState(false)
   const queryClient = useQueryClient()
 
@@ -143,11 +144,13 @@ export function PosOwnershipTransferSection({
   }
 
   const clearSource = () => {
+    setDeviceSourceError(null)
     onSourceInvoiceChange(null)
     onSourceDeviceChange?.(null)
   }
 
   const selectInvoice = (invoice: SalesInvoice, device?: CustomerContractDevice | null) => {
+    setDeviceSourceError(null)
     onSourceInvoiceChange(invoice)
     onSourceDeviceChange?.(device ?? null)
     if (!selectedPreviousOwner && invoice.customer) {
@@ -156,25 +159,41 @@ export function PosOwnershipTransferSection({
   }
 
   const selectDevice = async (device: CustomerContractDevice) => {
+    setDeviceSourceError(null)
     const invoice = invoiceForDevice(device, invoices)
     if (invoice) {
       selectInvoice(invoice, device)
       return
     }
 
-    const salesInvoiceId = device.sales_invoice_id
-    if (salesInvoiceId) {
+    const serial = device.serial_number?.trim()
+    if (serial || device.sales_invoice_id) {
       setResolvingDeviceInvoice(true)
       try {
-        const { data } = await api.get<SalesInvoice>(`/sales-invoices/${salesInvoiceId}`, {
-          params: {
-            include: 'customer,lines.installmentPlan.items,installmentPlans.items',
-          },
-        })
-        selectInvoice(data, device)
-        return
+        if (serial) {
+          const { data } = await api.get<{ data: SalesInvoice[] }>('/sales-invoices/transfer-source', {
+            params: { serial_number: serial, customer_id: selectedPreviousOwner?.id },
+          })
+          const current = data.data[0]
+          if (current) {
+            selectInvoice(current, device)
+            return
+          }
+        } else if (device.sales_invoice_id) {
+          const { data } = await api.get<SalesInvoice>(`/sales-invoices/${device.sales_invoice_id}`)
+          if (data.status === 'confirmed' && !data.ownership_transferred_at
+            && data.customer_id === selectedPreviousOwner?.id) {
+            selectInvoice(data, device)
+            return
+          }
+        }
+        if (device.sales_invoice_id) {
+          setDeviceSourceError('عقد الجهاز غير متاح للنقل. ابحث بالسيريال واختر عقد المالك الحالي.')
+          return
+        }
       } catch {
-        // Fall back to device-only selection (registry transfer).
+        setDeviceSourceError('تعذّر التحقق من عقد الجهاز. جرّب البحث مرة أخرى.')
+        return
       } finally {
         setResolvingDeviceInvoice(false)
       }
@@ -219,14 +238,14 @@ export function PosOwnershipTransferSection({
   return (
     <PosSectionCard
       number={1}
-      title="التعاقد الأصلي"
-      subtitle="ابحث عن جهاز المالك السابق لنقل الملكية والأقساط المتبقية"
+      title="عقد المالك الحالي"
+      subtitle="ابحث بالسيريال أو باسم المالك الحالي لنقل الجهاز والأقساط المتبقية"
       highlighted={sourceError}
       contentClassName="space-y-md p-sm sm:p-md"
     >
       <div className="grid grid-cols-1 gap-md sm:grid-cols-2">
         <div>
-          <label className={posLabelClass}>المالك السابق</label>
+          <label className={posLabelClass}>المالك الحالي</label>
           <SearchableSelect
             options={customersQuery.data ?? []}
             value={selectedPreviousOwner}
@@ -269,10 +288,12 @@ export function PosOwnershipTransferSection({
       {(searching || resolvingDeviceInvoice) && (
         <p className="text-sm text-on-surface-variant">
           {resolvingDeviceInvoice
-            ? 'جاري تحميل التعاقد الأصلي...'
+            ? 'جاري التحقق من عقد المالك الحالي...'
             : 'جاري البحث عن التعاقدات والأجهزة...'}
         </p>
       )}
+
+      {deviceSourceError && <p role="alert" className="text-sm text-error">{deviceSourceError}</p>}
 
       {showDevicePicker && (
         <div className="space-y-sm">
@@ -281,6 +302,7 @@ export function PosOwnershipTransferSection({
             <button
               key={device.id}
               type="button"
+              disabled={resolvingDeviceInvoice}
               onClick={() => selectDevice(device)}
               className="flex w-full flex-col gap-xs rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm text-start transition-colors hover:border-primary hover:bg-primary/5"
             >
@@ -322,7 +344,7 @@ export function PosOwnershipTransferSection({
                 <span className="text-sm text-on-surface-variant">
                   {device?.serial_number ? `تسلسلي: ${device.serial_number}` : 'بدون رقم تسلسلي'}
                   {' · '}
-                  {invoice.payment_term === 'installment'
+                  {invoice.payment_term === 'installment' || inst.remaining > 0
                     ? `أقساط مدفوعة: ${inst.paidCount} · متبقي: ${formatContractMoney(inst.remaining)}`
                     : `مدفوع: ${formatContractMoney(Number(invoice.paid_amount ?? 0))}`}
                 </span>

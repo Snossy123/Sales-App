@@ -110,7 +110,7 @@ export function installmentStatusLabel(
   return 'قادم'
 }
 
-/** Split OT invoice plans into fee rows vs copied device-balance rows. */
+/** Split current transfer fees from outstanding installments copied from the previous contract. */
 export function splitOwnershipTransferInstallmentItems(invoice: SalesInvoice): {
   feeItems: InstallmentItem[]
   transferredBalanceItems: InstallmentItem[]
@@ -354,6 +354,19 @@ export function ownershipTransferInstallmentSummary(
   paidCount: number
   remaining: number
 } {
+  if (invoice.contract_kind === 'ownership_transfer') {
+    const { feeItems, transferredBalanceItems } = splitOwnershipTransferInstallmentItems(invoice)
+    const items = [...feeItems, ...transferredBalanceItems].filter(
+      (item) => !item.ownership_transferred_at && !item.is_ownership_transferred,
+    )
+    return {
+      paidCount: items.filter((item) => item.status === 'paid' || Number(item.paid_amount) > 0).length,
+      remaining: items.length > 0
+        ? items.reduce((sum, item) => sum + (item.status === 'paid' ? 0 : installmentRemainingAmount(item)), 0)
+        : Number(invoice.balance_due ?? 0),
+    }
+  }
+
   const lines = invoice.lines ?? []
   let targetLine = lines.find(
     (l) =>
