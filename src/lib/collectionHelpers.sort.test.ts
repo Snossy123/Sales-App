@@ -16,6 +16,19 @@ function makeRow(overrides: Partial<InstallmentCollectionRow> & { id: number }):
 }
 
 describe('collection sort helpers', () => {
+  it('orders installments from different plans by due date within the same contract', () => {
+    const contract = { customer_id: 10, sales_invoice_id: 100 }
+    const rows = [
+      makeRow({ ...contract, id: 1, sequence: 1, due_date: '2027-01-05', amount: 270 }),
+      makeRow({ ...contract, id: 2, sequence: 2, due_date: '2026-12-19', amount: 275 }),
+      makeRow({ ...contract, id: 3, sequence: 1, due_date: '2026-12-12', amount: 275 }),
+    ]
+
+    const [customer] = groupInstallmentsByCustomerAndContract(rows)
+
+    expect(customer?.contracts[0]?.rows.map((row) => row.id)).toEqual([3, 2, 1])
+  })
+
   it('ranks overdue contracts before upcoming ones', () => {
     const overdue = [makeRow({ id: 1, display_tier: 'overdue', due_date: '2026-05-01' })]
     const upcoming = [makeRow({ id: 2, display_tier: 'upcoming', due_date: '2026-07-01' })]

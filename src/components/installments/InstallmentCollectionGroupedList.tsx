@@ -80,10 +80,11 @@ function isOverdueRow(row: InstallmentCollectionRow): boolean {
 
 function sortContractInstallments(rows: InstallmentCollectionRow[]): InstallmentCollectionRow[] {
   return [...rows].sort((a, b) => {
+    const dueOrder = new Date(a.due_date).getTime() - new Date(b.due_date).getTime()
+    if (dueOrder !== 0) return dueOrder
     const seqA = a.sequence ?? a.installment_number ?? 0
     const seqB = b.sequence ?? b.installment_number ?? 0
-    if (seqA !== seqB) return seqA - seqB
-    return new Date(a.due_date).getTime() - new Date(b.due_date).getTime()
+    return seqA - seqB || a.id - b.id
   })
 }
 
@@ -152,9 +153,7 @@ export function groupInstallmentsByCustomerAndContract(
     ...customer,
     contracts: customer.contracts
       .map((contract) => {
-        const sortedRows = contract.rows.sort(
-          (a, b) => new Date(a.due_date).getTime() - new Date(b.due_date).getTime(),
-        )
+        const sortedRows = sortContractInstallments(contract.rows)
         return {
           ...contract,
           rows: sortedRows,
@@ -400,7 +399,7 @@ function CurrentInstallmentCard({
   return (
     <div className={`rounded-xl border p-md ${tierRowClass(tier, selected)}`}>
       <div className="grid grid-cols-2 gap-xs sm:grid-cols-3 lg:grid-cols-[minmax(3.5rem,0.5fr)_minmax(5.5rem,0.85fr)_minmax(5.5rem,0.85fr)_minmax(4rem,0.55fr)_minmax(12rem,1.6fr)]">
-        <InstallmentMetricCell label="رقم القسط">
+        <InstallmentMetricCell label="رقم القسط في خطته">
           <span className="tabular-nums">#{installmentNo}</span>
         </InstallmentMetricCell>
 
@@ -468,10 +467,10 @@ function InstallmentDetailsTable({
       <table className={`w-full text-sm ${showPaymentColumns ? 'min-w-[42rem]' : 'min-w-[32rem]'}`}>
         <thead>
           <tr className="border-b border-outline-variant/60 bg-surface-container-low text-[11px] text-on-surface-variant">
-            <th className="px-sm py-2 text-start font-bold">قسط #</th>
+            <th className="px-sm py-2 text-start font-bold">ترتيب القسط</th>
             <th className="px-sm py-2 text-start font-bold">المبلغ</th>
             <th className="px-sm py-2 text-start font-bold">المتبقي</th>
-            <th className="px-sm py-2 text-start font-bold">الاستحقاق</th>
+            <th aria-sort="ascending" className="px-sm py-2 text-start font-bold">الاستحقاق</th>
             {showPaymentColumns && (
               <>
                 <th className="px-sm py-2 text-start font-bold">تاريخ السداد</th>
@@ -483,7 +482,7 @@ function InstallmentDetailsTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
+          {rows.map((row, index) => {
             const selected = selectedId === row.id
             const isPaid = row.status === 'paid' || Number(row.paid_amount) >= Number(row.amount)
             return (
@@ -491,7 +490,7 @@ function InstallmentDetailsTable({
                 key={row.id}
                 className={`border-b border-outline-variant/40 ${tierRowClass(String(row.display_tier ?? row.status), selected)}`}
               >
-                <td className="px-sm py-2 tabular-nums">{row.installment_number ?? row.sequence ?? '—'}</td>
+                <td className="px-sm py-2 tabular-nums">{index + 1}</td>
                 <td className="px-sm py-2 tabular-nums">{Number(row.amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })}</td>
                 <td className="px-sm py-2 tabular-nums font-medium">
                   {isPaid ? '—' : rowRemaining(row).toLocaleString('ar-EG', { numberingSystem: 'latn' })}
@@ -555,6 +554,7 @@ function ContractAllInstallmentsTable({
           page: pageParam,
           per_page: INSTALLMENT_PAGE_SIZE,
           'filter[sales_invoice_id]': invoiceId,
+          sort: 'due_date',
           include: 'salesInvoice.customer',
         },
       })

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '../../../api/client'
 import type { ChatContact, ChatConversationSummary } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
@@ -10,6 +11,7 @@ import { ChatThread } from '../components/ChatThread'
 import './messages.css'
 
 type Filter = 'all' | 'unread' | 'favorite'
+type WorkspaceLayout = 'single' | 'split' | 'wide'
 const filters: { id: Filter; label: string }[] = [
   { id: 'all', label: 'الكل' },
   { id: 'unread', label: 'غير مقروءة' },
@@ -27,13 +29,13 @@ function ChatDialog({ open, onClose, title, children, drawer }: {
     if (!open && node?.open) node.close()
   }, [open])
 
-  return <dialog ref={dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose() }} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
-    className={`fixed max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-md overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest p-0 text-on-surface shadow-xl backdrop:bg-black/40 ${drawer ? 'm-0 ms-auto h-dvh max-h-dvh rounded-e-none' : 'm-auto'}`}>
+  return createPortal(<dialog ref={dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose() }} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+    className={`chat-dialog fixed w-[calc(100%-1.5rem)] max-w-md overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest p-0 text-on-surface shadow-xl backdrop:bg-black/40 ${drawer ? 'chat-drawer' : 'max-h-[90dvh]'}`}>
     {drawer ? <><h2 id={titleId} className="sr-only">{title}</h2>{children}</> : <div className="flex max-h-[90dvh] flex-col">
       <header className="flex items-center justify-between border-b border-outline-variant px-4 py-2"><h2 id={titleId} className="font-bold">{title}</h2><ChatIconButton icon="close" label="إغلاق" onClick={onClose} /></header>
       {children}
     </div>}
-  </dialog>
+  </dialog>, document.body)
 }
 
 function NewConversation({ onClose, onSelect, userId }: { onClose: () => void; onSelect: (id: number) => void; userId: number }) {
@@ -76,10 +78,10 @@ function MessagesWorkspace({ userId }: { userId: number }) {
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
   const [newOpen, setNewOpen] = useState(false)
-  const [desktopDetails, setDesktopDetails] = useState(true)
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const workspace = useRef<HTMLDivElement>(null)
-  const [wide, setWide] = useState(false)
+  const [layout, setLayout] = useState<WorkspaceLayout>('single')
+  const wide = layout === 'wide'
   const client = useQueryClient()
   const query = useConversations(userId, 3000)
   const selected = query.data?.data.find((item) => item.id === selectedId)
@@ -87,7 +89,10 @@ function MessagesWorkspace({ userId }: { userId: number }) {
   useEffect(() => {
     const node = workspace.current
     if (!node) return
-    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 1040))
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width
+      setLayout(width >= 1100 ? 'wide' : width >= 660 ? 'split' : 'single')
+    })
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
@@ -99,7 +104,7 @@ function MessagesWorkspace({ userId }: { userId: number }) {
     onSuccess: () => client.invalidateQueries({ queryKey: conversationKey(userId) }),
   })
   const details = selected && <ConversationDetails conversation={selected} userId={userId} busy={preference.isPending}
-    onClose={() => { if (wide) setDesktopDetails(false); else setDrawerOpen(false) }}
+    onClose={() => setDetailsOpen(false)}
     onPreference={(patch) => preference.mutate({ id: selected.id, patch })} />
   const needle = search.trim().toLocaleLowerCase()
   const conversations = (query.data?.data ?? [])
@@ -113,7 +118,7 @@ function MessagesWorkspace({ userId }: { userId: number }) {
 
   function select(id: number) {
     preference.reset()
-    setDrawerOpen(false)
+    setDetailsOpen(false)
     setSelectedId(id)
   }
 
@@ -124,7 +129,7 @@ function MessagesWorkspace({ userId }: { userId: number }) {
         <div><h1 className="text-2xl font-bold sm:text-3xl">الرسائل</h1><p className="text-sm text-on-surface-variant">محادثات داخلية بين الموظفين</p></div>
       </header>
       {preference.isError && <ChatError error={preference.error} />}
-      <div className="chat-grid grid min-h-0 flex-1 gap-3" data-selected={selectedId !== null} data-details={!!selected && wide && desktopDetails}>
+      <div className="chat-grid grid min-h-0 flex-1 gap-3" data-layout={layout} data-selected={selectedId !== null} data-details={!!selected && wide && detailsOpen}>
         <aside aria-label="المحادثات" className={`${panelClass} chat-list flex flex-col overflow-hidden`}>
           <div className="shrink-0 space-y-3 border-b border-outline-variant/65 p-3 sm:p-4">
             <button type="button" className={`${primaryClass} min-h-12 w-full`} onClick={() => setNewOpen(true)}><Icon name="add" size={23} />محادثة جديدة</button>
@@ -160,17 +165,17 @@ function MessagesWorkspace({ userId }: { userId: number }) {
         </aside>
 
         <div className="chat-center flex min-h-0 min-w-0 flex-col gap-1">
-          {selected ? <ChatThread key={selected.id} conversation={selected} userId={userId} detailsOpen={wide ? desktopDetails : drawerOpen}
-            onBack={() => setSelectedId(null)} onDetails={() => wide ? setDesktopDetails(!desktopDetails) : setDrawerOpen(!drawerOpen)}
+          {selected ? <ChatThread key={selected.id} conversation={selected} userId={userId} detailsOpen={detailsOpen}
+            onBack={() => { setDetailsOpen(false); setSelectedId(null) }} onDetails={() => setDetailsOpen((open) => !open)}
             preferenceBusy={preference.isPending} onPreference={(patch) => preference.mutate({ id: selected.id, patch })} />
           : <div className={`${panelClass} flex flex-1 items-center justify-center p-6 text-center`}>
             {selectedId && query.isFetching ? <ChatSkeleton /> : <div><span className="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary"><Icon name="forum" size={29} /></span><h2 className="font-bold">{selectedId ? 'المحادثة غير متاحة' : 'الرسائل الداخلية'}</h2><p className="mt-1 text-sm text-on-surface-variant">اختر محادثة أو ابدأ محادثة جديدة.</p>{selectedId && <button type="button" className={actionClass} onClick={() => setSelectedId(null)}>العودة للمحادثات</button>}</div>}
           </div>}
         </div>
 
-        {wide && desktopDetails && selected && <aside aria-label="تفاصيل المحادثة" className={`${panelClass} chat-details overflow-hidden`}>{details}</aside>}
+        {wide && detailsOpen && selected && <aside aria-label="تفاصيل المحادثة" className={`${panelClass} chat-details overflow-hidden`}>{details}</aside>}
       </div>
-      {!wide && selected && drawerOpen && <ChatDialog drawer open title="تفاصيل المحادثة" onClose={() => setDrawerOpen(false)}>{details}</ChatDialog>}
+      {!wide && selected && detailsOpen && <ChatDialog drawer open title="تفاصيل المحادثة" onClose={() => setDetailsOpen(false)}>{details}</ChatDialog>}
       {newOpen && <NewConversation userId={userId} onClose={() => setNewOpen(false)} onSelect={(id) => { select(id); setNewOpen(false); void client.invalidateQueries({ queryKey: conversationKey(userId) }) }} />}
     </div>
   )

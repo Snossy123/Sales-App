@@ -95,7 +95,16 @@ function lineCollectedNow(line: SalesInvoiceLine): number {
   return amount
 }
 
-function collectedOnDisplayedLines(lines: SalesInvoiceLine[] | undefined): number {
+function invoiceLevelDownPayment(invoice: SalesInvoice): number {
+  const plan =
+    invoice.installment_plan ??
+    invoice.installment_plans?.find((candidate) => candidate.sales_invoice_line_id == null)
+
+  return Math.max(0, Number(plan?.down_payment ?? 0))
+}
+
+function collectedOnDisplayedLines(invoice: SalesInvoice): number {
+  const lines = invoice.lines
   if (!lines?.length) {
     return 0
   }
@@ -106,7 +115,7 @@ function collectedOnDisplayedLines(lines: SalesInvoiceLine[] | undefined): numbe
     }
     return total + lineCollectedNow(line)
   }, 0)
-  return Math.round(sum * 100) / 100
+  return Math.round((sum + invoiceLevelDownPayment(invoice)) * 100) / 100
 }
 
 function remainingOnSource(invoice: SalesInvoice): number {
@@ -226,7 +235,9 @@ export function buildOwnershipTransferFinancialBreakdown(
   const subscriptionRenewalFee = sumLinesByCategories(lines, ['subscription'])
   const disassemblyInstallationFee = sumLinesByCategories(lines, ['uninstall', 'installation'])
   const remainingInstallmentsOnSource = remainingOnSource(invoice)
-  const paidAmount = collectedOnDisplayedLines(lines)
+  const displayedFees =
+    ownershipTransferFee + subscriptionRenewalFee + disassemblyInstallationFee
+  const paidAmount = Math.min(displayedFees, collectedOnDisplayedLines(invoice))
   const charges =
     ownershipTransferFee +
     subscriptionRenewalFee +

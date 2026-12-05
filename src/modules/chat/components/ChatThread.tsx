@@ -173,6 +173,7 @@ export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBac
     if (!input) return
     input.style.height = 'auto'
     input.style.height = `${Math.min(input.scrollHeight, 120)}px`
+    input.style.overflowY = input.scrollHeight > 120 ? 'auto' : 'hidden'
   }, [draft])
 
   function submit() {
@@ -209,7 +210,10 @@ export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBac
     <section aria-label="المحادثة" className={`${panelClass} chat-thread flex flex-col overflow-hidden`}>
       <header className="flex min-h-17 shrink-0 items-center gap-2 border-b border-outline-variant/70 px-3 py-2 sm:px-4">
         <ChatIconButton className="chat-back" icon="arrow_back" label="العودة للمحادثات" onClick={onBack} />
-        <Avatar contact={conversation.other_user} />
+        <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-primary" onClick={onDetails}
+          aria-label={`تفاصيل ${conversation.other_user?.name ?? 'المحادثة'}`} aria-expanded={detailsOpen} title="تفاصيل المحادثة">
+          <Avatar contact={conversation.other_user} />
+        </button>
         <div className="min-w-0 flex-1"><h2 className="truncate font-bold"><bdi>{conversation.other_user?.name ?? 'محادثة'}</bdi></h2><p className="truncate text-xs text-on-surface-variant"><bdi>{conversation.other_user?.job_title ?? conversation.other_user?.department}</bdi></p></div>
         <ChatIconButton icon="search" label="بحث في المحادثة" aria-pressed={searchOpen} onClick={() => { setSearchOpen(!searchOpen); if (searchOpen) setSearchText('') }} />
         <ChatIconButton icon="info" label="تفاصيل المحادثة" aria-expanded={detailsOpen} onClick={onDetails} />
@@ -293,7 +297,8 @@ export function ChatThread({ conversation, userId, detailsOpen, onDetails, onBac
         {send.isError && <ChatError error={send.error} retry={submit} />}
         {notice && <p role="status" className="px-2 text-xs text-on-surface-variant">{notice}</p>}
         <div className="relative flex items-end gap-1 rounded-2xl bg-surface-container-low p-1 sm:gap-2">
-          <textarea ref={composer} rows={1} dir="auto" maxLength={5000} aria-label="نص الرسالة" placeholder="اكتب رسالتك..." className={`${fieldClass} chat-composer min-h-11 flex-1 resize-none`} value={draft} readOnly={send.isPending} onChange={(event) => { editDraft(); setDraft(event.target.value) }} onKeyDown={(event) => {
+          <textarea ref={composer} rows={1} dir="auto" maxLength={5000} aria-label="نص الرسالة" placeholder="اكتب رسالة…" className={`${fieldClass} chat-composer min-h-11 flex-1 resize-none`} value={draft} readOnly={send.isPending}
+            onChange={(event) => { editDraft(); setDraft(event.target.value) }} onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit() }
           }} />
           <ChatIconButton icon="sentiment_satisfied" label="إيموجي" aria-expanded={emojiOpen} disabled={send.isPending} onClick={() => setEmojiOpen(!emojiOpen)} />

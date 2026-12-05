@@ -155,4 +155,71 @@ describe('buildOwnershipTransferFinancialBreakdown', () => {
     expect(breakdown.paidAmount).toBe(200)
     expect(breakdown.remainingBalance).toBe(6250)
   })
+
+  it('includes the shared ownership-transfer down payment stored on the invoice plan', () => {
+    const invoice: SalesInvoice = {
+      id: 57,
+      invoice_date: '2026-12-05',
+      customer_id: 2,
+      total: 2450,
+      paid_amount: 800,
+      balance_due: 1650,
+      payment_term: 'installment',
+      payment_status: 'partial',
+      installment_plan: {
+        id: 10,
+        down_payment: 800,
+        installment_count: 6,
+        installment_amount: 275,
+        interval_type: 'weekly',
+        first_due_date: '2026-12-12',
+      },
+      lines: [
+        {
+          id: 1,
+          line_type: 'service',
+          unit_price: 450,
+          line_total: 450,
+          description: 'نقل ملكية',
+          payment_term: 'installment',
+        },
+        {
+          id: 2,
+          line_type: 'service',
+          unit_price: 1700,
+          line_total: 1700,
+          description: 'تجديد اشتراك مدى الحياة',
+          payment_term: 'installment',
+        },
+        {
+          id: 3,
+          line_type: 'service',
+          unit_price: 150,
+          line_total: 150,
+          description: 'رسوم فك',
+          payment_term: 'installment',
+        },
+        {
+          id: 4,
+          line_type: 'service',
+          unit_price: 150,
+          line_total: 150,
+          description: 'رسوم تركيب',
+          payment_term: 'installment',
+        },
+      ],
+      ownership_transfer_record: {
+        id: 3,
+        from_customer_id: 1,
+        to_customer_id: 2,
+        remaining_balance_at_transfer: 3510,
+      },
+    }
+
+    const breakdown = buildOwnershipTransferFinancialBreakdown(invoice)
+
+    expect(breakdown.paidAmount).toBe(800)
+    expect(breakdown.remainingBalance).toBe(5160)
+    expect(breakdown.paymentScheduleText).toContain('أسبوعياً')
+  })
 })
