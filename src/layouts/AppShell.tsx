@@ -19,6 +19,8 @@ import { getNavEntriesForUser, getRoleLabel, getUserRole } from '../lib/permissi
 import { getDataScopeLabel } from '../lib/dataScope'
 import { resolvePublicStorageUrl } from '../lib/storageUrl'
 import { ChatWidget } from '../modules/chat/components/ChatWidget'
+import { NotificationsDropdown } from '../components/NotificationsDropdown'
+import { notificationHref } from '../lib/notificationMeta'
 import { useNotificationPreferencesStore } from '../stores/notificationPreferencesStore'
 import {
   detectNewSystemNotifications,
@@ -41,20 +43,6 @@ import {
   selectUserDrafts,
   useProcedureDraftStore,
 } from '../stores/procedureDraftStore'
-
-function notificationHref(notification: AppNotification): string | null {
-  const type = notification.data?.type ?? notification.type
-  const movementId = notification.data?.device_movement_id
-  if (
-    (type === 'device_movement_pending' ||
-      type === 'device_movement_confirmed' ||
-      type === 'device_movement_rejected') &&
-    movementId
-  ) {
-    return `/inventory/movements/${movementId}`
-  }
-  return null
-}
 
 function isContractPrintPath(pathname: string): boolean {
   return (
@@ -257,11 +245,24 @@ export function AppShell() {
     }
   }, [notificationsQuery.data?.data, soundEnabled, browserNotificationsEnabled, navigate])
 
+  const markReadMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await api.post(`/notifications/${id}/read`)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      void queryClient.invalidateQueries({ queryKey: ['notifications-page'] })
+    },
+  })
+
   const markAllReadMutation = useMutation({
     mutationFn: async () => {
       await api.post('/notifications/read-all')
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+      void queryClient.invalidateQueries({ queryKey: ['notifications-page'] })
+    },
   })
 
   const unreadCount = notificationsQuery.data?.unread_count ?? 0
@@ -421,137 +422,34 @@ export function AppShell() {
                   <span className="hidden sm:inline">تفعيل الإشعارات</span>
                 </button>
               )}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotificationPermission(getBrowserNotificationPermission())
-                    setShowNotifications((v) => !v)
-                  }}
-                  className="relative flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-surface-container"
-                >
-                  <Icon name="notifications" className="text-primary no-flip" />
-                  {unreadCount > 0 && (
-                    <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-[10px] font-bold text-white">
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
-                  )}
-                </button>
-                {showNotifications && (
-                  <div className="absolute left-0 top-full z-50 mt-2 w-80 rounded-xl border border-outline-variant bg-surface-container-lowest shadow-lg">
-                    <div className="flex items-center justify-between border-b border-outline-variant px-sm py-xs">
-                      <span className="text-sm font-bold">الإشعارات</span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = !soundEnabled
-                            toggleSound()
-                            if (next) {
-                              unlockAudioContext()
-                              playNotificationSound('notification')
-                            }
-                          }}
-                          title={soundEnabled ? 'كتم صوت الإشعارات' : 'تشغيل صوت الإشعارات'}
-                          aria-label={soundEnabled ? 'كتم صوت الإشعارات' : 'تشغيل صوت الإشعارات'}
-                          className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
-                            soundEnabled
-                              ? 'bg-primary/10 text-primary hover:bg-primary/20'
-                              : 'text-on-surface-variant hover:bg-surface-container'
-                          }`}
-                        >
-                          <Icon name={soundEnabled ? 'volume_up' : 'volume_off'} size={16} />
-                        </button>
-                        {unreadCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => markAllReadMutation.mutate()}
-                            className="text-xs text-primary hover:underline"
-                          >
-                            تعليم الكل كمقروء
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {isBrowserNotificationSupported() && (
-                      <div className="flex items-center justify-between border-b border-outline-variant/60 bg-surface-container-low/60 px-sm py-1.5 text-[11px]">
-                        {notificationPermission === 'default' && (
-                          <>
-                            <span className="text-on-surface-variant">إشعارات المتصفح غير مفعلة</span>
-                            <button
-                              type="button"
-                              onClick={() => void handleEnableBrowserNotifications()}
-                              className="rounded-md bg-primary px-2 py-0.5 font-semibold text-on-primary hover:opacity-90"
-                            >
-                              تفعيل
-                            </button>
-                          </>
-                        )}
-                        {notificationPermission === 'granted' && (
-                          <>
-                            <span className="text-on-surface-variant">
-                              إشعارات المتصفح:{' '}
-                              <strong className={browserNotificationsEnabled ? 'text-primary' : 'text-on-surface-variant'}>
-                                {browserNotificationsEnabled ? 'مفعلة' : 'متوقفة'}
-                              </strong>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => toggleBrowserNotifications()}
-                              className="font-semibold text-primary hover:underline"
-                            >
-                              {browserNotificationsEnabled ? 'إيقاف' : 'تفعيل'}
-                            </button>
-                          </>
-                        )}
-                        {notificationPermission === 'denied' && (
-                          <span className="text-error">
-                            تم حظر إشعارات المتصفح من إعدادات المتصفح
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    <div className="max-h-72 overflow-y-auto">
-                      {(notificationsQuery.data?.data ?? []).length === 0 ? (
-                        <p className="p-sm text-center text-xs text-on-surface-variant">
-                          لا توجد إشعارات
-                        </p>
-                      ) : (
-                        notificationsQuery.data?.data.map((n) => {
-                          const href = notificationHref(n)
-                          const content = (
-                            <>
-                              <p className="text-xs font-bold">{n.title}</p>
-                              <p className="text-xs text-on-surface-variant">{n.message}</p>
-                            </>
-                          )
-                          return href ? (
-                            <Link
-                              key={n.id}
-                              to={href}
-                              onClick={() => setShowNotifications(false)}
-                              className={`block border-b border-outline-variant/50 px-sm py-xs text-right last:border-0 hover:bg-surface-container-low ${
-                                n.read_at ? 'opacity-60' : 'bg-primary/5'
-                              }`}
-                            >
-                              {content}
-                            </Link>
-                          ) : (
-                            <div
-                              key={n.id}
-                              className={`border-b border-outline-variant/50 px-sm py-xs text-right last:border-0 ${
-                                n.read_at ? 'opacity-60' : 'bg-primary/5'
-                              }`}
-                            >
-                              {content}
-                            </div>
-                          )
-                        })
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
+              <NotificationsDropdown
+                open={showNotifications}
+                onToggle={() => {
+                  setNotificationPermission(getBrowserNotificationPermission())
+                  setShowNotifications((v) => !v)
+                }}
+                onClose={() => setShowNotifications(false)}
+                notifications={notificationsQuery.data?.data ?? []}
+                unreadCount={unreadCount}
+                isLoading={notificationsQuery.isLoading}
+                isError={notificationsQuery.isError}
+                soundEnabled={soundEnabled}
+                onToggleSound={() => {
+                  const next = !soundEnabled
+                  toggleSound()
+                  if (next) {
+                    unlockAudioContext()
+                    playNotificationSound('notification')
+                  }
+                }}
+                browserNotificationsEnabled={browserNotificationsEnabled}
+                notificationPermission={notificationPermission}
+                onEnableBrowserNotifications={() => void handleEnableBrowserNotifications()}
+                onToggleBrowserNotifications={() => toggleBrowserNotifications()}
+                onMarkRead={(id) => markReadMutation.mutate(id)}
+                onMarkAllRead={() => markAllReadMutation.mutate()}
+                isMarkingAllRead={markAllReadMutation.isPending}
+              />
             </div>
             <div className="mx-sm h-8 w-px bg-outline-variant" />
             <div className="flex items-center gap-sm">

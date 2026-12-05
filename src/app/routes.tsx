@@ -7,6 +7,7 @@ import { LoginPage } from '../pages/LoginPage'
 import { BranchSetupPage } from '../pages/BranchSetupPage'
 import { SyncDebugPage } from '../pages/SyncDebugPage'
 import { DashboardPage } from '../pages/DashboardPage'
+import { NotificationsPage } from '../pages/NotificationsPage'
 import { InventoryPage } from '../pages/InventoryPage'
 import { InventoryAddStockPage } from '../pages/InventoryAddStockPage'
 import { InventoryTransfersPage } from '../pages/InventoryTransfersPage'
@@ -209,6 +210,7 @@ export function AppRoutes() {
         <Route element={<AppShell />}>
           <Route element={<RoleRoute />}>
             <Route index element={<DashboardPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="departments" element={<DepartmentsPage />} />
             <Route path="departments/:id" element={<DepartmentDetailPage />} />
             <Route path="branches" element={<BranchesPage />} />

@@ -321,6 +321,7 @@ const routeRoles: Record<string, DemoRole[]> = {
   '/admin/faq': ['super_admin', 'admin'],
   '/admin/feedback': ['super_admin', 'admin'],
   '/messages': ['super_admin', 'admin', 'sales', 'reviewer', 'collector', 'call_center', 'crm', 'accountant', 'hr_manager', 'support'],
+  '/notifications': ['super_admin', 'admin', 'sales', 'reviewer', 'collector', 'call_center', 'crm', 'accountant', 'hr_manager', 'support'],
   '/review/collections': ['super_admin', 'admin', 'reviewer'],
   '/review/expenses': ['super_admin', 'admin', 'reviewer'],
   '/expenses/new': ['super_admin', 'admin'],
