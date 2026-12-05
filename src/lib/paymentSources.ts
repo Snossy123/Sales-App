@@ -15,7 +15,7 @@ export const paymentSourceFilterOptions = Object.entries(paymentSourceLabels).ma
 }))
 
 export const installmentPaymentSourceFilterOptions = (
-  ['installment', 'external', 'distributor_balance'] as const
+  ['installment', 'external'] as const
 ).map((value) => ({
   value,
   label: paymentSourceLabels[value],

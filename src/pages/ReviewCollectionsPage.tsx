@@ -20,6 +20,15 @@ import {
 import { formatMoney } from '../lib/theme'
 import { useAuthStore } from '../stores/authStore'
 
+interface InstallmentSummary {
+  sequence: number
+  total_count: number
+  amount: number
+  paid_amount: number
+  due_date?: string | null
+  status: string
+}
+
 interface CollectionReviewRow {
   id: number
   invoice_number: string
@@ -32,6 +41,7 @@ interface CollectionReviewRow {
   payment_sources?: string[]
   payment_methods?: string[]
   source_label?: string | null
+  installment_summary?: InstallmentSummary | null
   payment_term?: string
 }
 
@@ -123,6 +133,25 @@ export function ReviewCollectionsPage() {
         ),
       },
       { key: 'action_branch', header: 'فرع تنفيذ البيع', render: (row: CollectionReviewRow) => row.action_branch?.name_ar || row.action_branch?.name || 'غير مسجل' },
+      {
+        key: 'installment_summary',
+        header: 'معلومات القسط',
+        render: (row: CollectionReviewRow) => {
+          const info = row.installment_summary
+          if (!info) return '—'
+          return (
+            <div>
+              <div className="font-medium">
+                القسط #{info.sequence} من {info.total_count}
+              </div>
+              <div className="text-xs text-on-surface-variant">
+                قيمة القسط: {formatMoney(info.amount)}
+                {info.due_date ? ` · الاستحقاق: ${info.due_date}` : ''}
+              </div>
+            </div>
+          )
+        },
+      },
       {
         key: 'total_collected',
         header: 'إجمالي المحصّل',
