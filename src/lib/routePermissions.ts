@@ -88,7 +88,6 @@ export const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/admin/feedback': 'feedback.view',
   '/admin/settings': 'settings.manage',
   '/help/faq': 'dashboard.view',
-  '/messages': 'dashboard.view',
   '/feedback': 'dashboard.view',
   '/crm': ['crm.referrals.pipeline'],
   '/crm/ceo': ['crm.ceo.view'],

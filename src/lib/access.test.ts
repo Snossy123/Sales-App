@@ -93,6 +93,27 @@ describe('user manual access', () => {
     expect(navLabels(sales)).not.toContain('دليل الاستخدام')
   })
 
+  it('opens messages for every authenticated staff role without an extra permission', () => {
+    const staffRoles: AuthUser['demo_role'][] = [
+      'super_admin',
+      'admin',
+      'sales',
+      'reviewer',
+      'collector',
+      'call_center',
+      'crm',
+      'hr_manager',
+      'accountant',
+      'support',
+    ]
+
+    for (const demoRole of staffRoles) {
+      const account = user({ demo_role: demoRole, permissions: [] })
+      expect(canAccessRoute('/messages', account)).toBe(true)
+      expect(navLabels(account)).toContain('الرسائل')
+    }
+  })
+
   it('hides CRM tasks and activities for the current administration', () => {
     const crm = user({ demo_role: 'admin' })
     const hidden = {
