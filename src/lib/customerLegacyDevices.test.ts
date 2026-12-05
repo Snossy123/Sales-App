@@ -121,6 +121,38 @@ describe('customerLegacyDevices', () => {
       subscription_renewal_date: '2027-10-21',
       remaining_installment_count: 3,
       installment_amount: 500,
+      interval_type: 'monthly',
+      first_due_date: '2026-10-21',
+    })
+  })
+
+  it('sends weekly interval_type in the register payload when selected', () => {
+    expect(
+      toRegisterDevicePayload({
+        ...emptyLegacyDeviceDraft(),
+        serial_number: '1000002',
+        physical_serial: '2000002',
+        sim_number: '01011110001',
+        username: 'Eleraqy124',
+        renewal_type: 'annual',
+        subscription_renewal_date: '2027-10-21',
+        has_remaining_installments: true,
+        remaining_installment_count: '4',
+        installment_amount: '250',
+        interval_type: 'weekly',
+        first_due_date: '2026-10-21',
+      }),
+    ).toEqual({
+      origin: 'legacy',
+      serial_number: '1000002',
+      physical_serial: '2000002',
+      sim_number: '01011110001',
+      username: 'Eleraqy124',
+      renewal_type: 'annual',
+      subscription_renewal_date: '2027-10-21',
+      remaining_installment_count: 4,
+      installment_amount: 250,
+      interval_type: 'weekly',
       first_due_date: '2026-10-21',
     })
   })

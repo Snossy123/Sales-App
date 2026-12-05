@@ -4,6 +4,7 @@ import { isGpsUsernameComplete } from './gpsUsername'
 
 export type LegacyDeviceOrigin = 'legacy' | 'external'
 export type LegacyRenewalType = 'annual' | 'permanent'
+export type LegacyInstallmentIntervalType = 'monthly' | 'weekly'
 
 export type LegacyDeviceDraft = {
   key: string
@@ -17,6 +18,7 @@ export type LegacyDeviceDraft = {
   has_remaining_installments: boolean
   remaining_installment_count: string
   installment_amount: string
+  interval_type: LegacyInstallmentIntervalType
   first_due_date: string
 }
 
@@ -62,6 +64,7 @@ export function emptyLegacyDeviceDraft(): LegacyDeviceDraft {
     has_remaining_installments: false,
     remaining_installment_count: '',
     installment_amount: '',
+    interval_type: 'monthly',
     first_due_date: isoLocalDate(),
   }
 }
@@ -74,6 +77,7 @@ export function hydrateLegacyDeviceDraft(
     ...device,
     key: device.key,
     renewal_type: device.renewal_type === 'permanent' ? 'permanent' : 'annual',
+    interval_type: device.interval_type === 'weekly' ? 'weekly' : 'monthly',
     has_remaining_installments: Boolean(device.has_remaining_installments),
   }
 }
@@ -143,6 +147,7 @@ export function toRegisterDevicePayload(device: LegacyDeviceDraft) {
       ? {
           remaining_installment_count: Number(device.remaining_installment_count),
           installment_amount: Number(device.installment_amount),
+          interval_type: device.interval_type,
           first_due_date: device.first_due_date.trim() || isoLocalDate(),
         }
       : {}),

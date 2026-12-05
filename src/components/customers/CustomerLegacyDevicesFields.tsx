@@ -242,7 +242,7 @@ export function CustomerLegacyDevicesFields({
                 </div>
 
                 {device.has_remaining_installments && (
-                  <div className="grid grid-cols-1 gap-sm sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-sm sm:grid-cols-2 lg:grid-cols-4">
                     <label className="block text-sm">
                       <span className="mb-xs block text-on-surface-variant">عدد الأقساط المتبقية *</span>
                       <TextInput
@@ -277,6 +277,26 @@ export function CustomerLegacyDevicesFields({
                         <p className="mt-xs text-xs text-error">{errors.installment_amount}</p>
                       )}
                     </label>
+                    <div className="block text-sm">
+                      <span className="mb-xs block text-on-surface-variant">دورية القسط *</span>
+                      <div className="flex h-[42px] gap-1 rounded-lg border border-outline-variant p-0.5 text-sm">
+                        {(['monthly', 'weekly'] as const).map((interval) => (
+                          <button
+                            key={interval}
+                            type="button"
+                            aria-pressed={device.interval_type === interval}
+                            onClick={() => patchDevice(device.key, { interval_type: interval })}
+                            className={`flex-1 rounded font-medium transition-colors ${
+                              device.interval_type === interval
+                                ? 'bg-primary text-on-primary'
+                                : 'text-on-surface-variant'
+                            }`}
+                          >
+                            {interval === 'monthly' ? 'شهري' : 'أسبوعي'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <label className="block text-sm">
                       <span className="mb-xs block text-on-surface-variant">تاريخ أول قسط *</span>
                       <AppDatePicker
