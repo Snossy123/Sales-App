@@ -12,6 +12,7 @@ import { SalesPageShell } from '../components/SalesPageShell'
 import { StatusBadge } from '../components/StatusBadge'
 import { getListScopeQueryKey, mergeScopedListParams } from '../lib/dataScope'
 import {
+  collectionSourceTagClass,
   installmentPaymentSourceFilterOptions,
   paymentMethodFilterOptions,
   paymentMethodLabels,
@@ -176,7 +177,7 @@ export function ReviewCollectionsPage() {
               {labels.map((label) => (
                 <span
                   key={label}
-                  className="inline-flex items-center rounded-md bg-surface-container-high px-2 py-0.5 text-xs font-medium text-on-surface"
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${collectionSourceTagClass(label)}`}
                 >
                   {label}
                 </span>

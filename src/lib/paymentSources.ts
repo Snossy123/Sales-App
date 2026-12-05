@@ -17,10 +17,41 @@ export const paymentSourceFilterOptions = Object.entries(paymentSourceLabels).ma
 export const installmentPaymentSourceFilterOptions = [
   { value: 'installment', label: paymentSourceLabels.installment },
   { value: 'external', label: paymentSourceLabels.external },
-  { value: 'follow_up', label: 'متابعة تحصيل' },
+  { value: 'follow_up:postponed', label: 'تأجيلات' },
+  { value: 'follow_up:new_payment_date', label: 'مواعيد جديدة للدفع' },
+  { value: 'follow_up:no_answer', label: 'لم يتم الرد' },
+  { value: 'follow_up:responded', label: 'تم الرد' },
   { value: 'reminder', label: 'ميعاد تذكير مستحق' },
-  { value: 'action', label: 'إجراء تحصيل' },
+  { value: 'action:portal_login_disabled', label: 'رسيت متأخر' },
+  { value: 'action:portal_login_enabled', label: 'إلغاء رسيت متأخر' },
+  { value: 'action:whatsapp_warning', label: 'رسالة تحذيرية' },
+  { value: 'action:device_disable_note', label: 'فقد إشارة الجهاز' },
 ]
+
+export function collectionSourceTagClass(label: string): string {
+  if (label.startsWith('قسط') || label.startsWith('تحصيل خارجي')) {
+    return 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200'
+  }
+  if (label === 'تأجيلات' || label === 'مواعيد جديدة للدفع') {
+    return 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200'
+  }
+  if (label === 'لم يتم الرد' || label === 'مواعيد لم يتم الرد' || label === 'لم يتم التواصل') {
+    return 'bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-200'
+  }
+  if (label === 'تم الرد') {
+    return 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200'
+  }
+  if (label === 'ميعاد تذكير مستحق') {
+    return 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200'
+  }
+  if (label === 'رسيت متأخر' || label === 'فقد إشارة الجهاز' || label === 'رسالة تحذيرية') {
+    return 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200'
+  }
+  if (label.startsWith('إلغاء ')) {
+    return 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200'
+  }
+  return 'bg-surface-container-high text-on-surface ring-1 ring-inset ring-outline-variant'
+}
 
 export const paymentMethodLabels: Record<string, string> = {
   cash: 'نقدي',
