@@ -10,6 +10,8 @@ interface CollapsibleSectionProps {
   className?: string
   /** Extra controls in the header (e.g. profile link). Clicks do not toggle open/close. */
   actions?: ReactNode
+  /** Optional indicator rendered right before the expand/collapse chevron. */
+  indicator?: ReactNode
   children: ReactNode
 }
 
@@ -21,6 +23,7 @@ export function CollapsibleSection({
   isLoading = false,
   className = '',
   actions,
+  indicator,
   children,
 }: CollapsibleSectionProps) {
   const [open, setOpen] = useState(defaultOpen)
@@ -43,6 +46,7 @@ export function CollapsibleSection({
               <span className="whitespace-normal text-xs text-on-surface-variant">· {summary}</span>
             )}
           </div>
+          {indicator ? <span className="shrink-0">{indicator}</span> : null}
           <Icon name={open ? 'expand_less' : 'expand_more'} size={22} className="shrink-0 text-on-surface-variant" />
         </button>
         {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}

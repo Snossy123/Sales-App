@@ -42,6 +42,18 @@ interface ContractGroup {
   collectorName?: string | null
 }
 
+function ReminderDueBell({ title }: { title: string }) {
+  return (
+    <span
+      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
+      title={title}
+      aria-label={title}
+    >
+      <Icon name="notifications_active" filled size={18} />
+    </span>
+  )
+}
+
 export interface CustomerInstallmentGroup {
   customerKey: string
   customerId?: number
@@ -713,7 +725,11 @@ export function InstallmentCollectionGroupedList({
 
   return (
     <div className="space-y-sm">
-      {groups.map((customer, index) => (
+      {groups.map((customer, index) => {
+        const customerReminderDue = customer.contracts.some((contract) =>
+          isReminderDueToday(contract.collectionReminderAt, timeZone, new Date(currentTime)),
+        )
+        return (
         <div
           key={customer.customerKey}
           ref={customer.customerId === focusCustomerId ? focusRef : undefined}
@@ -723,6 +739,7 @@ export function InstallmentCollectionGroupedList({
           title={customer.customerName}
           summary={`${customer.contracts.length} عقد · ${customer.totalRemaining.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م متبقي${customer.overdueCount > 0 ? ` · ${customer.overdueCount} متأخر` : ''}`}
           defaultOpen={compact || index === 0 || customer.customerId === focusCustomerId}
+          indicator={customerReminderDue ? <ReminderDueBell title="يوجد موعد متابعة حان وقته" /> : null}
           actions={
             customer.customerId && canViewCustomers ? (
               <Link
@@ -812,13 +829,9 @@ export function InstallmentCollectionGroupedList({
               )
               const reminderBell =
                 reminderDueToday && contract.collectionReminderAt ? (
-                  <span
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
+                  <ReminderDueBell
                     title={`حان موعد المتابعة · ${formatDatetime12hDisplay(contract.collectionReminderAt)}`}
-                    aria-label={`حان موعد المتابعة · ${formatDatetime12hDisplay(contract.collectionReminderAt)}`}
-                  >
-                    <Icon name="notifications_active" filled size={18} />
-                  </span>
+                  />
                 ) : null
               const contractHeaderActions = (
                 <div className="flex shrink-0 items-center gap-1">
@@ -1074,7 +1087,8 @@ export function InstallmentCollectionGroupedList({
           </div>
         </CollapsibleSection>
         </div>
-      ))}
+        )
+      })}
       {hasNextPage ? (
         <div ref={sentinelRef} className="py-sm text-center">
           <button
