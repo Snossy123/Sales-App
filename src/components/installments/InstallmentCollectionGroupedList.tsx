@@ -810,6 +810,22 @@ export function InstallmentCollectionGroupedList({
                   }
                 />
               )
+              const reminderBell =
+                reminderDueToday && contract.collectionReminderAt ? (
+                  <span
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"
+                    title={`حان موعد المتابعة · ${formatDatetime12hDisplay(contract.collectionReminderAt)}`}
+                    aria-label={`حان موعد المتابعة · ${formatDatetime12hDisplay(contract.collectionReminderAt)}`}
+                  >
+                    <Icon name="notifications_active" filled size={18} />
+                  </span>
+                ) : null
+              const contractHeaderActions = (
+                <div className="flex shrink-0 items-center gap-1">
+                  {reminderBell}
+                  {optionsMenu}
+                </div>
+              )
 
               return (
                 <div
@@ -866,7 +882,7 @@ export function InstallmentCollectionGroupedList({
                           تحصيل
                         </button>
                       ) : null}
-                      {optionsMenu}
+                      {contractHeaderActions}
                     </div>
                   ) : (
                     <>
@@ -905,7 +921,7 @@ export function InstallmentCollectionGroupedList({
                         )}
                         </p>
                       </div>
-                      {optionsMenu}
+                      {contractHeaderActions}
                     </div>
                     <div className="flex flex-nowrap items-center gap-1 overflow-x-auto">
                       <ContractMetaCell label="الأقساط">

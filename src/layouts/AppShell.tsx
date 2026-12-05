@@ -212,8 +212,8 @@ export function AppShell() {
     const unlock = () => {
       unlockAudioContext()
     }
-    window.addEventListener('pointerdown', unlock, { passive: true, once: true })
-    window.addEventListener('keydown', unlock, { passive: true, once: true })
+    window.addEventListener('pointerdown', unlock, { passive: true })
+    window.addEventListener('keydown', unlock, { passive: true })
     return () => {
       window.removeEventListener('pointerdown', unlock)
       window.removeEventListener('keydown', unlock)

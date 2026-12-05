@@ -48,15 +48,17 @@ export function ChatWidget() {
 
     if (alerts.length === 0) return
 
-    const isActivelyViewingMessages =
-      onMessagesPage && typeof document !== 'undefined' && document.visibilityState === 'visible'
-    if (isActivelyViewingMessages) return
-
     if (soundEnabled) {
       playNotificationSound('chat')
     }
 
-    if (browserNotificationsEnabled && getBrowserNotificationPermission() === 'granted') {
+    const isFocusedOnMessages =
+      onMessagesPage &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible' &&
+      document.hasFocus()
+
+    if (!isFocusedOnMessages && browserNotificationsEnabled && getBrowserNotificationPermission() === 'granted') {
       for (const alert of alerts.slice(0, 3)) {
         if (alert.kind === 'announcement') {
           showBrowserNotification({
