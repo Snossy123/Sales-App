@@ -19,6 +19,17 @@ import { getNavEntriesForUser, getRoleLabel, getUserRole } from '../lib/permissi
 import { getDataScopeLabel } from '../lib/dataScope'
 import { resolvePublicStorageUrl } from '../lib/storageUrl'
 import { ChatWidget } from '../modules/chat/components/ChatWidget'
+import { useNotificationPreferencesStore } from '../stores/notificationPreferencesStore'
+import {
+  detectNewSystemNotifications,
+  getBrowserNotificationPermission,
+  isBrowserNotificationSupported,
+  playNotificationSound,
+  requestBrowserNotificationPermission,
+  showBrowserNotification,
+  unlockAudioContext,
+  type BrowserNotificationPermissionState,
+} from '../lib/browserNotifications'
 import { ChatbotWidget } from '../components/help/ChatbotWidget'
 import { BranchStockTickerBar } from '../components/BranchStockTickerBar'
 import { SyncStatusIndicator } from '../components/SyncStatusIndicator'
@@ -30,6 +41,20 @@ import {
   selectUserDrafts,
   useProcedureDraftStore,
 } from '../stores/procedureDraftStore'
+
+function notificationHref(notification: AppNotification): string | null {
+  const type = notification.data?.type ?? notification.type
+  const movementId = notification.data?.device_movement_id
+  if (
+    (type === 'device_movement_pending' ||
+      type === 'device_movement_confirmed' ||
+      type === 'device_movement_rejected') &&
+    movementId
+  ) {
+    return `/inventory/movements/${movementId}`
+  }
+  return null
+}
 
 function isContractPrintPath(pathname: string): boolean {
   return (
@@ -98,6 +123,20 @@ export function AppShell() {
   )
   const queryClient = useQueryClient()
   const [showNotifications, setShowNotifications] = useState(false)
+  const [notificationPermission, setNotificationPermission] =
+    useState<BrowserNotificationPermissionState>(() => getBrowserNotificationPermission())
+  const seenNotificationIdsRef = useRef<Set<string> | null>(null)
+  const soundEnabled = useNotificationPreferencesStore((s) => s.soundEnabled)
+  const toggleSound = useNotificationPreferencesStore((s) => s.toggleSound)
+  const browserNotificationsEnabled = useNotificationPreferencesStore(
+    (s) => s.browserNotificationsEnabled,
+  )
+  const setBrowserNotificationsEnabled = useNotificationPreferencesStore(
+    (s) => s.setBrowserNotificationsEnabled,
+  )
+  const toggleBrowserNotifications = useNotificationPreferencesStore(
+    (s) => s.toggleBrowserNotifications,
+  )
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [sidebarPinned, setSidebarPinned] = useState(false)
   const [sidebarHover, setSidebarHover] = useState(false)
@@ -166,8 +205,57 @@ export function AppShell() {
       )
       return data
     },
-    refetchInterval: 60000,
+    refetchInterval: 20000,
   })
+
+  useEffect(() => {
+    const unlock = () => {
+      unlockAudioContext()
+    }
+    window.addEventListener('pointerdown', unlock, { passive: true, once: true })
+    window.addEventListener('keydown', unlock, { passive: true, once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [])
+
+  useEffect(() => {
+    const items = notificationsQuery.data?.data
+    if (!items) return
+
+    const { newUnread, nextSeenIds } = detectNewSystemNotifications(
+      items,
+      seenNotificationIdsRef.current,
+    )
+    seenNotificationIdsRef.current = nextSeenIds
+
+    if (newUnread.length === 0) return
+
+    if (soundEnabled) {
+      playNotificationSound('notification')
+    }
+
+    if (browserNotificationsEnabled && getBrowserNotificationPermission() === 'granted') {
+      if (newUnread.length <= 3) {
+        for (const item of newUnread) {
+          const href = notificationHref(item)
+          showBrowserNotification({
+            title: item.title || 'إشعار جديد',
+            body: item.message,
+            tag: `sys-notif-${item.id}`,
+            onClick: href ? () => navigate(href) : undefined,
+          })
+        }
+      } else {
+        showBrowserNotification({
+          title: `لديك ${newUnread.length} إشعارات جديدة`,
+          body: newUnread[0]?.title || 'افتح قائمة الإشعارات للاطلاع على التفاصيل',
+          tag: 'sys-notif-batch',
+        })
+      }
+    }
+  }, [notificationsQuery.data?.data, soundEnabled, browserNotificationsEnabled, navigate])
 
   const markAllReadMutation = useMutation({
     mutationFn: async () => {
@@ -177,20 +265,6 @@ export function AppShell() {
   })
 
   const unreadCount = notificationsQuery.data?.unread_count ?? 0
-
-  const notificationHref = (notification: AppNotification): string | null => {
-    const type = notification.data?.type ?? notification.type
-    const movementId = notification.data?.device_movement_id
-    if (
-      (type === 'device_movement_pending' ||
-        type === 'device_movement_confirmed' ||
-        type === 'device_movement_rejected') &&
-      movementId
-    ) {
-      return `/inventory/movements/${movementId}`
-    }
-    return null
-  }
 
   const orgName = organization?.name_ar || organization?.name || 'العراقي'
   const logoUrl = resolvePublicStorageUrl(general?.logo_url)
@@ -324,7 +398,10 @@ export function AppShell() {
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setShowNotifications((v) => !v)}
+                  onClick={() => {
+                    setNotificationPermission(getBrowserNotificationPermission())
+                    setShowNotifications((v) => !v)
+                  }}
                   className="relative flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-surface-container"
                 >
                   <Icon name="notifications" className="text-primary no-flip" />
@@ -338,16 +415,89 @@ export function AppShell() {
                   <div className="absolute left-0 top-full z-50 mt-2 w-80 rounded-xl border border-outline-variant bg-surface-container-lowest shadow-lg">
                     <div className="flex items-center justify-between border-b border-outline-variant px-sm py-xs">
                       <span className="text-sm font-bold">الإشعارات</span>
-                      {unreadCount > 0 && (
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => markAllReadMutation.mutate()}
-                          className="text-xs text-primary hover:underline"
+                          onClick={() => {
+                            const next = !soundEnabled
+                            toggleSound()
+                            if (next) {
+                              unlockAudioContext()
+                              playNotificationSound('notification')
+                            }
+                          }}
+                          title={soundEnabled ? 'كتم صوت الإشعارات' : 'تشغيل صوت الإشعارات'}
+                          aria-label={soundEnabled ? 'كتم صوت الإشعارات' : 'تشغيل صوت الإشعارات'}
+                          className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                            soundEnabled
+                              ? 'bg-primary/10 text-primary hover:bg-primary/20'
+                              : 'text-on-surface-variant hover:bg-surface-container'
+                          }`}
                         >
-                          تعليم الكل كمقروء
+                          <Icon name={soundEnabled ? 'volume_up' : 'volume_off'} size={16} />
                         </button>
-                      )}
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => markAllReadMutation.mutate()}
+                            className="text-xs text-primary hover:underline"
+                          >
+                            تعليم الكل كمقروء
+                          </button>
+                        )}
+                      </div>
                     </div>
+                    {isBrowserNotificationSupported() && (
+                      <div className="flex items-center justify-between border-b border-outline-variant/60 bg-surface-container-low/60 px-sm py-1.5 text-[11px]">
+                        {notificationPermission === 'default' && (
+                          <>
+                            <span className="text-on-surface-variant">إشعارات المتصفح غير مفعلة</span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                unlockAudioContext()
+                                const result = await requestBrowserNotificationPermission()
+                                setNotificationPermission(result)
+                                if (result === 'granted') {
+                                  setBrowserNotificationsEnabled(true)
+                                  if (soundEnabled) playNotificationSound('notification')
+                                  showBrowserNotification({
+                                    title: 'تم تفعيل إشعارات المتصفح',
+                                    body: 'ستصلك تنبيهات النظام والرسائل ومواعيد المتابعة هنا.',
+                                    tag: 'browser-notif-enabled',
+                                  })
+                                }
+                              }}
+                              className="rounded-md bg-primary px-2 py-0.5 font-semibold text-on-primary hover:opacity-90"
+                            >
+                              تفعيل
+                            </button>
+                          </>
+                        )}
+                        {notificationPermission === 'granted' && (
+                          <>
+                            <span className="text-on-surface-variant">
+                              إشعارات المتصفح:{' '}
+                              <strong className={browserNotificationsEnabled ? 'text-primary' : 'text-on-surface-variant'}>
+                                {browserNotificationsEnabled ? 'مفعلة' : 'متوقفة'}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleBrowserNotifications()}
+                              className="font-semibold text-primary hover:underline"
+                            >
+                              {browserNotificationsEnabled ? 'إيقاف' : 'تفعيل'}
+                            </button>
+                          </>
+                        )}
+                        {notificationPermission === 'denied' && (
+                          <span className="text-error">
+                            تم حظر إشعارات المتصفح من إعدادات المتصفح
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="max-h-72 overflow-y-auto">
                       {(notificationsQuery.data?.data ?? []).length === 0 ? (
                         <p className="p-sm text-center text-xs text-on-surface-variant">

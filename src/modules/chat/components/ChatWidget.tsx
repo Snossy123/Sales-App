@@ -1,12 +1,92 @@
-import { Link, useLocation } from 'react-router-dom'
+import { useEffect, useRef } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Icon } from '../../../components/Icon'
+import {
+  detectNewChatAlerts,
+  getBrowserNotificationPermission,
+  playNotificationSound,
+  showBrowserNotification,
+  type ChatAlertSnapshot,
+} from '../../../lib/browserNotifications'
 import { useAuthStore } from '../../../stores/authStore'
-import { useConversations } from '../chatApi'
+import { useNotificationPreferencesStore } from '../../../stores/notificationPreferencesStore'
+import { messagePreview, useConversations } from '../chatApi'
 
 export function ChatWidget() {
   const userId = useAuthStore((state) => state.user?.id)
   const { pathname } = useLocation()
-  const conversationsQuery = useConversations(userId, /^\/messages\/?$/.test(pathname) ? undefined : 10000)
+  const navigate = useNavigate()
+  const onMessagesPage = /^\/messages\/?$/.test(pathname)
+  const conversationsQuery = useConversations(userId, onMessagesPage ? undefined : 10000)
+
+  const snapshotRef = useRef<ChatAlertSnapshot | null>(null)
+  const prevUserIdRef = useRef<number | undefined>(userId)
+
+  const soundEnabled = useNotificationPreferencesStore((s) => s.soundEnabled)
+  const browserNotificationsEnabled = useNotificationPreferencesStore(
+    (s) => s.browserNotificationsEnabled,
+  )
+
+  useEffect(() => {
+    if (prevUserIdRef.current !== userId) {
+      snapshotRef.current = null
+      prevUserIdRef.current = userId
+    }
+  }, [userId])
+
+  useEffect(() => {
+    const payload = conversationsQuery.data
+    if (!payload) return
+
+    const { alerts, nextSnapshot } = detectNewChatAlerts(
+      payload.data ?? [],
+      payload.announcements_unread_count ?? 0,
+      snapshotRef.current,
+      userId,
+    )
+    snapshotRef.current = nextSnapshot
+
+    if (alerts.length === 0) return
+
+    const isActivelyViewingMessages =
+      onMessagesPage && typeof document !== 'undefined' && document.visibilityState === 'visible'
+    if (isActivelyViewingMessages) return
+
+    if (soundEnabled) {
+      playNotificationSound('chat')
+    }
+
+    if (browserNotificationsEnabled && getBrowserNotificationPermission() === 'granted') {
+      for (const alert of alerts.slice(0, 3)) {
+        if (alert.kind === 'announcement') {
+          showBrowserNotification({
+            title: 'إعلان جديد',
+            body: `لديك ${alert.announcementsAdded} إعلان جديد غير مقروء`,
+            tag: 'chat-announcement',
+            onClick: () => navigate('/messages'),
+          })
+          continue
+        }
+
+        const conv = alert.conversation
+        if (!conv) continue
+        const senderName = conv.other_user?.name || 'رسالة جديدة'
+        showBrowserNotification({
+          title: `رسالة من ${senderName}`,
+          body: messagePreview(conv.last_message),
+          tag: `chat-conv-${conv.id}`,
+          onClick: () => navigate('/messages'),
+        })
+      }
+    }
+  }, [
+    conversationsQuery.data,
+    userId,
+    onMessagesPage,
+    soundEnabled,
+    browserNotificationsEnabled,
+    navigate,
+  ])
 
   const unread = (conversationsQuery.data?.notification_count ?? conversationsQuery.data?.unread_count ?? 0)
     + (conversationsQuery.data?.announcements_unread_count ?? 0)

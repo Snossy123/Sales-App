@@ -24,6 +24,12 @@ import { FilterBar } from '../components/FilterBar'
 import { Icon } from '../components/Icon'
 import { SalesPageShell } from '../components/SalesPageShell'
 import {
+  getBrowserNotificationPermission,
+  playNotificationSound,
+  showBrowserNotification,
+} from '../lib/browserNotifications'
+import { useNotificationPreferencesStore } from '../stores/notificationPreferencesStore'
+import {
   buildCollectionFollowUpPayload,
   collectorFilterParam,
   collectorFilterValues,
@@ -463,12 +469,54 @@ export function InstallmentCollectionPage() {
       }
       if (statusFilter) params['filter[status]'] = statusFilter
       if (debouncedCustomerSearch) params['filter[search]'] = debouncedCustomerSearch
-      const { data } = await api.get<CollectionDailyStats>('/collection-daily-stats', { params })
+      const { data } = await api.get<CollectionDailyStats>('/collection-daily-stats', {
+        params,
+        skipGlobalLoader: true,
+      })
       return data
     },
     enabled: Boolean(selectedBranchId),
-    refetchInterval: 60_000,
+    refetchInterval: 30_000,
   })
+
+  const soundEnabled = useNotificationPreferencesStore((s) => s.soundEnabled)
+  const browserNotificationsEnabled = useNotificationPreferencesStore(
+    (s) => s.browserNotificationsEnabled,
+  )
+  const followUpDueBaselineRef = useRef<{ key: string; count: number } | null>(null)
+  const followUpDueScopeKey = `${selectedBranchId ?? ''}:${collectorParam ?? ''}`
+
+  useEffect(() => {
+    const dueCount = dailyStatsQuery.data?.follow_up_due
+    if (dueCount === undefined) return
+
+    const prev = followUpDueBaselineRef.current
+    if (!prev || prev.key !== followUpDueScopeKey) {
+      followUpDueBaselineRef.current = { key: followUpDueScopeKey, count: dueCount }
+      return
+    }
+
+    if (dueCount > prev.count) {
+      if (soundEnabled) {
+        playNotificationSound('notification')
+      }
+      if (browserNotificationsEnabled && getBrowserNotificationPermission() === 'granted') {
+        showBrowserNotification({
+          title: 'موعد متابعة تحصيل مستحق',
+          body: `يوجد ${dueCount} مواعيد متابعة قبل الوقت الحالي تحتاج متابعة`,
+          tag: 'collection-follow-up-due',
+          onClick: () => setFollowUpToday(true),
+        })
+      }
+    }
+
+    followUpDueBaselineRef.current = { key: followUpDueScopeKey, count: dueCount }
+  }, [
+    dailyStatsQuery.data?.follow_up_due,
+    followUpDueScopeKey,
+    soundEnabled,
+    browserNotificationsEnabled,
+  ])
 
   const paidInvoiceIds = dailyStatsQuery.data?.paid_invoice_ids ?? []
   const paidInstallmentIds = dailyStatsQuery.data?.paid_installment_ids ?? []
