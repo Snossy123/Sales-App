@@ -15,6 +15,7 @@ import { Icon } from '../../../components/Icon'
 import { KpiCard } from '../../../components/KpiCard'
 import { PageHeader } from '../../../components/PageHeader'
 import { ToastBanner } from '../../../components/ToastBanner'
+import { useAuthStore } from '../../../stores/authStore'
 import { useOrgSettingsStore } from '../../../stores/orgSettingsStore'
 import { AdministrationCollectionSettingsCard } from '../components/AdministrationCollectionSettingsCard'
 import { AdministrationCrmPagesSettingsCard } from '../components/AdministrationCrmPagesSettingsCard'
@@ -157,6 +158,7 @@ export function AdminSystemSettingsPage() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'settings'] })
       queryClient.invalidateQueries({ queryKey: ['admin', 'settings', 'bootstrap'] })
+      queryClient.invalidateQueries({ queryKey: ['auth', 'me'] })
       setForm(buildForm(data))
       setFromApi({
         organization: data.organization,
@@ -166,6 +168,23 @@ export function AdminSystemSettingsPage() {
           security: mergeSettings(DEFAULT_SECURITY, data.settings?.security),
         },
       })
+      const currentUser = useAuthStore.getState().user
+      if (currentUser) {
+        useAuthStore.getState().updateUser({
+          ...currentUser,
+          organization: currentUser.organization
+            ? {
+                ...currentUser.organization,
+                enabled_modules: data.organization.enabled_modules ?? null,
+              }
+            : {
+                id: data.organization.id,
+                name: data.organization.name,
+                name_ar: data.organization.name_ar ?? undefined,
+                enabled_modules: data.organization.enabled_modules ?? null,
+              },
+        })
+      }
       updateGeneral(mergeSettings(DEFAULT_GENERAL, data.settings?.general))
       setToast('تم حفظ الإعدادات')
     },

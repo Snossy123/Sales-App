@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { AuthUser } from '../api/types'
 import { useAuthStore } from '../stores/authStore'
+import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 
 export function useAuthRefresh() {
   const token = useAuthStore((s) => s.token)
@@ -24,6 +25,7 @@ export function useAuthRefresh() {
     if (!query.data) return
     if (userId != null && query.data.id !== userId) return
     updateUser(query.data)
+    useOrgSettingsStore.getState().syncEnabledModules(query.data.organization?.enabled_modules)
   }, [query.data, updateUser, userId])
 
   return query

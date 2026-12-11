@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useParams, useSearchParam
 import { AppShell } from '../layouts/AppShell'
 import { useAuthStore } from '../stores/authStore'
 import { useContextStore } from '../stores/contextStore'
+import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { canAccessRoute, getDefaultRoute } from '../lib/permissions'
 import { LoginPage } from '../pages/LoginPage'
 import { BranchSetupPage } from '../pages/BranchSetupPage'
@@ -160,10 +161,12 @@ function RoleRoute() {
   const user = useAuthStore((s) => s.user)
   const departmentId = useAuthStore((s) => s.departmentId)
   const departments = useContextStore((s) => s.departments)
+  const organization = useOrgSettingsStore((s) => s.organization)
   const location = useLocation()
+  const enabledModules = organization?.enabled_modules ?? user?.organization?.enabled_modules
 
-  if (!canAccessRoute(location.pathname, user, { departmentId, departments })) {
-    return <Navigate to={getDefaultRoute(user)} replace />
+  if (!canAccessRoute(location.pathname, user, { departmentId, departments, enabledModules })) {
+    return <Navigate to={getDefaultRoute(user, enabledModules)} replace />
   }
 
   return <Outlet />
@@ -172,8 +175,10 @@ function RoleRoute() {
 function PublicRoute() {
   const token = useAuthStore((s) => s.token)
   const user = useAuthStore((s) => s.user)
+  const organization = useOrgSettingsStore((s) => s.organization)
+  const enabledModules = organization?.enabled_modules ?? user?.organization?.enabled_modules
   if (token) {
-    return <Navigate to={getDefaultRoute(user)} replace />
+    return <Navigate to={getDefaultRoute(user, enabledModules)} replace />
   }
   return <Outlet />
 }

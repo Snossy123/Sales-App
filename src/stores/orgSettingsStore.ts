@@ -13,6 +13,7 @@ interface OrgSettingsState {
     organization: OrganizationProfile
     settings: { general: GeneralSettings; sales?: SalesSettings; security: SecuritySettings }
   }) => void
+  syncEnabledModules: (enabledModules?: string[] | null) => void
   updateGeneral: (general: GeneralSettings) => void
   clear: () => void
 }
@@ -38,6 +39,19 @@ export const useOrgSettingsStore = create<OrgSettingsState>()((set) => ({
   updateGeneral: (general) => {
     applyThemeColor(general.theme_color)
     set({ general })
+  },
+
+  syncEnabledModules: (enabledModules) => {
+    if (enabledModules === undefined) return
+    set((state) => {
+      if (!state.organization) return state
+      return {
+        organization: {
+          ...state.organization,
+          enabled_modules: enabledModules ?? undefined,
+        },
+      }
+    })
   },
 
   clear: () =>

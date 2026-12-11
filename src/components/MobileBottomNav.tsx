@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import type { AuthUser } from '../api/types'
+import { isPathModuleEnabled } from '../lib/moduleVisibility'
 import { getUserRole } from '../lib/permissions'
 import { NavIcon } from './NavIcon'
 
@@ -51,9 +52,18 @@ const MOBILE_NAV_ITEMS: MobileBottomNavItem[] = [
   },
 ]
 
-export function MobileBottomNav({ user }: { user: AuthUser | null }) {
+export function MobileBottomNav({
+  user,
+  enabledModules,
+}: {
+  user: AuthUser | null
+  enabledModules?: string[] | null
+}) {
   const role = getUserRole(user)
-  const items = MOBILE_NAV_ITEMS.filter((item) => item.roles.includes(role))
+  const modules = enabledModules !== undefined ? enabledModules : user?.organization?.enabled_modules
+  const items = MOBILE_NAV_ITEMS.filter(
+    (item) => item.roles.includes(role) && isPathModuleEnabled(item.to, modules),
+  )
 
   if (items.length === 0) return null
 

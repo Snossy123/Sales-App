@@ -1,6 +1,7 @@
 import type { AuthUser, DemoRole } from '../api/types'
 import { canAccessDepartment, getUserRole, isSuperAdmin, userHasPermission } from './access'
 import { crmPageForPath, isCrmPageEnabled, type CrmPageVisibilityContext } from './crmPageVisibility'
+import { isModuleEnabled, isPathModuleEnabled } from './moduleVisibility'
 import { buildActiveCrmNavItems, CRM_DEFAULT_ROUTE } from '../modules/crm/lib/crmNavCatalog'
 import { userHasReviewAccess } from './permissionChecks'
 import { resolveRoutePermissions, userCanAccessByPermissions } from './routePermissions'
@@ -379,12 +380,24 @@ const routeRoles: Record<string, DemoRole[]> = {
   '/problems': ['super_admin', 'admin', 'reviewer', 'collector'],
 }
 
+function resolveEnabledModules(
+  user: AuthUser | null,
+  visibility?: CrmPageVisibilityContext | null,
+): string[] | null | undefined {
+  return visibility?.enabledModules !== undefined
+    ? visibility.enabledModules
+    : user?.organization?.enabled_modules
+}
+
 function canSeeNavItem(
   item: NavItem,
   user: AuthUser | null,
   visibility?: CrmPageVisibilityContext | null,
 ): boolean {
   if (!user) return false
+
+  const enabledModules = resolveEnabledModules(user, visibility)
+  if (!isPathModuleEnabled(item.to, enabledModules)) return false
 
   const hiddenPage = crmPageForPath(item.to)
   if (hiddenPage && !isCrmPageEnabled(hiddenPage, visibility)) return false
@@ -397,6 +410,7 @@ function canSeeNavItem(
   const roleAllowed = item.roles.includes(role)
 
   const path = item.dynamicTo ? item.dynamicTo(user) ?? item.to : item.to
+  if (!isPathModuleEnabled(path, enabledModules)) return false
   const requiredPerms = resolveRoutePermissions(path)
   const permAccess = userCanAccessByPermissions(user.permissions, requiredPerms)
   // CRM screens follow the assigned permission even for managers. Other modules
@@ -431,6 +445,9 @@ export function canAccessRoute(
 ): boolean {
   const role = getUserRole(user)
   const normalized = path.replace(/\/$/, '') || '/'
+
+  const enabledModules = resolveEnabledModules(user, visibility)
+  if (!isPathModuleEnabled(normalized, enabledModules)) return false
 
   const hiddenPage = crmPageForPath(normalized)
   if (hiddenPage && !isCrmPageEnabled(hiddenPage, visibility)) return false
@@ -617,16 +634,21 @@ export function getNavEntriesForUser(
     .filter((entry): entry is NavEntry => entry != null)
 }
 
-export function getDefaultRoute(user: AuthUser | null): string {
+export function getDefaultRoute(
+  user: AuthUser | null,
+  enabledModules?: string[] | null,
+): string {
+  const modules = enabledModules !== undefined ? enabledModules : user?.organization?.enabled_modules
+  const fallback = canAccessRoute('/', user, { enabledModules: modules }) ? '/' : '/profile'
   const role = getUserRole(user)
   if (role === 'reviewer') return '/sales/mission'
   if (role === 'collector') return '/installments'
   if (role === 'call_center') return '/call-center/collections'
-  if (role === 'crm') return CRM_DEFAULT_ROUTE
-  if (role === 'hr_manager') return '/hrm'
-  if (role === 'accountant') return '/accounting'
+  if (role === 'crm') return isModuleEnabled('crm', modules) ? CRM_DEFAULT_ROUTE : fallback
+  if (role === 'hr_manager') return isModuleEnabled('hrm', modules) ? '/hrm' : fallback
+  if (role === 'accountant') return isModuleEnabled('accounting', modules) ? '/accounting' : fallback
   if (role === 'support') return '/support/my-tasks'
-  if (role === 'admin') return '/crm/ceo'
+  if (role === 'admin') return isModuleEnabled('crm', modules) ? '/crm/ceo' : fallback
   if (role === 'sales') return '/sales/mission'
   return '/'
 }

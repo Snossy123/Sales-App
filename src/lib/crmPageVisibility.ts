@@ -3,8 +3,9 @@ import type { AdministrationCrmPageSettings } from '../api/types'
 export type CrmHideablePage = 'tasks' | 'activities'
 
 export interface CrmPageVisibilityContext {
-  departmentId: number | null
-  departments: Array<{ id: number; settings?: AdministrationCrmPageSettings | null }>
+  departmentId?: number | null
+  departments?: Array<{ id: number; settings?: AdministrationCrmPageSettings | null }>
+  enabledModules?: string[] | null
 }
 
 const SETTING_KEY: Record<CrmHideablePage, keyof AdministrationCrmPageSettings> = {
@@ -17,7 +18,7 @@ export function isCrmPageEnabled(
   page: CrmHideablePage,
   context?: CrmPageVisibilityContext | null,
 ): boolean {
-  if (!context || context.departmentId == null) return true
+  if (!context || context.departmentId == null || !context.departments) return true
   const current = context.departments.find((department) => department.id === context.departmentId)
   if (!current) return true
   return current.settings?.[SETTING_KEY[page]] !== false

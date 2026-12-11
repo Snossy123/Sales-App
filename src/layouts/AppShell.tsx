@@ -78,7 +78,8 @@ export function AppShell() {
   const chatLayout = /^\/messages\/?$/.test(location.pathname)
   const shellRef = useRef<HTMLDivElement>(null)
   const showStockTicker = shouldShowStockTicker(location.pathname)
-  const navEntries = getNavEntriesForUser(user, { departmentId, departments })
+  const enabledModules = organization?.enabled_modules ?? user?.organization?.enabled_modules
+  const navEntries = getNavEntriesForUser(user, { departmentId, departments, enabledModules })
   const role = getUserRole(user)
   const dataScopeLabel = getDataScopeLabel(user)
   const showPosShortcut = role === 'super_admin' || role === 'admin' || role === 'sales'
@@ -481,7 +482,7 @@ export function AppShell() {
         </div>
         <div className={printLayout ? 'hidden' : 'print:hidden'}>
           {!chatLayout && <ChatbotWidget />}
-          <MobileBottomNav user={user} />
+          <MobileBottomNav user={user} enabledModules={enabledModules} />
         </div>
       </main>
     </div>

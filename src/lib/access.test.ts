@@ -3,7 +3,7 @@ import type { AuthUser, SalesInvoice } from '../api/types'
 import { getUserRole, isAnyAdmin, userCanCrud, userHasPermission } from './access'
 import { canExchangeContract, canReturnContract } from './contractCases'
 import type { CrmPageVisibilityContext } from './crmPageVisibility'
-import { canAccessRoute, getNavEntriesForUser } from './permissions'
+import { canAccessRoute, getDefaultRoute, getNavEntriesForUser } from './permissions'
 import {
   userHasAccountingAccess,
   userHasAnyPermissionPrefix,
@@ -234,5 +234,67 @@ describe('contract action access', () => {
     expect(canReturnContract(sales, invoice)).toBe(true)
     expect(canExchangeContract(collector, invoice)).toBe(true)
     expect(canAccessRoute('/problems', sales)).toBe(false)
+  })
+})
+
+describe('module visibility', () => {
+  it('hides and blocks accounting when accounting is disabled in enabled_modules', () => {
+    const superAdmin = user({ demo_role: 'super_admin', organization: { id: 1, name: 'Org', enabled_modules: ['crm', 'hrm'] } })
+    const admin = user({ demo_role: 'admin', organization: { id: 1, name: 'Org', enabled_modules: ['crm', 'hrm'] } })
+    const accountant = user({ demo_role: 'accountant', organization: { id: 1, name: 'Org', enabled_modules: ['crm', 'hrm'] } })
+
+    expect(navLabels(superAdmin)).not.toContain('دليل الحسابات')
+    expect(navLabels(superAdmin)).not.toContain('قيود اليومية')
+    expect(navLabels(admin)).not.toContain('دليل الحسابات')
+    expect(navLabels(accountant)).not.toContain('دليل الحسابات')
+
+    expect(canAccessRoute('/accounting', superAdmin)).toBe(false)
+    expect(canAccessRoute('/accounting/reports', admin)).toBe(false)
+    expect(canAccessRoute('/accounting', accountant)).toBe(false)
+    expect(getDefaultRoute(accountant)).toBe('/profile')
+  })
+
+  it('hides and blocks hrm when hrm is disabled in enabled_modules', () => {
+    const superAdmin = user({ demo_role: 'super_admin', organization: { id: 1, name: 'Org', enabled_modules: ['crm', 'accounting'] } })
+    const hrManager = user({ demo_role: 'hr_manager', organization: { id: 1, name: 'Org', enabled_modules: ['crm', 'accounting'] } })
+
+    expect(navLabels(superAdmin)).not.toContain('الموظفون')
+    expect(navLabels(hrManager)).not.toContain('الموظفون')
+    expect(canAccessRoute('/hrm', superAdmin)).toBe(false)
+    expect(canAccessRoute('/hrm/employees', hrManager)).toBe(false)
+    expect(getDefaultRoute(hrManager)).toBe('/profile')
+  })
+
+  it('hides and blocks crm when crm is disabled in enabled_modules', () => {
+    const admin = user({ demo_role: 'admin', organization: { id: 1, name: 'Org', enabled_modules: ['hrm', 'accounting'] } })
+    const crm = user({ demo_role: 'crm', organization: { id: 1, name: 'Org', enabled_modules: ['hrm', 'accounting'] } })
+
+    expect(navLabels(admin)).not.toContain('لوحة المدير')
+    expect(navLabels(crm)).not.toContain('قائمة الترشيحات')
+    expect(canAccessRoute('/crm/referrals', admin)).toBe(false)
+    expect(canAccessRoute('/crm/ceo', admin)).toBe(false)
+    expect(getDefaultRoute(admin)).toBe('/')
+    expect(getDefaultRoute(crm)).toBe('/profile')
+  })
+
+  it('hides and blocks all optional modules when enabled_modules is empty while keeping core routes accessible', () => {
+    const superAdmin = user({ demo_role: 'super_admin', organization: { id: 1, name: 'Org', enabled_modules: [] } })
+
+    expect(canAccessRoute('/accounting', superAdmin)).toBe(false)
+    expect(canAccessRoute('/hrm', superAdmin)).toBe(false)
+    expect(canAccessRoute('/crm/referrals', superAdmin)).toBe(false)
+
+    expect(canAccessRoute('/pos', superAdmin)).toBe(true)
+    expect(canAccessRoute('/customers', superAdmin)).toBe(true)
+    expect(canAccessRoute('/admin/settings', superAdmin)).toBe(true)
+  })
+
+  it('keeps all optional modules enabled when enabled_modules is missing', () => {
+    const superAdmin = user({ demo_role: 'super_admin' })
+
+    expect(canAccessRoute('/accounting', superAdmin)).toBe(true)
+    expect(canAccessRoute('/hrm', superAdmin)).toBe(true)
+    expect(canAccessRoute('/crm/referrals', superAdmin)).toBe(true)
+    expect(navLabels(superAdmin)).toContain('دليل الحسابات')
   })
 })

@@ -336,7 +336,7 @@ export interface AuthUser {
   administration?: Administration | null
   branch?: Branch | null
   section?: Section | null
-  organization?: { id: number; name: string; name_ar?: string }
+  organization?: { id: number; name: string; name_ar?: string; enabled_modules?: string[] | null }
   roles?: Role[]
   permissions?: string[]
   data_scope?: 'organization' | 'administration' | 'branches' | 'branch' | 'none'

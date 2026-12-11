@@ -3,7 +3,9 @@ import { api } from '../../api/client'
 import type { CrmCallLog, PaginatedResponse } from '../../api/types'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
 import { userHasPermission } from '../../lib/access'
+import { isModuleEnabled } from '../../lib/moduleVisibility'
 import { useAuthStore } from '../../stores/authStore'
+import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
 import { AsyncState } from '../AsyncState'
 import { Icon } from '../Icon'
 
@@ -21,6 +23,11 @@ function formatDuration(seconds?: number | null): string {
 
 export function CustomerCallTimelineSection({ customerId }: CustomerCallTimelineSectionProps) {
   const user = useAuthStore((s) => s.user)
+  const organization = useOrgSettingsStore((s) => s.organization)
+  const crmEnabled = isModuleEnabled(
+    'crm',
+    organization?.enabled_modules ?? user?.organization?.enabled_modules,
+  )
   const canView =
     userHasPermission(user, 'crm.view_all_call_log') ||
     userHasPermission(user, 'crm.view_own_call_log')
@@ -33,8 +40,10 @@ export function CustomerCallTimelineSection({ customerId }: CustomerCallTimeline
       })
       return data.data ?? []
     },
-    enabled: Boolean(customerId) && canView,
+    enabled: Boolean(customerId) && canView && crmEnabled,
   })
+
+  if (!crmEnabled) return null
 
   if (!canView) {
     return (
