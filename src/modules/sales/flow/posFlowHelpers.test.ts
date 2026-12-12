@@ -127,14 +127,14 @@ describe('posFlowHelpers', () => {
 
     expect(
       resolveFeeLineCategory(
-        { key: '1', chipId: 'maintenance', serviceCategory: 'software', line: baseLine },
+        { key: '1', chipId: 'reset_password', serviceCategory: 'software', line: baseLine },
         catalogServices,
       ),
     ).toBe('software')
 
     expect(
       resolveFeeLineCategory(
-        { key: '2', chipId: 'other', serviceId: 10, line: baseLine },
+        { key: '2', chipId: 'site_transfer', serviceId: 10, line: baseLine },
         catalogServices,
       ),
     ).toBe('programming')

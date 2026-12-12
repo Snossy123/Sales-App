@@ -772,6 +772,7 @@ describe('posFlowCheckout additional checkout builders, totals, and step guards'
     const devLine = createDeviceLine(3000, { id: 1 }, { contractDate: newDeviceDraft.contractDate, minDownPercent: 10 })
     devLine.paymentTerm = 'cash'
     devLine.cashSchedule = 'immediate'
+    devLine.downPayment = 0
     newDeviceDraft.deviceLines = [devLine]
     expect(flowTotals(newDeviceDraft, true)).toEqual({
       subtotal: 3000,
