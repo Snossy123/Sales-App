@@ -1,7 +1,7 @@
 import { useBranchFilterOptions } from '../hooks/useBranchFilterOptions'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { AsyncState } from '../components/AsyncState'
 import { DataTable } from '../components/DataTable'
@@ -10,13 +10,12 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { FilterBar } from '../components/FilterBar'
 import { SalesPageShell } from '../components/SalesPageShell'
 import { StatusBadge } from '../components/StatusBadge'
+import { getErrorMessage } from '../lib/errors'
 import { getListScopeQueryKey, mergeScopedListParams } from '../lib/dataScope'
+import { userHasPermission } from '../lib/permissions'
 import {
   collectionSourceTagClass,
-  installmentPaymentSourceFilterOptions,
-  paymentMethodFilterOptions,
   paymentMethodLabels,
-  paymentSourceLabels,
 } from '../lib/paymentSources'
 import { formatMoney } from '../lib/theme'
 import { useAuthStore } from '../stores/authStore'
@@ -30,6 +29,13 @@ interface InstallmentSummary {
   status: string
 }
 
+interface LatestActivity {
+  type: 'payment' | 'follow_up' | 'action'
+  label: string
+  at?: string | null
+  by?: string | null
+}
+
 interface CollectionReviewRow {
   id: number
   invoice_number: string
@@ -39,12 +45,53 @@ interface CollectionReviewRow {
   collection_review_status: string | null
   collection_reviewed_at?: string | null
   total_collected: number
+  latest_activity?: LatestActivity | null
   payment_sources?: string[]
   payment_methods?: string[]
   source_label?: string | null
   source_labels?: string[]
   installment_summary?: InstallmentSummary | null
   payment_term?: string
+}
+
+interface CollectionDetailResponse {
+  id: number
+  invoice_number: string
+  collection_review_status?: string | null
+  collection_reviewed_at?: string | null
+  collection_review_notes?: string | null
+  customer?: { name?: string; phone?: string }
+  branch?: { name?: string; name_ar?: string }
+  collection_reviewer?: { name?: string } | null
+  installment_items?: Array<{
+    id: number
+    sequence: number
+    due_date?: string | null
+    amount: number
+    paid_amount?: number
+    status: string
+  }>
+  payment_transactions?: Array<{
+    id: number
+    amount: number
+    payment_method?: string | null
+    paid_at?: string | null
+    user?: { name?: string } | null
+  }>
+  collection_follow_ups?: Array<{
+    id: number
+    collection_status?: string | null
+    notes?: string | null
+    created_at?: string | null
+    user?: { name?: string } | null
+  }>
+  collection_actions?: Array<{
+    id: number
+    action_type?: string | null
+    notes?: string | null
+    created_at?: string | null
+    performer?: { name?: string } | null
+  }>
 }
 
 const COLLECTION_CATEGORIES = [
@@ -62,10 +109,31 @@ interface CollectionReviewResponse {
 }
 
 const STATUS_OPTIONS = [
-  { value: 'all', label: 'كل حالات المراجعة' },
   { value: 'pending', label: 'بانتظار المراجعة' },
   { value: 'reviewed', label: 'تمت المراجعة' },
+  { value: 'all', label: 'كل حالات المراجعة' },
 ]
+
+const ACTIVITY_TYPE_OPTIONS = [
+  { value: 'all', label: 'كل الإجراءات' },
+  { value: 'payment', label: 'تحصيل / دفع' },
+  { value: 'follow_up', label: 'متابعة تحصيل' },
+  { value: 'action', label: 'إجراء تحصيل' },
+]
+
+function formatActivityTime(iso?: string | null) {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return new Intl.DateTimeFormat('ar-EG', {
+    timeZone: 'Africa/Cairo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
 
 function todayDate() {
   return new Intl.DateTimeFormat('en-CA', {
@@ -77,16 +145,20 @@ export function ReviewCollectionsPage() {
   const branchOptions = useBranchFilterOptions()
   const [branchFilter, setBranchFilter] = useState('')
   const user = useAuthStore((s) => s.user)
+  const canConfirm = userHasPermission(user, 'review.confirm_collections')
+  const queryClient = useQueryClient()
   const listScopeKey = getListScopeQueryKey(user)
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [sourceFilters, setSourceFilters] = useState<string[]>([])
-  const [methodFilters, setMethodFilters] = useState<string[]>([])
+  const [statusFilter, setStatusFilter] = useState('pending')
+  const [activityTypeFilter, setActivityTypeFilter] = useState('all')
   const [category, setCategory] = useState<CollectionCategory | ''>('')
   const [date, setDate] = useState(todayDate)
   const [page, setPage] = useState(1)
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<number | null>(null)
+  const [confirmNotes, setConfirmNotes] = useState('')
+  const [confirmingId, setConfirmingId] = useState<number | null>(null)
   const debouncedSearch = useDebouncedValue(search, 300)
-  const filterKey = JSON.stringify([listScopeKey, statusFilter, sourceFilters, methodFilters, branchFilter, category, debouncedSearch, date])
+  const filterKey = JSON.stringify([listScopeKey, statusFilter, activityTypeFilter, branchFilter, category, debouncedSearch, date])
   const [previousFilterKey, setPreviousFilterKey] = useState(filterKey)
   if (previousFilterKey !== filterKey) {
     setPreviousFilterKey(filterKey)
@@ -94,7 +166,7 @@ export function ReviewCollectionsPage() {
   }
 
   const query = useQuery({
-    queryKey: ['review-collections', listScopeKey, statusFilter, sourceFilters, methodFilters, branchFilter, category, debouncedSearch, date, page],
+    queryKey: ['review-collections', listScopeKey, statusFilter, activityTypeFilter, branchFilter, category, debouncedSearch, date, page],
     queryFn: async () => {
       const params = mergeScopedListParams(user, {
         date: date || undefined,
@@ -102,8 +174,7 @@ export function ReviewCollectionsPage() {
         page,
         search: debouncedSearch.trim() || undefined,
         collection_category: category || undefined,
-        ...(sourceFilters.length > 0 ? { payment_source: sourceFilters } : {}),
-        ...(methodFilters.length > 0 ? { payment_method: methodFilters } : {}),
+        ...(activityTypeFilter !== 'all' ? { activity_type: activityTypeFilter } : {}),
         ...(branchFilter ? { action_branch_id: branchFilter } : {}),
         ...(statusFilter ? { collection_review_status: statusFilter } : {}),
       })
@@ -111,6 +182,36 @@ export function ReviewCollectionsPage() {
       return data
     },
     enabled: Boolean(user),
+  })
+
+  const detailQuery = useQuery({
+    queryKey: ['review-collection-detail', selectedInvoiceId],
+    queryFn: async () => {
+      const { data } = await api.get<CollectionDetailResponse>(`/review/collections/${selectedInvoiceId}`)
+      return data
+    },
+    enabled: Boolean(selectedInvoiceId),
+  })
+
+  const confirmMutation = useMutation({
+    mutationFn: async ({ id, notes }: { id: number; notes?: string }) => {
+      setConfirmingId(id)
+      const { data } = await api.post(`/review/collections/${id}/confirm`, {
+        notes: notes?.trim() || undefined,
+      })
+      return data
+    },
+    onSuccess: () => {
+      setConfirmNotes('')
+      setConfirmingId(null)
+      queryClient.invalidateQueries({ queryKey: ['review-collections'] })
+      if (selectedInvoiceId) {
+        queryClient.invalidateQueries({ queryKey: ['review-collection-detail', selectedInvoiceId] })
+      }
+    },
+    onError: () => {
+      setConfirmingId(null)
+    },
   })
 
   const columns = useMemo(
@@ -129,70 +230,70 @@ export function ReviewCollectionsPage() {
         header: 'العميل',
         render: (row: CollectionReviewRow) => (
           <div>
-            <div>{row.customer?.name ?? '—'}</div>
+            <div className="font-medium">{row.customer?.name ?? '—'}</div>
             <div className="text-xs text-on-surface-variant">{row.customer?.phone ?? ''}</div>
           </div>
         ),
       },
-      { key: 'action_branch', header: 'فرع تنفيذ البيع', render: (row: CollectionReviewRow) => row.action_branch?.name_ar || row.action_branch?.name || 'غير مسجل' },
       {
-        key: 'installment_summary',
-        header: 'معلومات القسط',
+        key: 'latest_activity',
+        header: 'نوع الإجراء',
         render: (row: CollectionReviewRow) => {
-          const info = row.installment_summary
-          if (!info) return '—'
+          const activity = row.latest_activity
+          const labels = row.source_labels && row.source_labels.length > 0 ? row.source_labels : []
+          if (!activity && labels.length === 0) return '—'
+
           return (
-            <div>
-              <div className="font-medium">
-                القسط #{info.sequence} من {info.total_count}
-              </div>
-              <div className="text-xs text-on-surface-variant">
-                قيمة القسط: {formatMoney(info.amount)}
-                {info.due_date ? ` · الاستحقاق: ${info.due_date}` : ''}
-              </div>
+            <div className="space-y-1">
+              {activity ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${collectionSourceTagClass(activity.label)}`}>
+                    {activity.label}
+                  </span>
+                  {activity.by && (
+                    <span className="text-xs text-on-surface-variant">بواسطة {activity.by}</span>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1">
+                  {labels.map((label) => (
+                    <span key={label} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${collectionSourceTagClass(label)}`}>
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {row.installment_summary && (
+                <div className="text-xs text-on-surface-variant">
+                  القسط #{row.installment_summary.sequence} من {row.installment_summary.total_count}
+                </div>
+              )}
             </div>
           )
         },
+      },
+      {
+        key: 'activity_at',
+        header: 'تاريخ النشاط',
+        render: (row: CollectionReviewRow) => (
+          <span className="text-xs text-on-surface-variant tabular-nums">
+            {formatActivityTime(row.latest_activity?.at)}
+          </span>
+        ),
       },
       {
         key: 'total_collected',
-        header: 'إجمالي المحصّل',
-        render: (row: CollectionReviewRow) => formatMoney(row.total_collected),
-      },
-      {
-        key: 'source_label',
-        header: 'مصدر القيمة',
-        render: (row: CollectionReviewRow) => {
-          const labels =
-            row.source_labels && row.source_labels.length > 0
-              ? row.source_labels
-              : row.source_label
-                ? row.source_label.split('، ').filter(Boolean)
-                : row.payment_sources?.map((s) => paymentSourceLabels[s] ?? s) ?? []
-
-          if (labels.length === 0) return '—'
-
-          return (
-            <div className="flex flex-wrap gap-1">
-              {labels.map((label) => (
-                <span
-                  key={label}
-                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${collectionSourceTagClass(label)}`}
-                >
-                  {label}
-                </span>
-              ))}
-            </div>
-          )
-        },
-      },
-      {
-        key: 'payment_methods',
-        header: 'طريقة الدفع',
-        render: (row: CollectionReviewRow) =>
-          row.payment_methods && row.payment_methods.length > 0
-            ? row.payment_methods.map((m) => paymentMethodLabels[m] ?? m).join('، ')
-            : '—',
+        header: 'المحصّل في اليوم',
+        render: (row: CollectionReviewRow) => (
+          <div>
+            <div className="font-semibold tabular-nums">{formatMoney(row.total_collected)}</div>
+            {row.payment_methods && row.payment_methods.length > 0 && (
+              <div className="text-xs text-on-surface-variant">
+                {row.payment_methods.map((m) => paymentMethodLabels[m] ?? m).join('، ')}
+              </div>
+            )}
+          </div>
+        ),
       },
       {
         key: 'status',
@@ -200,12 +301,40 @@ export function ReviewCollectionsPage() {
         render: (row: CollectionReviewRow) => (
           <StatusBadge
             status={row.collection_review_status === 'reviewed' ? 'success' : 'warning'}
-            label={row.collection_review_status === 'reviewed' ? 'تمت المراجعة' : row.collection_review_status === 'pending' ? 'بانتظار المراجعة' : 'لم تتم المراجعة'}
+            label={row.collection_review_status === 'reviewed' ? 'تمت المراجعة' : 'بانتظار المراجعة'}
           />
         ),
       },
+      {
+        key: 'actions',
+        header: 'إجراءات',
+        render: (row: CollectionReviewRow) => (
+          <div className="flex items-center gap-2">
+            {canConfirm && row.collection_review_status !== 'reviewed' && (
+              <button
+                type="button"
+                disabled={confirmMutation.isPending && confirmingId === row.id}
+                onClick={() => confirmMutation.mutate({ id: row.id })}
+                className="rounded-lg bg-primary px-2.5 py-1 text-xs font-medium text-on-primary hover:opacity-90 disabled:opacity-50"
+              >
+                {confirmMutation.isPending && confirmingId === row.id ? 'جاري التأكيد...' : 'تأكيد'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmNotes('')
+                setSelectedInvoiceId(row.id)
+              }}
+              className="rounded-lg border border-outline-variant px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-container"
+            >
+              التفاصيل
+            </button>
+          </div>
+        ),
+      },
     ],
-    [],
+    [canConfirm, confirmMutation, confirmingId],
   )
 
   return (
@@ -216,12 +345,18 @@ export function ReviewCollectionsPage() {
         <FilterBar
           dateFrom={date}
           onDateFromChange={setDate}
-          dateFromLabel="يوم إجراءات التحصيل"
+          dateFromLabel="يوم النشاط"
           search={search}
           onSearchChange={setSearch}
           searchPlaceholder="بحث برقم العقد أو اسم العميل..."
           selects={[
-            { id: 'action-branch', label: 'فرع تنفيذ البيع', value: branchFilter, options: branchOptions, onChange: setBranchFilter },
+            {
+              id: 'activity-type',
+              label: 'نوع الإجراء',
+              value: activityTypeFilter,
+              options: ACTIVITY_TYPE_OPTIONS,
+              onChange: setActivityTypeFilter,
+            },
             {
               id: 'status',
               label: 'حالة المراجعة',
@@ -229,34 +364,14 @@ export function ReviewCollectionsPage() {
               options: STATUS_OPTIONS,
               onChange: setStatusFilter,
             },
+            { id: 'action-branch', label: 'فرع تنفيذ البيع', value: branchFilter, options: branchOptions, onChange: setBranchFilter },
           ]}
-          multiSelects={[
-            {
-              id: 'payment_source',
-              label: 'المصدر',
-              values: sourceFilters,
-              emptyLabel: 'كل المصادر',
-              countNoun: 'مصادر',
-              options: installmentPaymentSourceFilterOptions,
-              onChange: setSourceFilters,
-            },
-            {
-              id: 'payment_method',
-              label: 'طريقة الدفع',
-              values: methodFilters,
-              emptyLabel: 'كل طرق الدفع',
-              countNoun: 'طرق',
-              options: paymentMethodFilterOptions,
-              onChange: setMethodFilters,
-            },
-          ]}
-          showClear={Boolean(search || statusFilter !== 'all' || sourceFilters.length > 0 || methodFilters.length > 0 || branchFilter || category || date !== todayDate())}
+          showClear={Boolean(search || statusFilter !== 'pending' || activityTypeFilter !== 'all' || branchFilter || category || date !== todayDate())}
           onClear={() => {
             setDate(todayDate())
             setSearch('')
-            setStatusFilter('all')
-            setSourceFilters([])
-            setMethodFilters([])
+            setStatusFilter('pending')
+            setActivityTypeFilter('all')
             setCategory('')
             setBranchFilter('')
           }}
@@ -292,6 +407,135 @@ export function ReviewCollectionsPage() {
           )}
         </AsyncState>
       </div>
+
+      {selectedInvoiceId !== null && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/40" role="dialog" aria-modal="true" aria-label="تفاصيل مراجعة التحصيل">
+          <div className="flex h-full w-full max-w-2xl flex-col bg-surface shadow-xl">
+            <div className="flex items-center justify-between border-b border-outline-variant px-5 py-4">
+              <div>
+                <h2 className="text-lg font-bold text-on-surface">
+                  تفاصيل التحصيل {detailQuery.data?.invoice_number ? `— ${detailQuery.data.invoice_number}` : ''}
+                </h2>
+                {detailQuery.data?.customer && (
+                  <p className="text-xs text-on-surface-variant">
+                    {detailQuery.data.customer.name} · {detailQuery.data.customer.phone ?? '—'}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedInvoiceId(null)}
+                className="rounded-lg border border-outline-variant px-3 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container"
+              >
+                إغلاق
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto p-5">
+              <AsyncState isLoading={detailQuery.isLoading} isError={detailQuery.isError} error={detailQuery.error}>
+                {detailQuery.data && (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
+                      <div>
+                        <p className="text-xs text-on-surface-variant">حالة المراجعة</p>
+                        <div className="mt-1">
+                          <StatusBadge
+                            status={detailQuery.data.collection_review_status === 'reviewed' ? 'success' : 'warning'}
+                            label={detailQuery.data.collection_review_status === 'reviewed' ? 'تمت المراجعة' : 'بانتظار المراجعة'}
+                          />
+                        </div>
+                      </div>
+                      {detailQuery.data.collection_reviewer?.name && (
+                        <div>
+                          <p className="text-xs text-on-surface-variant">تمت المراجعة بواسطة</p>
+                          <p className="mt-1 text-sm font-medium">{detailQuery.data.collection_reviewer.name}</p>
+                        </div>
+                      )}
+                      <Link
+                        to={`/contracts/${detailQuery.data.id}`}
+                        className="text-xs font-medium text-primary hover:underline"
+                      >
+                        فتح صفحة العقد
+                      </Link>
+                    </div>
+
+                    {canConfirm && detailQuery.data.collection_review_status !== 'reviewed' && (
+                      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
+                        <label htmlFor="review-confirm-notes" className="mb-1.5 block text-xs font-medium text-on-surface">
+                          ملاحظات المراجعة (اختياري)
+                        </label>
+                        <textarea
+                          id="review-confirm-notes"
+                          rows={2}
+                          value={confirmNotes}
+                          onChange={(e) => setConfirmNotes(e.target.value)}
+                          placeholder="أضف ملاحظة عند تأكيد المراجعة..."
+                          className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                        />
+                        {confirmMutation.isError && (
+                          <p className="mt-2 text-xs text-error">{getErrorMessage(confirmMutation.error)}</p>
+                        )}
+                        <div className="mt-3 flex justify-end">
+                          <button
+                            type="button"
+                            disabled={confirmMutation.isPending}
+                            onClick={() => confirmMutation.mutate({ id: detailQuery.data!.id, notes: confirmNotes })}
+                            className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-on-primary hover:opacity-90 disabled:opacity-50"
+                          >
+                            {confirmMutation.isPending ? 'جاري التأكيد...' : 'تأكيد المراجعة'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <h3 className="mb-2 text-sm font-semibold text-on-surface">المدفوعات ({detailQuery.data.payment_transactions?.length ?? 0})</h3>
+                      {detailQuery.data.payment_transactions && detailQuery.data.payment_transactions.length > 0 ? (
+                        <div className="space-y-2">
+                          {detailQuery.data.payment_transactions.map((pt) => (
+                            <div key={pt.id} className="flex items-center justify-between rounded-lg border border-outline-variant p-3 text-sm">
+                              <div>
+                                <div className="font-semibold tabular-nums">{formatMoney(pt.amount)}</div>
+                                <div className="text-xs text-on-surface-variant">
+                                  {pt.payment_method ? (paymentMethodLabels[pt.payment_method] ?? pt.payment_method) : '—'}
+                                  {pt.user?.name ? ` · ${pt.user.name}` : ''}
+                                </div>
+                              </div>
+                              <div className="text-xs text-on-surface-variant tabular-nums">{formatActivityTime(pt.paid_at)}</div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-on-surface-variant">لا توجد مدفوعات مسجلة</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <h3 className="mb-2 text-sm font-semibold text-on-surface">سجل المتابعات ({detailQuery.data.collection_follow_ups?.length ?? 0})</h3>
+                      {detailQuery.data.collection_follow_ups && detailQuery.data.collection_follow_ups.length > 0 ? (
+                        <div className="space-y-2">
+                          {detailQuery.data.collection_follow_ups.map((log) => (
+                            <div key={log.id} className="rounded-lg border border-outline-variant p-3 text-sm">
+                              <div className="flex items-center justify-between">
+                                <span className="font-medium">{log.collection_status ?? 'متابعة'}</span>
+                                <span className="text-xs text-on-surface-variant tabular-nums">{formatActivityTime(log.created_at)}</span>
+                              </div>
+                              {log.notes && <p className="mt-1 text-xs text-on-surface-variant">{log.notes}</p>}
+                              {log.user?.name && <p className="mt-1 text-xs text-on-surface-variant">بواسطة: {log.user.name}</p>}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-on-surface-variant">لا توجد متابعات مسجلة</p>
+                      )}
+                    </div>
+                  </>
+                )}
+              </AsyncState>
+            </div>
+          </div>
+        </div>
+      )}
     </SalesPageShell>
   )
 }
