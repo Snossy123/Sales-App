@@ -43,12 +43,20 @@ export async function deleteEvaluationQuestion(id: number) {
 
 export interface EvaluationRequestFilters {
   status?: ServiceEvaluationRequestStatus | ''
+  search?: string
+  executed_from?: string
+  executed_to?: string
+  page?: number
   per_page?: number
 }
 
 export async function listEvaluationRequests(filters: EvaluationRequestFilters = {}) {
-  const params: Record<string, string | number> = { per_page: filters.per_page ?? 50 }
+  const params: Record<string, string | number> = { per_page: filters.per_page ?? 15 }
+  if (filters.page != null) params.page = filters.page
   if (filters.status) params['filter[status]'] = filters.status
+  if (filters.search?.trim()) params['filter[search]'] = filters.search.trim()
+  if (filters.executed_from) params['filter[executed_from]'] = filters.executed_from
+  if (filters.executed_to) params['filter[executed_to]'] = filters.executed_to
 
   const { data } = await api.get<PaginatedResponse<ServiceEvaluationRequest>>('/review/evaluation-requests', {
     params,

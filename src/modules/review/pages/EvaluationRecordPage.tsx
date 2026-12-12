@@ -194,7 +194,19 @@ export function EvaluationRecordPage() {
                   </div>
                   <div>
                     <dt className="text-on-surface-variant">العقد</dt>
-                    <dd className="font-medium">{request.invoice_number ?? '—'}</dd>
+                    <dd className="font-medium">
+                      {request.sales_invoice_id ? (
+                        <Link
+                          to={`/contracts/${request.sales_invoice_id}`}
+                          dir="ltr"
+                          className="text-primary hover:underline"
+                        >
+                          {request.invoice_number ?? `#${request.sales_invoice_id}`}
+                        </Link>
+                      ) : (
+                        request.invoice_number ?? '—'
+                      )}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-on-surface-variant">تاريخ التنفيذ</dt>
