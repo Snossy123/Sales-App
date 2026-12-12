@@ -12,10 +12,10 @@ export function DeviceHealthCards({
   cards = [...defaultCards],
   totalDistributed,
 }: DeviceHealthCardsProps) {
-  const gridColsClass =
-    cards.length === 5
-      ? 'grid-cols-1 gap-lg md:grid-cols-2 lg:grid-cols-5'
-      : 'grid-cols-1 gap-lg md:grid-cols-2 lg:grid-cols-4'
+  const isFiveCards = cards.length === 5
+  const gridColsClass = isFiveCards
+    ? 'grid grid-cols-1 gap-md md:grid-cols-2 lg:grid-cols-5'
+    : 'grid grid-cols-1 gap-lg md:grid-cols-2 lg:grid-cols-4'
 
   return (
     <section>
@@ -31,7 +31,9 @@ export function DeviceHealthCards({
         {cards.map((card) => (
           <div
             key={card.label}
-            className={`flex items-center justify-between rounded-xl border p-lg shadow-sm ${card.bg} ${card.border}`}
+            className={`flex items-center justify-between gap-sm rounded-xl border shadow-sm ${
+              isFiveCards ? 'p-md' : 'p-lg'
+            } ${card.bg} ${card.border}`}
           >
             <div className="min-w-0">
               <p className={`mb-1 font-label-md ${card.labelColor}`}>{card.label}</p>
@@ -42,7 +44,11 @@ export function DeviceHealthCards({
                 </p>
               )}
             </div>
-            <div className="shrink-0 rounded-full bg-white/50 p-md shadow-inner">
+            <div
+              className={`shrink-0 rounded-full bg-white/50 shadow-inner ${
+                isFiveCards ? 'p-sm' : 'p-md'
+              }`}
+            >
               <Icon name={card.icon} className={`${card.iconColor} no-flip`} />
             </div>
           </div>
