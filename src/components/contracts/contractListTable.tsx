@@ -284,7 +284,7 @@ export function reviewOnlyContractListActions(
   onConvertCash?: (invoice: SalesInvoice) => void,
 ): ReactNode {
   return (
-    <div className="flex flex-wrap items-center gap-sm">
+    <ContractActionsMenu contractNumber={row.invoice_number || `#${row.id}`}>
       {onConvertCash && canConvertCashToInstallment(user ?? null, row) && (
         <button
           type="button"
@@ -325,7 +325,7 @@ export function reviewOnlyContractListActions(
           استبدال
         </button>
       )}
-    </div>
+    </ContractActionsMenu>
   )
 }
 
