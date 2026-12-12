@@ -19,6 +19,7 @@ import {
 } from '../lib/paymentSources'
 import { formatMoney } from '../lib/theme'
 import { useAuthStore } from '../stores/authStore'
+import { collectionStatusLabels } from '../lib/collectionHelpers'
 
 interface InstallmentSummary {
   sequence: number
@@ -520,7 +521,7 @@ export function ReviewCollectionsPage() {
                                 <span className="font-medium">{log.collection_status ?? 'متابعة'}</span>
                                 <span className="text-xs text-on-surface-variant tabular-nums">{formatActivityTime(log.created_at)}</span>
                               </div>
-                              {log.notes && <p className="mt-1 text-xs text-on-surface-variant">{log.notes}</p>}
+                              {log.notes && <p className="mt-1 text-xs text-on-surface-variant">{collectionStatusLabels[log.notes]}</p>}
                               {log.user?.name && <p className="mt-1 text-xs text-on-surface-variant">بواسطة: {log.user.name}</p>}
                             </div>
                           ))}
