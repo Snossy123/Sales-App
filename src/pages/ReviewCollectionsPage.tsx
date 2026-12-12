@@ -81,10 +81,17 @@ interface CollectionDetailResponse {
   }>
   collection_follow_ups?: Array<{
     id: number
+    sales_invoice_id?: number
+    installment_item_id?: number | null
+    installment_sequence?: number | null
+    invoice_number?: string | null
+    user_id?: number | null
+    user_name?: string | null
     collection_status?: string | null
-    notes?: string | null
+    collection_status_label?: string | null
+    collection_reminder_at?: string | null
+    collection_notes?: string | null
     created_at?: string | null
-    user?: { name?: string } | null
   }>
   collection_actions?: Array<{
     id: number
@@ -571,43 +578,93 @@ export function ReviewCollectionsPage() {
 
                     {/* Collection Follow-up Logs */}
                     <div>
-                      <h3 className="mb-2 text-sm font-semibold text-on-surface">
+                      <h3 className="mb-3 text-sm font-semibold text-on-surface">
                         سجل المتابعات ({detailQuery.data.collection_follow_ups?.length ?? 0})
                       </h3>
 
-                      {detailQuery.data.collection_follow_ups &&
-                        detailQuery.data.collection_follow_ups.length > 0 ? (
-                        <div className="space-y-2">
-                          {detailQuery.data.collection_follow_ups.map((log) => (
-                            <div
-                              key={log.id}
-                              className="rounded-lg border border-outline-variant p-3 text-sm"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-medium">
-                                  {collectionStatusLabels[log.collection_status ?? ''] ??
-                                    log.collection_status ??
-                                    'متابعة'}
-                                </span>
+                      {detailQuery.data.collection_follow_ups?.length ? (
+                        <div className="space-y-3">
+                          {detailQuery.data.collection_follow_ups.map((log) => {
+                            const statusLabel =
+                              log.collection_status_label ||
+                              collectionStatusLabels[log.collection_status ?? ''] ||
+                              log.collection_status ||
+                              'متابعة تحصيل'
 
-                                <span className="text-xs text-on-surface-variant tabular-nums">
-                                  {formatActivityTime(log.created_at)}
-                                </span>
+                            return (
+                              <div
+                                key={log.id}
+                                className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4 text-sm"
+                              >
+                                {/* Action and Date */}
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span
+                                    className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${collectionSourceTagClass(statusLabel)}`}
+                                  >
+                                    {statusLabel}
+                                  </span>
+
+                                  <span className="text-xs text-on-surface-variant tabular-nums">
+                                    {formatActivityTime(log.created_at)}
+                                  </span>
+                                </div>
+
+                                {/* Action Details */}
+                                <div className="mt-3 grid grid-cols-2 gap-3">
+
+                                  {log.user_name && (
+                                    <div>
+                                      <p className="text-xs text-on-surface-variant">
+                                        الموظف المسؤول
+                                      </p>
+                                      <p className="mt-1 font-medium text-on-surface">
+                                        {log.user_name}
+                                      </p>
+                                    </div>
+                                  )}
+
+                                  {log.installment_sequence != null && (
+                                    <div>
+                                      <p className="text-xs text-on-surface-variant">
+                                        القسط المرتبط بالإجراء
+                                      </p>
+                                      <p className="mt-1 font-medium text-on-surface">
+                                        القسط رقم {log.installment_sequence}
+                                      </p>
+                                    </div>
+                                  )}
+
+                                </div>
+
+                                {/* Reminder Date */}
+                                {log.collection_reminder_at && (
+                                  <div className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                                    <p className="text-xs font-medium text-primary">
+                                      موعد المتابعة / الدفع المحدد
+                                    </p>
+
+                                    <p className="mt-1 font-medium text-on-surface">
+                                      {formatActivityTime(log.collection_reminder_at)}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {/* Notes */}
+                                {log.collection_notes?.trim() && (
+                                  <div className="mt-3 rounded-lg bg-surface-container-low p-3">
+                                    <p className="mb-1 text-xs font-medium text-on-surface-variant">
+                                      ملاحظات الإجراء
+                                    </p>
+
+                                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-on-surface">
+                                      {log.collection_notes}
+                                    </p>
+                                  </div>
+                                )}
+
                               </div>
-
-                              {log.notes?.trim() && (
-                                <p className="mt-2 whitespace-pre-wrap break-words text-xs text-on-surface-variant">
-                                  ملاحظات: {log.notes}
-                                </p>
-                              )}
-
-                              {log.user?.name && (
-                                <p className="mt-1 text-xs text-on-surface-variant">
-                                  بواسطة: {log.user.name}
-                                </p>
-                              )}
-                            </div>
-                          ))}
+                            )
+                          })}
                         </div>
                       ) : (
                         <p className="text-xs text-on-surface-variant">
