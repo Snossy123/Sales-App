@@ -12,7 +12,7 @@ import { SalesPageShell } from '../components/SalesPageShell'
 import { StatusBadge } from '../components/StatusBadge'
 import { getErrorMessage } from '../lib/errors'
 import { getListScopeQueryKey, mergeScopedListParams } from '../lib/dataScope'
-import { userHasPermission } from '../lib/permissions'
+import { userHasPermission } from '../lib/access'
 import {
   collectionSourceTagClass,
   paymentMethodLabels,
