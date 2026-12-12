@@ -20,6 +20,7 @@ export function contractEditPath(invoiceId: number): string {
 
 export function canOperateContract(user: AuthUser | null, invoice?: SalesInvoice | null): boolean {
   if (!user || !invoice) return false
+  if (user.roles?.some(({ name }) => name === 'AdministrationManager')) return true
 
   const scope = getUserDataScope(user)
   if (scope === 'organization' || scope === 'administration' || scope === 'none') return true
@@ -38,9 +39,9 @@ export function canEditContract(user: AuthUser | null, invoice?: SalesInvoice | 
     return false
   }
 
-  const isAdmin = user?.roles?.some(({ name }) => name === 'Admin') === true
+  const hasEditRole = user?.roles?.some(({ name }) => name === 'Admin' || name === 'AdministrationManager') === true
 
-  return isAdmin || userHasPermission(user, CONTRACT_EDIT_PERMISSION)
+  return hasEditRole || userHasPermission(user, CONTRACT_EDIT_PERMISSION)
 }
 
 export function canConvertCashToInstallment(

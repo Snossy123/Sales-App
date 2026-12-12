@@ -50,6 +50,27 @@ const pendingInvoice: SalesInvoice = {
 }
 
 describe('reviewOnlyContractListActions', () => {
+  it('shows edit for an approved contract to an administration manager', () => {
+    const manager: AuthUser = {
+      ...reviewerUser,
+      roles: [{ id: 2, name: 'AdministrationManager' }],
+      permissions: [],
+      data_scope: 'administration',
+    }
+    const approvedInvoice: SalesInvoice = { ...pendingInvoice, review_status: 'approved' }
+
+    act(() => root.render(createElement(
+      MemoryRouter,
+      {},
+      reviewOnlyContractListActions(approvedInvoice, manager, vi.fn(), vi.fn()),
+    )))
+
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-expanded]')
+    act(() => trigger!.click())
+    const menu = document.querySelector<HTMLDivElement>('div[dir="rtl"][aria-label="إجراءات التعاقد"]')
+    expect(menu?.textContent).toContain('تعديل')
+  })
+
   it('hides actions behind the three-dots menu until clicked', () => {
     const onOpenProblems = vi.fn()
     const onConvertCash = vi.fn()

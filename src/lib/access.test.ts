@@ -46,6 +46,12 @@ describe('permissionChecks', () => {
 })
 
 describe('access', () => {
+  it('opens the invoice edit route for administration managers even with stale permissions', () => {
+    const manager = user({ roles: [{ id: 2, name: 'AdministrationManager' }], data_scope: 'administration' })
+    expect(canAccessRoute('/invoices/55/edit', manager)).toBe(true)
+    expect(canAccessRoute('/invoices/55/edit', user({ roles: [{ id: 3, name: 'BranchManager' }] }))).toBe(false)
+  })
+
   it('checks exact permissions', () => {
     expect(userHasPermission(null, 'crm.leads.manage')).toBe(false)
     expect(userHasPermission(user({ permissions: ['crm.leads.manage'] }), 'crm.leads.manage')).toBe(

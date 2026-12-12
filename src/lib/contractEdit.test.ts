@@ -38,6 +38,7 @@ describe('contractEdit', () => {
     expect(canOperateContract(staff, invoice('approved', { branch_id: 2, action_branch_id: 1 }))).toBe(true)
     expect(canOperateContract(staff, invoice('approved', { branch_id: 2, action_branch_id: 3 }))).toBe(false)
     expect(canOperateContract(user({ data_scope: 'administration' }), invoice('approved', { branch_id: 9 }))).toBe(true)
+    expect(canOperateContract(user({ data_scope: 'branch', branch_id: 1, roles: [{ id: 2, name: 'AdministrationManager' }] }), invoice('approved', { branch_id: 9 }))).toBe(true)
   })
 
   it('builds the invoice edit path', () => {
@@ -56,9 +57,14 @@ describe('contractEdit', () => {
     expect(canEditContract(user(), invoice('pending'))).toBe(false)
   })
 
-  it('requires the edit grant for scoped managers and allows system admins', () => {
+  it('allows administration managers across review states without a permission payload', () => {
     expect(canEditContract(user({ demo_role: 'admin' }), invoice('pending'))).toBe(false)
     expect(canEditContract(user({ roles: [{ id: 1, name: 'Admin' }] }), invoice('rejected'))).toBe(true)
+    const manager = user({ roles: [{ id: 2, name: 'AdministrationManager' }] })
+    for (const status of ['pending', 'rejected', 'approved']) {
+      expect(canEditContract(manager, invoice(status))).toBe(true)
+    }
+    expect(canEditContract(user({ roles: [{ id: 3, name: 'BranchManager' }] }), invoice('approved'))).toBe(false)
   })
 
   it('uses the same edit grant once the invoice is approved', () => {

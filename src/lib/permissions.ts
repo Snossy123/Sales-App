@@ -461,6 +461,8 @@ export function canAccessRoute(
   if (hiddenPage && !isCrmPageEnabled(hiddenPage, visibility)) return false
 
   const isSystemAdmin = user?.roles?.some(({ name }) => name === 'Admin') === true
+  const isAdministrationManager = user?.roles?.some(({ name }) => name === 'AdministrationManager') === true
+  if (isAdministrationManager && /^\/invoices\/[^/]+\/edit$/.test(normalized)) return true
   if (normalized === '/admin/settings') return isSystemAdmin
   if (normalized === '/departments' || normalized === '/gps/management') {
     return Boolean(user) && routeRoles[normalized].includes(role)
