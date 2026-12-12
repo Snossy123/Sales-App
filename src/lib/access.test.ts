@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import type { AuthUser, SalesInvoice } from '../api/types'
-import { getUserRole, isAnyAdmin, userCanCrud, userCanPerform, userHasPermission } from './access'
+import type { AuthUser, Branch, SalesInvoice } from '../api/types'
+import {
+  canAccessBranch,
+  canAccessDepartment,
+  filterByDepartmentScope,
+  getScopedDepartmentId,
+  getUserAdministrationId,
+  getUserRole,
+  isAnyAdmin,
+  userCanCrud,
+  userCanPerform,
+  userHasPermission,
+} from './access'
 import { canExchangeContract, canReturnContract } from './contractCases'
 import type { CrmPageVisibilityContext } from './crmPageVisibility'
 import { canAccessRoute, getDefaultRoute, getNavEntriesForUser } from './permissions'
@@ -98,6 +109,67 @@ describe('access', () => {
     expect(userCanPerform(managerWithoutStrict, 'inventory.branch.receive.add')).toBe(false)
     expect(userCanPerform(managerWithCustody, 'inventory.branch.receive.add')).toBe(true)
     expect(userCanPerform(managerWithCustody, 'inventory.branch.issue.add')).toBe(true)
+  })
+
+  it('requires Admin role or explicit permission for services, hrm, hr.employees.manage, and contract_templates.view', () => {
+    const adminRoleUser = user({ roles: [{ id: 1, name: 'Admin' }] })
+    const superDemoOnly = user({ demo_role: 'super_admin' })
+    const branchManager = user({
+      roles: [{ id: 2, name: 'BranchManager' }],
+      permissions: ['settings.manage'],
+    })
+
+    for (const key of ['services.view', 'services.edit', 'hrm.reports.view', 'hr.employees.manage', 'contract_templates.view']) {
+      expect(userCanPerform(adminRoleUser, key)).toBe(true)
+      expect(userCanPerform(superDemoOnly, key)).toBe(false)
+      expect(userCanPerform(branchManager, key)).toBe(false)
+      expect(userCanPerform(user({ permissions: [key] }), key)).toBe(true)
+    }
+
+    expect(userCanCrud(branchManager, 'services', 'view')).toBe(false)
+    expect(userCanCrud(adminRoleUser, 'services', 'delete')).toBe(true)
+  })
+
+  it('resolves administration and branch scope from administration_id without department_id fallback', () => {
+    const legacyOnly = { ...user({ data_scope: 'administration' }), department_id: 7 } as AuthUser
+    expect(getUserAdministrationId(legacyOnly)).toBeNull()
+    expect(getScopedDepartmentId(legacyOnly)).toBeNull()
+
+    const adminScoped = user({ data_scope: 'administration', administration_id: 4 })
+    expect(getUserAdministrationId(adminScoped)).toBe(4)
+    expect(getScopedDepartmentId(adminScoped)).toBe(4)
+    expect(canAccessDepartment(adminScoped, 4)).toBe(true)
+    expect(canAccessDepartment(adminScoped, 5)).toBe(false)
+    expect(canAccessDepartment(user({ data_scope: 'organization' }), 99)).toBe(true)
+    expect(canAccessDepartment(null, 4)).toBe(false)
+
+    const branch1 = { id: 10, administration_id: 4, name: 'B1', code: 'B1' } as Branch
+    const branch2 = { id: 11, administration_id: 5, name: 'B2', code: 'B2' } as Branch
+    const legacyBranch = { id: 12, name: 'B3', code: 'B3', department_id: 4 } as unknown as Branch
+
+    expect(canAccessBranch(adminScoped, branch1)).toBe(true)
+    expect(canAccessBranch(adminScoped, branch2)).toBe(false)
+    expect(canAccessBranch(adminScoped, legacyBranch)).toBe(false)
+
+    const multiBranch = user({ data_scope: 'branches', allowed_branch_ids: [11], administration_id: 4 })
+    expect(canAccessBranch(multiBranch, branch2)).toBe(true)
+    expect(canAccessBranch(multiBranch, branch1)).toBe(false)
+
+    const multiBranchFallback = user({ data_scope: 'branches', administration_id: 4 })
+    expect(canAccessBranch(multiBranchFallback, branch1)).toBe(true)
+    expect(canAccessBranch(multiBranchFallback, branch2)).toBe(false)
+
+    const singleBranch = user({ data_scope: 'branch', branch_id: 10 })
+    expect(canAccessBranch(singleBranch, branch1)).toBe(true)
+    expect(canAccessBranch(singleBranch, branch2)).toBe(false)
+
+    const items = [
+      { id: 1, administration_id: 4 },
+      { id: 2, administration_id: 5 },
+      { id: 3, administration_id: null },
+    ]
+    expect(filterByDepartmentScope(adminScoped, items)).toEqual([{ id: 1, administration_id: 4 }])
+    expect(filterByDepartmentScope(user({ data_scope: 'organization', administration_id: 4 }), items)).toHaveLength(3)
   })
 })
 

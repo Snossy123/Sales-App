@@ -534,4 +534,79 @@ describe('reconcileContractLedger', () => {
       }),
     ).toThrow('السند مرتبط بقسط بالفعل')
   })
+
+  it('reconciles active_installment_allocations using principal without leaking into down payment', () => {
+    const ledger = reconcileContractLedger(
+      invoice({
+        ...contract,
+        payment_transactions: [
+          {
+            id: 10,
+            installment_item_id: null,
+            amount: 2650,
+            status: 'active',
+            paid_at: '2026-05-01T10:00:00Z',
+            active_installment_allocations: [
+              { id: 101, installment_item_id: 1, principal: 2000, late_fee: 150 },
+              { id: 102, installment_item_id: 2, principal: 500, late_fee: 0 },
+            ],
+          },
+          {
+            id: 11,
+            refund_of_id: 10,
+            amount: 2650,
+            status: 'active',
+            paid_at: '2026-05-02T10:00:00Z',
+          },
+        ],
+      }),
+    )
+
+    expect(ledger.confirmedInstallmentPaid).toBe(2500)
+    expect(ledger.downPaymentConfirmed).toBe(0)
+    expect(ledger.unallocated).toBe(0)
+    expect(ledger.confirmedOutstanding).toBe(1500)
+    expect(ledger.legacyCredit).toBe(1500)
+    expect(ledger.legacyCredits).toEqual([
+      expect.objectContaining({ installmentItemId: 2, amount: 1500 }),
+    ])
+  })
+
+  it('excludes voided, void, and refunded payment transactions from confirmed ledger totals', () => {
+    const ledger = reconcileContractLedger(
+      invoice({
+        ...contract,
+        payment_transactions: [
+          {
+            id: 20,
+            installment_item_id: 1,
+            amount: 2000,
+            status: 'voided',
+            paid_at: '2026-05-01T10:00:00Z',
+          },
+          {
+            id: 21,
+            installment_item_id: 2,
+            amount: 2000,
+            status: 'void',
+            paid_at: '2026-05-01T10:00:00Z',
+          },
+          {
+            id: 22,
+            amount: 5500,
+            status: 'refunded',
+            paid_at: '2026-05-01T10:00:00Z',
+          },
+        ],
+      }),
+    )
+
+    expect(ledger.confirmedPayments).toHaveLength(0)
+    expect(ledger.confirmedInstallmentPaid).toBe(0)
+    expect(ledger.downPaymentConfirmed).toBe(0)
+    expect(ledger.downPaymentUnverified).toBe(5500)
+    expect(ledger.unallocated).toBe(0)
+    expect(ledger.confirmedOutstanding).toBe(4000)
+    expect(ledger.legacyCredit).toBe(4000)
+  })
 })

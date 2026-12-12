@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { AuthUser, SalesInvoice } from '../api/types'
-import { canConvertCashToInstallment, canEditContract, canOperateContract, contractEditPath, isExecutionBranchOnlyContract } from './contractEdit'
+import {
+  canConvertCashToInstallment,
+  canEditContract,
+  canOperateContract,
+  contractEditPath,
+  isClosedContract,
+  isExecutionBranchOnlyContract,
+} from './contractEdit'
 
 function user(overrides: Partial<AuthUser> = {}): AuthUser {
   return {
@@ -80,6 +87,27 @@ describe('contractEdit', () => {
     expect(
       canConvertCashToInstallment(admin, invoice('pending', { ownership_transferred_at: '2026-01-01' })),
     ).toBe(false)
+    expect(
+      canConvertCashToInstallment(admin, invoice('pending', { status: 'pending_review' })),
+    ).toBe(false)
     expect(canConvertCashToInstallment(user(), invoice('pending'))).toBe(false)
+  })
+
+  it('requires Admin role or explicit edit permission even for super_admin demo_role', () => {
+    expect(canEditContract(user({ demo_role: 'super_admin' }), invoice('pending'))).toBe(false)
+    expect(canEditContract(user({ demo_role: 'super_admin' }), invoice('approved'))).toBe(false)
+  })
+
+  it('checks branches scope, none scope, and closed contract statuses', () => {
+    const multiBranchUser = user({ data_scope: 'branches', allowed_branch_ids: [4, 7] })
+    expect(canOperateContract(multiBranchUser, invoice('approved', { branch_id: 7 }))).toBe(true)
+    expect(canOperateContract(multiBranchUser, invoice('approved', { branch_id: 9, action_branch_id: 4 }))).toBe(true)
+    expect(canOperateContract(multiBranchUser, invoice('approved', { branch_id: 9 }))).toBe(false)
+    expect(canOperateContract(user({ data_scope: 'none' }), invoice('approved', { branch_id: 9 }))).toBe(true)
+    expect(canOperateContract(null, invoice('approved'))).toBe(false)
+
+    expect(isClosedContract(invoice('approved', { contract_status: 'cancelled' }))).toBe(true)
+    expect(isClosedContract(invoice('approved', { contract_status: 'returned' }))).toBe(true)
+    expect(isClosedContract(invoice('approved', { contract_status: 'active' }))).toBe(false)
   })
 })
