@@ -10,15 +10,46 @@ import {
 } from '../../lib/contractFields'
 import { reconcileContractLedger } from '../../lib/customerContracts'
 import { reviewStatusForBadge, reviewStatusLabel } from '../../lib/sales'
+import { Icon } from '../Icon'
 import { StatusBadge } from '../StatusBadge'
 
 interface ContractReviewDecisionPanelProps {
   invoice: SalesInvoice
+  hideChecklistSummary?: boolean
   children?: ReactNode
+}
+
+function ReviewChecklistStatusRow({
+  checked,
+  checkedLabel,
+  uncheckedLabel,
+}: {
+  checked: boolean
+  checkedLabel: string
+  uncheckedLabel: string
+}) {
+  return (
+    <div
+      className={`flex items-center gap-xs rounded-lg border px-sm py-2 text-xs font-medium ${
+        checked
+          ? 'border-secondary/30 bg-secondary/10 text-secondary'
+          : 'border-outline-variant/60 bg-surface-container-low/50 text-on-surface-variant'
+      }`}
+    >
+      <Icon
+        name={checked ? 'check_circle' : 'radio_button_unchecked'}
+        size={16}
+        filled={checked}
+        className="shrink-0"
+      />
+      <span>{checked ? checkedLabel : uncheckedLabel}</span>
+    </div>
+  )
 }
 
 export function ContractReviewDecisionPanel({
   invoice,
+  hideChecklistSummary = false,
   children,
 }: ContractReviewDecisionPanelProps) {
   const user = useAuthStore((state) => state.user)
@@ -134,6 +165,21 @@ export function ContractReviewDecisionPanel({
             />
           </div>
         </div>
+
+        {!hideChecklistSummary ? (
+          <div className="space-y-xs border-t border-outline-variant/60 px-sm py-sm sm:px-md">
+            <ReviewChecklistStatusRow
+              checked={Boolean(invoice.customer_data_reviewed)}
+              checkedLabel="تم مراجعة بيانات العميل"
+              uncheckedLabel="لم تتم مراجعة بيانات العميل"
+            />
+            <ReviewChecklistStatusRow
+              checked={Boolean(invoice.customer_app_password_updated)}
+              checkedLabel="تم تغيير باسورد العميل على التطبيق"
+              uncheckedLabel="لم يتم تحديث باسورد العميل على التطبيق"
+            />
+          </div>
+        ) : null}
 
         {children ? (
           <div className="space-y-sm border-t border-outline-variant/60 px-sm py-sm sm:px-md">

@@ -25,6 +25,8 @@ export function InvoiceReviewDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [rejectReason, setRejectReason] = useState('')
+  const [customerDataReviewedOverride, setCustomerDataReviewedOverride] = useState<boolean | null>(null)
+  const [customerAppPasswordUpdatedOverride, setCustomerAppPasswordUpdatedOverride] = useState<boolean | null>(null)
   const [exchangeOpen, setExchangeOpen] = useState(false)
   const [convertOpen, setConvertOpen] = useState(false)
   const user = useAuthStore((s) => s.user)
@@ -45,12 +47,24 @@ export function InvoiceReviewDetailPage() {
   })
 
   const approveMutation = useMutation({
-    mutationFn: async (invoiceId: number) => {
-      const { data } = await api.post<SalesInvoice>(`/sales-invoices/${invoiceId}/approve`)
+    mutationFn: async ({
+      invoiceId,
+      customerDataReviewed,
+      customerAppPasswordUpdated,
+    }: {
+      invoiceId: number
+      customerDataReviewed: boolean
+      customerAppPasswordUpdated: boolean
+    }) => {
+      const { data } = await api.post<SalesInvoice>(`/sales-invoices/${invoiceId}/approve`, {
+        customer_data_reviewed: customerDataReviewed,
+        customer_app_password_updated: customerAppPasswordUpdated,
+      })
       return data
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sales-invoices'] })
+      queryClient.invalidateQueries({ queryKey: ['sales-invoice'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['installments'] })
       queryClient.invalidateQueries({ queryKey: ['gps-stock'] })
@@ -59,12 +73,27 @@ export function InvoiceReviewDetailPage() {
   })
 
   const rejectMutation = useMutation({
-    mutationFn: async ({ invoiceId, reason }: { invoiceId: number; reason: string }) => {
-      const { data } = await api.post<SalesInvoice>(`/sales-invoices/${invoiceId}/reject`, { reason })
+    mutationFn: async ({
+      invoiceId,
+      reason,
+      customerDataReviewed,
+      customerAppPasswordUpdated,
+    }: {
+      invoiceId: number
+      reason: string
+      customerDataReviewed: boolean
+      customerAppPasswordUpdated: boolean
+    }) => {
+      const { data } = await api.post<SalesInvoice>(`/sales-invoices/${invoiceId}/reject`, {
+        reason,
+        customer_data_reviewed: customerDataReviewed,
+        customer_app_password_updated: customerAppPasswordUpdated,
+      })
       return data
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sales-invoices'] })
+      queryClient.invalidateQueries({ queryKey: ['sales-invoice'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['gps-stock'] })
       navigate('/invoices/review')
@@ -78,6 +107,10 @@ export function InvoiceReviewDetailPage() {
   const invoice = query.data
   const invoiceId = Number(id)
   const canReview = invoice?.review_status === 'pending' && (canApprove || canReject)
+  const customerDataReviewed = customerDataReviewedOverride ?? Boolean(invoice?.customer_data_reviewed)
+  const customerAppPasswordUpdated =
+    customerAppPasswordUpdatedOverride ?? Boolean(invoice?.customer_app_password_updated)
+  const checklistComplete = customerDataReviewed && customerAppPasswordUpdated
 
   return (
     <SalesPageShell
@@ -155,10 +188,31 @@ export function InvoiceReviewDetailPage() {
           <div className={`grid grid-cols-1 items-start gap-md ${canViewDecision ? 'lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]' : ''}`}>
             <ContractReviewDetails invoice={invoice} />
 
-            <ContractReviewDecisionPanel invoice={invoice}>
+            <ContractReviewDecisionPanel invoice={invoice} hideChecklistSummary={canReview}>
               <ContractPrintActions invoice={invoice} autoPrint />
               {canReview ? (
                 <>
+                  <div className="space-y-xs rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm">
+                    <label className="flex cursor-pointer items-center gap-xs text-xs font-medium text-on-surface">
+                      <input
+                        type="checkbox"
+                        checked={customerDataReviewed}
+                        onChange={(e) => setCustomerDataReviewedOverride(e.target.checked)}
+                        className="size-4 shrink-0 accent-primary"
+                      />
+                      <span>هل تم مراجعة بيانات العميل</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-xs text-xs font-medium text-on-surface">
+                      <input
+                        type="checkbox"
+                        checked={customerAppPasswordUpdated}
+                        onChange={(e) => setCustomerAppPasswordUpdatedOverride(e.target.checked)}
+                        className="size-4 shrink-0 accent-primary"
+                      />
+                      <span>هل تم تحديث الباسورد للعميل على التطبيق</span>
+                    </label>
+                  </div>
+
                   {canReject ? (
                     <label className="block text-xs text-on-surface-variant">
                       سبب الرفض (اختياري)
@@ -177,15 +231,32 @@ export function InvoiceReviewDetailPage() {
                   ) : null}
 
                   {canApprove ? (
-                    <button
-                      type="button"
-                      onClick={() => approveMutation.mutate(invoiceId)}
-                      disabled={approveMutation.isPending || rejectMutation.isPending}
-                      className="flex w-full items-center justify-center gap-xs rounded-lg bg-secondary px-md py-3 text-sm font-bold text-on-secondary disabled:opacity-60"
-                    >
-                      <Icon name="check_circle" size={20} />
-                      {reviewApproveLabel(invoice.contract_kind)}
-                    </button>
+                    <>
+                      {!checklistComplete ? (
+                        <p className="text-xs text-on-surface-variant">
+                          يجب تأكيد البندين أعلاه قبل الاعتماد.
+                        </p>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          approveMutation.mutate({
+                            invoiceId,
+                            customerDataReviewed,
+                            customerAppPasswordUpdated,
+                          })
+                        }
+                        disabled={
+                          approveMutation.isPending ||
+                          rejectMutation.isPending ||
+                          !checklistComplete
+                        }
+                        className="flex w-full items-center justify-center gap-xs rounded-lg bg-secondary px-md py-3 text-sm font-bold text-on-secondary disabled:opacity-60"
+                      >
+                        <Icon name="check_circle" size={20} />
+                        {reviewApproveLabel(invoice.contract_kind)}
+                      </button>
+                    </>
                   ) : null}
 
                   {canReject ? (
@@ -195,6 +266,8 @@ export function InvoiceReviewDetailPage() {
                         rejectMutation.mutate({
                           invoiceId,
                           reason: rejectReason || 'مرفوضة من قسم المراجعة',
+                          customerDataReviewed,
+                          customerAppPasswordUpdated,
                         })
                       }
                       disabled={approveMutation.isPending || rejectMutation.isPending}

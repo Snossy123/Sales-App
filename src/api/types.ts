@@ -1011,6 +1011,8 @@ export interface SalesInvoice {
   reviewed_at?: string
   confirmed_at?: string
   rejection_reason?: string
+  customer_data_reviewed?: boolean
+  customer_app_password_updated?: boolean
   contract_status?: 'active' | 'in_problem' | 'returned' | 'exchanged' | 'cancelled' | string
   problem_reason?: string | null
   collection_review_status?: 'pending' | 'reviewed' | string | null
