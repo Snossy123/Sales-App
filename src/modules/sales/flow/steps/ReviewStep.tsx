@@ -1,16 +1,18 @@
 import { Link } from 'react-router-dom'
 import type { Promotion, SalesInvoice } from '../../../../api/types'
 import { Icon } from '../../../../components/Icon'
+import { CheckoutPaymentSection } from '../../../../components/pos/CheckoutPaymentSection'
 import { NumericInput } from '../../../../components/ui/NumericInput'
-import {
-  isServiceInvoiceLine,
-  contractPrintPath,
-  serviceContractPrintPath,
-  ownershipTransferContractPrintPath,
-} from '../../../../lib/sales'
+import type { useCheckoutPayment } from '../../../../hooks/useCheckoutPayment'
 import { contractKindLabel } from '../../../../lib/contractKinds'
-import { posFlowActionLabel, posFlowSourceLabel, type PosFlowDraft } from '../posFlowTypes'
+import {
+  contractPrintPath,
+  isServiceInvoiceLine,
+  ownershipTransferContractPrintPath,
+  serviceContractPrintPath,
+} from '../../../../lib/sales'
 import { formatMoney as money } from '../posFlowHelpers'
+import { posFlowActionLabel, posFlowSourceLabel, type PosFlowDraft } from '../posFlowTypes'
 
 interface ReviewStepProps {
   draft: PosFlowDraft
@@ -22,6 +24,10 @@ interface ReviewStepProps {
   }
   promotions?: Promotion[]
   distributorBalanceAvailable?: number
+  checkoutPayment?: ReturnType<typeof useCheckoutPayment>
+  needsCheckoutPayment?: boolean
+  checkoutPaymentError?: string
+  showErrors?: boolean
   onPatch: (partial: Partial<PosFlowDraft>) => void
   errors: string[]
   checkoutError?: string
@@ -36,6 +42,10 @@ export function ReviewStep({
   totals,
   promotions = [],
   distributorBalanceAvailable = 0,
+  checkoutPayment,
+  needsCheckoutPayment = false,
+  checkoutPaymentError = '',
+  showErrors = false,
   onPatch,
   errors,
   checkoutError,
@@ -45,9 +55,22 @@ export function ReviewStep({
   onReset,
 }: ReviewStepProps) {
   if (success) {
+    const invoiceLines = success.invoice.lines ?? []
     const ownershipTransfer = success.invoice.contract_kind === 'ownership_transfer'
     const pendingOwnershipReview =
       ownershipTransfer && success.invoice.review_status !== 'approved'
+    const accessoryOnly =
+      success.invoice.contract_kind === 'accessories' ||
+      (invoiceLines.length > 0 &&
+        invoiceLines.every(
+          (line) => line.line_type === 'accessory' || line.line_type === 'package',
+        ))
+    const hasServiceOrMixed =
+      success.invoice.contract_kind === 'mixed' ||
+      invoiceLines.some((line) => isServiceInvoiceLine(line))
+    const hasInstallment =
+      success.invoice.payment_term === 'installment' ||
+      invoiceLines.some((line) => line.payment_term === 'installment')
 
     return (
       <div className="space-y-md rounded-xl border border-secondary/25 bg-secondary/10 p-md">
@@ -55,8 +78,8 @@ export function ReviewStep({
         {ownershipTransfer ? (
           <p className="rounded-lg border border-primary/30 bg-primary/5 p-sm text-sm text-on-surface-variant">
             {pendingOwnershipReview
-              ? 'بعد اعتماد عقد نقل الملكية ينتقل التعاقد الأصلي والأقساط المتبقية للمالك الجديد فوراً.'
-              : 'تم نقل التعاقد الأصلي والأقساط المتبقية إلى المالك الجديد.'}
+              ? 'تم نقل التعاقد السابق والأقساط المتبقية إلى المالك الجديد فور تأكيد التعاقد، حتى مع بقاء الفاتورة قيد المراجعة.'
+              : 'تم نقل التعاقد السابق والأقساط المتبقية إلى المالك الجديد.'}
           </p>
         ) : null}
         <div className="flex flex-col gap-1">
@@ -79,8 +102,15 @@ export function ReviewStep({
                 </Link>
               ) : null}
             </>
-          ) : success.invoice.contract_kind === 'mixed' ||
-          (success.invoice.lines ?? []).some((line) => isServiceInvoiceLine(line)) ? (
+          ) : accessoryOnly ? (
+            <Link
+              to={`/contracts/${success.invoice.id}`}
+              className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
+            >
+              <Icon name="receipt_long" size={18} />
+              عرض الفاتورة
+            </Link>
+          ) : hasServiceOrMixed ? (
             <Link
               to={serviceContractPrintPath(success.invoice.id, undefined, { autoPrint: false })}
               className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
@@ -89,19 +119,32 @@ export function ReviewStep({
               طباعة العقد
             </Link>
           ) : (
-            (success.invoice.lines ?? [])
+            invoiceLines
               .filter((line) => !isServiceInvoiceLine(line))
-              .map((line, index) => (
-                <Link
-                  key={line.id}
-                  to={contractPrintPath(success.invoice.id, { lineId: line.id, autoPrint: false })}
-                  className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
-                >
-                  <Icon name="print" size={18} />
-                  طباعة عقد — بند {index + 1}
-                </Link>
-              ))
+              .map((line, index) => {
+                const term = line.payment_term ?? success.invoice.payment_term
+                const typeLabel = term === 'cash' ? 'كاش' : 'تقسيط'
+                return (
+                  <Link
+                    key={line.id}
+                    to={contractPrintPath(success.invoice.id, { lineId: line.id, autoPrint: false })}
+                    className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
+                  >
+                    <Icon name="print" size={18} />
+                    طباعة عقد {typeLabel} — جهاز {index + 1}
+                  </Link>
+                )
+              })
           )}
+          {hasInstallment ? (
+            <Link
+              to="/installments"
+              className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
+            >
+              <Icon name="payments" size={18} />
+              الذهاب لتحصيل الأقساط
+            </Link>
+          ) : null}
         </div>
         <button
           type="button"
@@ -120,7 +163,9 @@ export function ReviewStep({
         <h3 className="mb-sm text-base font-extrabold">ملخص العملية</h3>
         <dl className="grid gap-sm text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-xs text-on-surface-variant">العميل</dt>
+            <dt className="text-xs text-on-surface-variant">
+              {draft.action === 'ownership_transfer' ? 'المالك الجديد' : 'العميل'}
+            </dt>
             <dd className="font-bold">{draft.selectedCustomer?.name}</dd>
           </div>
           <div>
@@ -139,7 +184,7 @@ export function ReviewStep({
           </div>
           {draft.action === 'ownership_transfer' && draft.sourceTransferInvoice ? (
             <div>
-              <dt className="text-xs text-on-surface-variant">التعاقد الأصلي</dt>
+              <dt className="text-xs text-on-surface-variant">التعاقد السابق</dt>
               <dd className="font-bold">
                 {draft.sourceTransferInvoice.invoice_number ?? `#${draft.sourceTransferInvoice.id}`}
               </dd>
@@ -161,7 +206,7 @@ export function ReviewStep({
         </dl>
       </section>
 
-      {draft.action === 'new_device' && promotions.length > 0 ? (
+      {(draft.action === 'new_device' || draft.action === 'renewal') && promotions.length > 0 ? (
         <label className="block text-sm">
           العرض
           <select
@@ -199,6 +244,7 @@ export function ReviewStep({
                 distributorBalanceAmount: Math.min(
                   Number(e.target.value) || 0,
                   distributorBalanceAvailable,
+                  totals.paidNow,
                 ),
               })
             }
@@ -207,34 +253,47 @@ export function ReviewStep({
         </div>
       ) : null}
 
+      {needsCheckoutPayment && checkoutPayment ? (
+        <CheckoutPaymentSection
+          number={1}
+          subtitle="رسوم التركيب ومقدم التعاقد والمبالغ المستحقة الآن"
+          payment={checkoutPayment}
+          showErrors={showErrors}
+          error={checkoutPaymentError}
+        />
+      ) : null}
+
+      <section className="space-y-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-md text-sm">
+        <div className="flex justify-between">
+          <span className="text-on-surface-variant">
+            {draft.action === 'ownership_transfer' ? 'رسوم العملية' : 'البنود'}
+          </span>
+          <span className="font-bold tabular-nums">{money(totals.subtotal)}</span>
+        </div>
+        {totals.fees > 0 ? (
+          <div className="flex justify-between">
+            <span className="text-on-surface-variant">رسوم إضافية</span>
+            <span className="font-bold tabular-nums">{money(totals.fees)}</span>
+          </div>
+        ) : null}
+        <div className="flex justify-between">
+          <span className="text-on-surface-variant">المدفوع الآن</span>
+          <span className="font-bold text-primary tabular-nums">{money(totals.paidNow)}</span>
+        </div>
+        <div className="flex justify-between border-t border-outline-variant/60 pt-sm">
+          <span className="font-bold">المتبقي</span>
+          <span className="text-lg font-extrabold text-error tabular-nums">
+            {money(totals.remaining)}
+          </span>
+        </div>
+      </section>
+
       {draft.action === 'ownership_transfer' ? (
         <p className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md text-sm text-on-surface-variant">
-          رسوم نقل الملكية في عقد منفصل. بعد الاعتماد يُنقل التعاقد الأصلي والأقساط المتبقية إلى المالك الجديد فوراً.
+          تُحتسب رسوم نقل الملكية ضمن هذا العقد، وينتقل التعاقد السابق والأقساط المتبقية إلى المالك
+          الجديد.
         </p>
-      ) : (
-        <section className="space-y-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-md text-sm">
-          <div className="flex justify-between">
-            <span className="text-on-surface-variant">البنود</span>
-            <span className="font-bold tabular-nums">{money(totals.subtotal)}</span>
-          </div>
-          {totals.fees > 0 ? (
-            <div className="flex justify-between">
-              <span className="text-on-surface-variant">رسوم إضافية</span>
-              <span className="font-bold tabular-nums">{money(totals.fees)}</span>
-            </div>
-          ) : null}
-          <div className="flex justify-between">
-            <span className="text-on-surface-variant">المدفوع الآن</span>
-            <span className="font-bold text-primary tabular-nums">{money(totals.paidNow)}</span>
-          </div>
-          <div className="flex justify-between border-t border-outline-variant/60 pt-sm">
-            <span className="font-bold">المتبقي</span>
-            <span className="text-lg font-extrabold text-error tabular-nums">
-              {money(totals.remaining)}
-            </span>
-          </div>
-        </section>
-      )}
+      ) : null}
 
       {errors.length > 0 ? (
         <ul className="rounded-lg border border-error/30 bg-error/5 p-sm text-sm text-error">

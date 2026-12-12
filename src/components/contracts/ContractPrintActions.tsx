@@ -4,6 +4,9 @@ import { usesCashContractTemplate } from '../../lib/contractFields'
 import { contractKindLabel } from '../../lib/contractKinds'
 import { contractPrintPath, isServiceInvoiceLine, ownershipTransferContractPrintPath, paymentTermLabel, serviceContractPrintPath, usesServiceContractPrint } from '../../lib/sales'
 import { Icon } from '../Icon'
+import { canAccessRoute } from '../../lib/permissions'
+import { canAccessBranch } from '../../lib/access'
+import { useAuthStore } from '../../stores/authStore'
 
 function deviceLines(invoice: SalesInvoice): SalesInvoiceLine[] {
   return (invoice.lines ?? []).filter((line) => !isServiceInvoiceLine(line))
@@ -38,6 +41,10 @@ export function ContractPrintActions({
   autoPrint = false,
   className = 'flex w-full items-center justify-center gap-xs rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-3 text-sm font-bold text-on-surface hover:bg-surface-container-low',
 }: ContractPrintActionsProps) {
+  const user = useAuthStore((state) => state.user)
+  if (!canAccessRoute(contractPrintPath(invoice.id), user)
+    || (invoice.branch && !canAccessBranch(user, invoice.branch))) return null
+
   if (invoice.contract_kind === 'ownership_transfer') {
     return (
       <Link

@@ -25,7 +25,6 @@ export type PosFlowStepId = (typeof POS_FLOW_STEPS)[number]['id']
 
 export type PosFlowAction =
   | 'new_device'
-  | 'external_device'
   | 'renewal'
   | 'ownership_transfer'
   | 'catalog'
@@ -107,7 +106,13 @@ export interface PosFlowDraft {
   selectedPromotionId: number | ''
   distributorBalanceAmount: number
   selectedCustomerDevice: CustomerContractDevice | null
+  serviceManualDevice: boolean
   serviceSerial: string
+  serviceSim: string
+  serviceUsername: string
+  newServiceUsername: string
+  newSoftwareSerial: string
+  newProgrammingSim: string
   renewalManualDevice: boolean
   renewalSerial: string
   renewalPhysicalSerial: string
@@ -126,9 +131,14 @@ export interface PosFlowDraft {
   transferOwnershipFeeAmount?: number
   transferUninstallFeeAmount?: number
   transferInstallationFeeAmount?: number
+  transferSubscriptionUpgradeAmount?: number
   feeLines: FeeLineInstance[]
   feeTechnician: Employee | null
+  collectionScope: 'contract' | 'service'
   contractPayment: ServicePaymentState
+  checkoutPaymentMethod: string
+  checkoutAccountId: number | ''
+  checkoutSenderNumber: string
   accessoryCart: PosFlowAccessoryLine[]
 }
 
@@ -169,7 +179,13 @@ export function emptyPosFlowDraft(): PosFlowDraft {
     selectedPromotionId: '',
     distributorBalanceAmount: 0,
     selectedCustomerDevice: null,
+    serviceManualDevice: false,
     serviceSerial: '',
+    serviceSim: '',
+    serviceUsername: '',
+    newServiceUsername: '',
+    newSoftwareSerial: '',
+    newProgrammingSim: '',
     renewalManualDevice: false,
     renewalSerial: '',
     renewalPhysicalSerial: '',
@@ -184,8 +200,10 @@ export function emptyPosFlowDraft(): PosFlowDraft {
     transferInstallmentCount: 1,
     transferIntervalType: 'monthly',
     transferFirstDueDate: todayIso(),
+    transferSubscriptionUpgradeAmount: 0,
     feeLines: [],
     feeTechnician: null,
+    collectionScope: 'contract',
     contractPayment: {
       paymentTerm: 'cash',
       downPayment: 0,
@@ -193,6 +211,9 @@ export function emptyPosFlowDraft(): PosFlowDraft {
       intervalType: 'monthly',
       firstDueDate: todayIso(),
     },
+    checkoutPaymentMethod: 'cash',
+    checkoutAccountId: '',
+    checkoutSenderNumber: '',
     accessoryCart: [],
   }
 }
@@ -220,7 +241,6 @@ export function normalizePosFlowAction(action: string | null | undefined): PosFl
   if (action === 'service' || action === 'accessory') return 'catalog'
   if (
     action === 'new_device' ||
-    action === 'external_device' ||
     action === 'renewal' ||
     action === 'ownership_transfer' ||
     action === 'catalog'

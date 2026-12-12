@@ -56,9 +56,9 @@ export const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/customers/add': ['customers.manage', 'customers.add'],
   '/distributors': ['customers.manage', 'distributors.view'],
   '/distributors/add': ['customers.manage', 'distributors.add'],
-  '/services': ['settings.manage', 'services.view'],
-  '/services/add': ['settings.manage', 'services.add'],
-  '/contract-templates': 'settings.manage',
+  '/services': 'services.view',
+  '/services/add': 'services.add',
+  '/contract-templates': 'contract_templates.view',
   '/invoices/review': ['review.view_queue', 'review.view_detail'],
   '/review/collections': 'review.view_collections',
   '/review/branch-inventory': 'review.view_branch_inventory',
@@ -79,14 +79,14 @@ export const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/branches': 'branches.manage',
   '/sections': 'branches.manage',
   '/gps/management': 'branches.manage',
-  '/sync-debug': 'dashboard.view',
+  '/sync-debug': 'sync.manage',
   '/admin/users': 'users.manage',
   '/admin/roles': 'roles.manage',
   '/admin/activity-log': 'audit.view',
   '/admin/trash': 'trash.view',
   '/admin/faq': 'faq.manage',
   '/admin/feedback': 'feedback.view',
-  '/admin/settings': 'settings.manage',
+  '/admin/settings': 'system.settings.manage',
   '/help/faq': 'dashboard.view',
   '/feedback': 'dashboard.view',
   '/crm': ['crm.referrals.pipeline'],
@@ -114,9 +114,10 @@ export const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/accounting/reports': 'accounting.view_reports',
   '/accounting/budgets': 'accounting.manage_budget',
   '/accounting/settings': 'accounting.access_accounting_module',
-  '/hrm': 'hr.employees.manage',
+  '/hrm': 'hrm.dashboard.view',
   '/hrm/employees': 'hr.employees.manage',
-  '/hrm/jobs': 'hr.employees.manage',
+  '/hrm/jobs': 'hrm.jobs.manage',
+  '/hrm/reports': 'hrm.reports.view',
   '/hrm/leaves': 'hrm.leave.manage',
   '/hrm/leave-types': 'hrm.leave.manage',
   '/hrm/attendance': 'hrm.attendance.manage',
@@ -127,7 +128,7 @@ export const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/hrm/payroll': 'hrm.payroll.manage',
   '/hrm/payroll-groups': 'hrm.payroll.manage',
   '/hrm/sales-targets': 'hrm.sales_target.manage',
-  '/hrm/settings': ['settings.manage', 'hr.employees.manage'],
+  '/hrm/settings': 'hrm.settings.manage',
 }
 
 function asPermissionList(value: string | string[] | undefined): string[] | null {
@@ -145,9 +146,9 @@ export function resolveRoutePermissions(path: string): string[] | null {
   if (normalized.match(/^\/customers\/\d+\/edit$/)) return ['customers.manage', 'customers.edit']
   if (normalized.startsWith('/customers/')) return ['customers.manage', 'customers.view']
   if (normalized.startsWith('/distributors/')) return ['customers.manage', 'distributors.view']
-  if (normalized.match(/^\/services\/.+\/edit$/)) return ['settings.manage', 'services.edit']
-  if (normalized.startsWith('/services/')) return ['settings.manage', 'services.view']
-  if (normalized.startsWith('/contract-templates/')) return ['settings.manage']
+  if (normalized.match(/^\/services\/.+\/edit$/)) return ['services.edit']
+  if (normalized.startsWith('/services/')) return ['services.view']
+  if (normalized.startsWith('/contract-templates/')) return ['contract_templates.view']
   if (normalized.match(/^\/departments\/\d+$/)) return ['branches.manage']
   if (normalized.match(/^\/branches\/\d+$/)) return ['branches.manage']
   if (normalized.match(/^\/review\/expenses\/\d+$/)) {
@@ -173,13 +174,13 @@ export function resolveRoutePermissions(path: string): string[] | null {
     return ['daily_reports.view']
   }
   if (
-    normalized.match(/^\/invoices\/\d+\/contract-print$/) ||
-    normalized.match(/^\/invoices\/\d+\/ownership-transfer-contract$/) ||
-    normalized.match(/^\/invoices\/\d+\/service-contract(?:\/\d+)?$/)
+    normalized.match(/^\/invoices\/[^/]+\/contract-print$/) ||
+    normalized.match(/^\/invoices\/[^/]+\/ownership-transfer-contract$/) ||
+    normalized.match(/^\/invoices\/[^/]+\/service-contract(?:\/[^/]+)?$/)
   ) {
-    return null
+    return ['sales.invoices.view', 'review.view_contracts']
   }
-  if (normalized.match(/^\/invoices\/\d+\/edit$/)) {
+  if (normalized.match(/^\/invoices\/[^/]+\/edit$/)) {
     return ['sales.invoices.edit_before_review', 'review.edit_after_review']
   }
   if (normalized.match(/^\/invoices\/review\/\d+$/)) {

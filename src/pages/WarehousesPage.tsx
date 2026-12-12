@@ -205,7 +205,7 @@ export function WarehousesPage() {
               render: (row) =>
                 administrationName(
                   administrations,
-                  row.branch?.administration_id ?? row.branch?.department_id ?? row.administration_id ?? undefined,
+                  row.branch?.administration_id ?? row.administration_id ?? undefined,
                 ),
             },
             {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../../api/client'
 import type {
@@ -16,14 +16,17 @@ import {
   type DeviceLineDraft,
 } from '../../../../components/pos/DeviceLineCard'
 import { PosDevicesToolbar } from '../../../../components/pos/PosDevicesToolbar'
+import { PosStockInfoBar } from '../../../../components/pos/PosStockInfoBar'
 import { InsightBanner } from '../../../../components/InsightBanner'
+import { repriceDeviceLine } from '../../../../lib/deviceLinePricing'
 import { COMBINER_FEE_CHIPS, findCombinerService } from '../../../../lib/serviceCombiner'
 import { resolveGpsUnitPrice } from '../../../../lib/gpsProductPricing'
 import { isAtOrBelowMinStock, minStockWarningMessage } from '../../../../lib/minStock'
+import { eligibleTechnicians } from '../../../../lib/posTechnicians'
 import { useAuthStore } from '../../../../stores/authStore'
 import { useOrgSettingsStore } from '../../../../stores/orgSettingsStore'
 import type { ApiPaginated } from '../../../../lib/sales'
-import { resolvedBranchId } from '../posFlowHelpers'
+import { fetchAllAvailableProductUnits, resolvedAdministrationId } from '../posFlowHelpers'
 import type { PosFlowDraft } from '../posFlowTypes'
 
 function clampDeviceIndex(index: number, count: number): number {
@@ -40,6 +43,7 @@ function syncDeviceLines(input: {
   installmentPrice: number
   contractDate: string
   minDownPercent: number
+  maxInstallmentCount: number
 }): DeviceLineDraft[] {
   if (input.quantity <= 0) return []
   const next: DeviceLineDraft[] = []
@@ -58,12 +62,17 @@ function syncDeviceLines(input: {
         ? input.cashPrice
         : input.installmentPrice
     if (existing) {
+      const repriced = repriceDeviceLine(
+        existing,
+        price,
+        input.minDownPercent,
+        input.maxInstallmentCount,
+      )
       next.push({
-        ...existing,
-        productUnitId: unit?.id ?? existing.productUnitId,
-        imei: unit?.imei ?? existing.imei,
-        unitPrice: price,
-        serialNumber: existing.serialNumber || unit?.serial_number || '',
+        ...repriced,
+        productUnitId: unit?.id ?? repriced.productUnitId,
+        imei: unit?.imei ?? repriced.imei,
+        serialNumber: repriced.serialNumber || unit?.serial_number || '',
       })
     } else {
       next.push(
@@ -137,17 +146,8 @@ export function DeviceDetailsStep({ draft, onPatch, showErrors = false }: Device
   })
 
   const unitsQuery = useQuery({
-    queryKey: ['product-units', 'pos-flow', warehouseId],
-    queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<ProductUnit>>('/product-units', {
-        params: {
-          per_page: 100,
-          'filter[warehouse_id]': warehouseId,
-          'filter[state]': 'available',
-        },
-      })
-      return data.data
-    },
+    queryKey: ['product-units', 'pos', warehouseId],
+    queryFn: () => fetchAllAvailableProductUnits(warehouseId!),
     enabled: warehouseId != null,
   })
 
@@ -161,30 +161,30 @@ export function DeviceDetailsStep({ draft, onPatch, showErrors = false }: Device
     },
   })
 
-  const branchId = resolvedBranchId(draft, contextBranchId, branchesQuery.data ?? [])
-  const administrationId = useMemo(() => {
-    const branch =
-      draft.selectedBranch ??
-      (branchId ? (branchesQuery.data ?? []).find((item) => item.id === branchId) : null)
-    return branch?.administration_id ?? branch?.department_id ?? contextDepartmentId ?? ''
-  }, [branchId, branchesQuery.data, contextDepartmentId, draft.selectedBranch])
+  const administrationId = resolvedAdministrationId(
+    draft,
+    contextBranchId,
+    contextDepartmentId,
+    branchesQuery.data ?? [],
+  )
 
   const employeesQuery = useQuery({
-    queryKey: ['employees', 'pos-flow', administrationId],
+    queryKey: ['employees', 'pos', administrationId],
     queryFn: async () => {
       const params: Record<string, string | number> = {
         per_page: 100,
         'filter[status]': 'active',
+        include: 'section,job',
       }
       if (administrationId) params['filter[administration_id]'] = administrationId
       const { data } = await api.get<PaginatedResponse<Employee>>('/employees', { params })
-      return data.data
+      return eligibleTechnicians(data.data)
     },
     enabled: Boolean(administrationId) || warehouseId != null,
   })
 
   const available = stockQuery.data?.available ?? unitsQuery.data?.length ?? 0
-  const maxQuantity = allowNegativeInventory ? 999 : Math.max(available, draft.quantity)
+  const maxQuantity = allowNegativeInventory ? 999 : available
   const cashPrice = Number(
     productQuery.data?.cash_annual_price ??
       productQuery.data?.cash_price ??
@@ -206,6 +206,7 @@ export function DeviceDetailsStep({ draft, onPatch, showErrors = false }: Device
       installmentPrice,
       contractDate: draft.contractDate,
       minDownPercent,
+      maxInstallmentCount,
     })
     onPatch({
       deviceLines,
@@ -213,7 +214,16 @@ export function DeviceDetailsStep({ draft, onPatch, showErrors = false }: Device
     })
     // quantity / stock / pricing only — user edits stay on the cards
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft.quantity, cashPrice, installmentPrice, productQuery.data, unitsQuery.data, draft.contractDate])
+  }, [
+    draft.quantity,
+    cashPrice,
+    installmentPrice,
+    productQuery.data,
+    unitsQuery.data,
+    draft.contractDate,
+    minDownPercent,
+    maxInstallmentCount,
+  ])
 
   const deviceCount = draft.deviceLines.length
   const activeIndex = clampDeviceIndex(draft.activeDeviceIndex, deviceCount)
@@ -221,9 +231,34 @@ export function DeviceDetailsStep({ draft, onPatch, showErrors = false }: Device
   const goToDevice = (index: number) =>
     onPatch({ activeDeviceIndex: clampDeviceIndex(index, deviceCount) })
 
+  const exceedsAvailable =
+    warehouseId != null &&
+    !stockQuery.isLoading &&
+    !allowNegativeInventory &&
+    draft.quantity > available
+
   return (
     <div className="pos-form pos-flow-fields space-y-md">
-      <section className="-mx-md -mt-md rounded-t-2xl bg-surface-container-low p-md sm:-mx-lg sm:-mt-lg sm:p-lg">
+      <div className="flex flex-wrap items-center justify-between gap-sm">
+        {warehouseId != null ? (
+          <PosStockInfoBar
+            available={available}
+            cashPrice={cashPrice}
+            installmentPrice={installmentPrice}
+            loading={productQuery.isLoading || stockQuery.isLoading}
+            allowNegativeInventory={allowNegativeInventory}
+          />
+        ) : productQuery.data ? (
+          <div className="rounded-lg border border-outline-variant/70 bg-surface-container-low px-sm py-xs text-sm">
+            <span className="text-on-surface-variant">كاش: </span>
+            <span className="font-bold tabular-nums">
+              {cashPrice.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      <section className="rounded-2xl bg-surface-container-low p-md sm:p-lg">
         <PosDevicesToolbar
           quantity={draft.quantity}
           maxQuantity={maxQuantity}
@@ -257,6 +292,11 @@ export function DeviceDetailsStep({ draft, onPatch, showErrors = false }: Device
       {warehouseId == null ? (
         <p className="rounded-lg border border-error/30 bg-error/5 p-sm text-sm text-error">
           اختار مخزن من الشريط العلوي قبل إدخال الأجهزة.
+        </p>
+      ) : null}
+      {exceedsAvailable ? (
+        <p className="rounded-lg border border-error/30 bg-error/5 p-sm text-sm text-error">
+          الكمية المطلوبة ({draft.quantity}) أكبر من المتاح في المخزن ({available}).
         </p>
       ) : null}
       {warehouseId != null &&

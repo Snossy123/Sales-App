@@ -112,6 +112,8 @@ export function AppShell() {
   )
   const queryClient = useQueryClient()
   const [showNotifications, setShowNotifications] = useState(false)
+  const [showDisplayTools, setShowDisplayTools] = useState(false)
+  const displayToolsRef = useRef<HTMLDivElement>(null)
   const [notificationPermission, setNotificationPermission] =
     useState<BrowserNotificationPermissionState>(() => getBrowserNotificationPermission())
   const seenNotificationIdsRef = useRef<Set<string> | null>(null)
@@ -129,6 +131,14 @@ export function AppShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [sidebarPinned, setSidebarPinned] = useState(false)
   const [sidebarHover, setSidebarHover] = useState(false)
+  const [prevPathname, setPrevPathname] = useState(location.pathname)
+  if (prevPathname !== location.pathname) {
+    setPrevPathname(location.pathname)
+    setMobileNavOpen(false)
+    setSidebarPinned(false)
+    setSidebarHover(false)
+    setShowDisplayTools(false)
+  }
   const printLayout = isContractPrintPath(location.pathname)
   const [isDesktop, setIsDesktop] = useState(
     () => window.matchMedia('(min-width: 1024px)').matches,
@@ -167,10 +177,30 @@ export function AppShell() {
 
   useEffect(() => {
     clearSidebarHoverTimer()
-    setMobileNavOpen(false)
-    setSidebarPinned(false)
-    setSidebarHover(false)
   }, [location.pathname])
+
+  useEffect(() => {
+    if (!showDisplayTools) return
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (displayToolsRef.current && !displayToolsRef.current.contains(event.target as Node)) {
+        setShowDisplayTools(false)
+      }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowDisplayTools(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [showDisplayTools])
 
   const closeSidebar = () => {
     clearSidebarHoverTimer()
@@ -397,7 +427,7 @@ export function AppShell() {
               }
               setSidebarPinned((value) => !value)
             }}
-            className="flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-surface-container"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-container"
             title={sidebarPinned || mobileNavOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
             aria-label={sidebarPinned || mobileNavOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
             aria-expanded={sidebarVisible}
@@ -405,27 +435,78 @@ export function AppShell() {
             <Icon name={sidebarVisible ? 'menu_open' : 'menu'} className="text-primary no-flip" />
           </button>
 
-          <div className="flex flex-row-reverse items-center gap-md">
+          <div className="flex min-w-0 flex-row-reverse items-center gap-md">
             <BranchSwitcher />
             <SyncStatusIndicator />
-            <div className="flex flex-row-reverse gap-sm">
+            <div className="flex shrink-0 flex-row-reverse items-center gap-sm">
               <ChatWidget />
               <IncompleteProceduresBanner />
-              <FontSizeControl />
-              {isBrowserNotificationSupported() && notificationPermission === 'default' && (
+              <ChatbotWidget placement="header" />
+              <div ref={displayToolsRef} className="relative">
                 <button
                   type="button"
-                  onClick={() => void handleEnableBrowserNotifications()}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/20"
-                  title="تفعيل إشعارات المتصفح والصوت"
+                  onClick={() => {
+                    setShowNotifications(false)
+                    setShowDisplayTools((v) => !v)
+                  }}
+                  className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-container ${
+                    showDisplayTools ? 'bg-surface-container text-primary' : 'text-primary'
+                  }`}
+                  title="أدوات العرض والإعدادات السريعة"
+                  aria-label="أدوات العرض والإعدادات السريعة"
+                  aria-expanded={showDisplayTools}
                 >
-                  <Icon name="notifications_active" size={16} />
-                  <span className="hidden sm:inline">تفعيل الإشعارات</span>
+                  <Icon name="tune" className="text-primary no-flip" />
+                  {isBrowserNotificationSupported() && notificationPermission === 'default' && (
+                    <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-primary" />
+                  )}
                 </button>
-              )}
+                {showDisplayTools && (
+                  <div
+                    role="dialog"
+                    aria-label="أدوات العرض والإعدادات السريعة"
+                    className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-outline-variant bg-surface-container-lowest p-md shadow-lg"
+                  >
+                    <div className="mb-sm flex items-center justify-between border-b border-outline-variant pb-xs">
+                      <span className="text-sm font-bold text-on-surface">
+                        أدوات العرض والإعدادات السريعة
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowDisplayTools(false)}
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container"
+                        aria-label="إغلاق"
+                      >
+                        <Icon name="close" size={16} />
+                      </button>
+                    </div>
+                    <div className="space-y-md">
+                      <div className="flex items-center justify-between gap-sm">
+                        <span className="text-xs font-medium text-on-surface-variant">حجم الخط</span>
+                        <FontSizeControl />
+                      </div>
+                      {isBrowserNotificationSupported() && notificationPermission === 'default' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleEnableBrowserNotifications()
+                            setShowDisplayTools(false)
+                          }}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-bold text-primary transition-colors hover:bg-primary/20"
+                          title="تفعيل إشعارات المتصفح والصوت"
+                        >
+                          <Icon name="notifications_active" size={16} />
+                          <span>تفعيل إشعارات المتصفح</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
               <NotificationsDropdown
                 open={showNotifications}
                 onToggle={() => {
+                  setShowDisplayTools(false)
                   setNotificationPermission(getBrowserNotificationPermission())
                   setShowNotifications((v) => !v)
                 }}
@@ -452,22 +533,25 @@ export function AppShell() {
                 isMarkingAllRead={markAllReadMutation.isPending}
               />
             </div>
-            <div className="mx-sm h-8 w-px bg-outline-variant" />
-            <div className="flex items-center gap-sm">
+            <div className="mx-xs h-8 w-px shrink-0 bg-outline-variant" />
+            <div className="flex min-w-0 items-center gap-sm">
               <Link
                 to="/profile"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-sm font-bold text-on-primary hover:opacity-90"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-on-primary hover:opacity-90"
                 title="حسابي"
               >
                 {user?.name?.charAt(0) ?? '؟'}
               </Link>
-              <div className="text-left leading-none">
-                <Link to="/profile" className="text-sm font-bold text-on-surface hover:text-primary">
+              <div className="min-w-0 max-w-[180px] text-right leading-snug">
+                <Link
+                  to="/profile"
+                  className="block truncate text-sm font-bold text-on-surface hover:text-primary"
+                >
                   {user?.name}
                 </Link>
-                <p className="text-xs text-on-surface-variant">{getRoleLabel(user)}</p>
+                <p className="truncate text-xs text-on-surface-variant">{getRoleLabel(user)}</p>
                 {dataScopeLabel && (
-                  <p className="text-[11px] text-on-surface-variant/80">{dataScopeLabel}</p>
+                  <p className="truncate text-[11px] text-on-surface-variant/80">{dataScopeLabel}</p>
                 )}
               </div>
             </div>
@@ -476,12 +560,11 @@ export function AppShell() {
         {showStockTicker ? <BranchStockTickerBar /> : null}
         </div>
 
-        <div className={`relative p-margin print:p-0 ${chatLayout ? 'min-h-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-4' : 'flex-grow pb-36 md:pb-24'} ${printLayout ? 'p-0' : ''}`}>
+        <div className={`relative p-margin print:p-0 ${chatLayout ? 'min-h-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-4' : 'flex-grow pb-24 md:pb-8'} ${printLayout ? 'p-0' : ''}`}>
           <Outlet />
           <ContentLoader />
         </div>
         <div className={printLayout ? 'hidden' : 'print:hidden'}>
-          {!chatLayout && <ChatbotWidget />}
           <MobileBottomNav user={user} enabledModules={enabledModules} />
         </div>
       </main>

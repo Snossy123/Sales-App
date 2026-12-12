@@ -73,8 +73,8 @@ export function InventoryTransfersPage() {
 
   const distributeMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await api.post('/department-stock/distribute', {
-        department_id: departmentId,
+      const { data } = await api.post('/administration-stock/distribute', {
+        administration_id: departmentId,
         branch_id: branchId,
         quantity,
       })
@@ -139,7 +139,7 @@ export function InventoryTransfersPage() {
             <option value="">الإدارة</option>
             {(departmentsQuery.data ?? []).map((d) => (
               <option key={d.id} value={d.id}>
-                {d.name_ar || d.name} (معلق: {d.department_stock?.pending ?? 0})
+                {d.name_ar || d.name} (معلق: {d.administration_stock?.pending ?? 0})
               </option>
             ))}
           </select>

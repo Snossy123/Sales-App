@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { api, getErrorMessage } from '../../../api/client'
 import type { ReferralLead, ReferralReferrerOption } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
 import { SearchableSelect } from '../../../components/SearchableSelect'
 import { CustomerCreateModal } from '../../../components/customers/CustomerCreateModal'
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
+import { validateCallRecording } from '../lib/callRecording'
 import {
   CRM_PRIMARY_BTN,
   CRM_SECONDARY_BTN,
@@ -49,6 +51,7 @@ export function CrmReferralAddPage() {
   const [entries, setEntries] = useState<ReferralEntry[]>(() => [createEmptyEntry()])
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [existingReferralId, setExistingReferralId] = useState<number | null>(null)
   const activeExpandedKey = expandedKey ?? entries[0]?.key ?? ''
 
   const debouncedReferrerSearch = useDebouncedValue(referrerSearch, 300)
@@ -95,6 +98,7 @@ export function CrmReferralAddPage() {
   }
 
   const saveReferrals = async () => {
+    setExistingReferralId(null)
     if (!selectedReferrer) {
       throw new Error('يجب اختيار مصدر الترشيح')
     }
@@ -103,6 +107,7 @@ export function CrmReferralAddPage() {
     if (validEntries.length === 0) {
       throw new Error('يجب إدخال رقم هاتف واحد على الأقل')
     }
+    validEntries.forEach((entry) => validateCallRecording(entry.audio_file))
 
     const referrerPayload =
       selectedReferrer.kind === 'customer'
@@ -144,13 +149,22 @@ export function CrmReferralAddPage() {
       } else {
         await api.post<ReferralLead>('/crm/referral-leads', payload)
       }
+      setEntries((current) => current.filter((item) => item.key !== entry.key))
+    }
+  }
+
+  const showSaveError = (err: unknown) => {
+    setError(getErrorMessage(err))
+    if (isAxiosError(err)) {
+      const id = Number(err.response?.data?.errors?.existing_referral_lead_id?.[0])
+      if (Number.isSafeInteger(id) && id > 0) setExistingReferralId(id)
     }
   }
 
   const saveMutation = useMutation({
     mutationFn: saveReferrals,
     onSuccess: () => navigate('/crm/referrals'),
-    onError: (err) => setError(getErrorMessage(err)),
+    onError: showSaveError,
   })
 
   const saveAndContinueMutation = useMutation({
@@ -161,7 +175,7 @@ export function CrmReferralAddPage() {
       setExpandedKey(fresh.key)
       setError('')
     },
-    onError: (err) => setError(getErrorMessage(err)),
+    onError: showSaveError,
   })
 
   const pending = saveMutation.isPending || saveAndContinueMutation.isPending
@@ -265,8 +279,13 @@ export function CrmReferralAddPage() {
       </section>
 
       {error && (
-        <p className="m-0 text-[13px]" style={{ color: 'var(--crm-danger)' }}>
+        <p role="alert" className="m-0 text-[13px]" style={{ color: 'var(--crm-danger)' }}>
           {error}
+          {existingReferralId && (
+            <Link to={`/crm/referrals/${existingReferralId}`} className="ms-2 underline">
+              فتح الترشيح النشط
+            </Link>
+          )}
         </p>
       )}
 

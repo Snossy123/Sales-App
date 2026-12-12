@@ -55,7 +55,7 @@ export function reviewApproveLabel(kind?: string | null): string {
   if (kind === 'mixed') {
     return 'اعتماد خدمات مجمّعة'
   }
-  return 'تآكيد اعتماد العقد'
+  return 'تأكيد وإرسال الأقساط'
 }
 
 export function subscriptionRenewalUnitPrice(cashPrice: number): number {

@@ -74,6 +74,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const canManage = userCanPerform(user, 'daily_reports.manage')
+  const canLock = userCanPerform(user, 'daily_reports.lock')
   const [tab, setTab] = useState<Tab>('transactions')
   const [reportId, setReportId] = useState<number | null>(null)
   const [form, setForm] = useState<DailyBranchReportFormState>(() => createEmptyDailyReportForm(reportDate))
@@ -111,6 +112,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
     },
     enabled: Boolean(branchId),
   })
+  const isLocked = Boolean(existingQuery.data?.locked_at)
 
   const inferenceQuery = useQuery({
     queryKey: ['daily-branch-reports', 'inference', branchId, form.report_date],
@@ -170,13 +172,26 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
     },
   })
 
+  const lockMutation = useMutation({
+    mutationFn: async () => {
+      if (!reportId) throw new Error('احفظ البيان أولاً')
+      const { data } = await api.post<DailyBranchReport>(`/daily-branch-reports/${reportId}/lock`)
+      return data
+    },
+    onSuccess: (report) => {
+      setSuccessMsg('تم اعتماد البيان اليومي')
+      setForm(reportToForm(report))
+      void queryClient.invalidateQueries({ queryKey: ['daily-branch-reports'] })
+    },
+  })
+
   const updateForm = (patch: Partial<DailyBranchReportFormState>) => {
     setForm((prev) => recalcDailyReportTotals({ ...prev, ...patch }))
   }
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (!canManage || !reportReady || saveMutation.isPending) return
+    if (!canManage || isLocked || !reportReady || saveMutation.isPending) return
     saveMutation.mutate()
   }
 
@@ -480,7 +495,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
                         type="number"
                         min={0}
                         value={form[key as keyof DailyBranchReportFormState] as number | ''}
-                        disabled={!canManage || !key.startsWith('accessories_')}
+                        disabled={!canManage || isLocked || !key.startsWith('accessories_')}
                         onChange={(e) =>
                           updateForm({
                             [key]: e.target.value === '' ? '' : Number(e.target.value),
@@ -494,7 +509,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
                     <span className="mb-xs block text-on-surface-variant">النسبة</span>
                     <input
                       value={form.percentage}
-                      disabled={!canManage}
+                      disabled={!canManage || isLocked}
                       onChange={(e) => updateForm({ percentage: e.target.value })}
                       className={inputClass}
                     />
@@ -503,7 +518,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
                     <span className="mb-xs block text-on-surface-variant">ملاحظات</span>
                     <textarea
                       value={form.notes}
-                      disabled={!canManage}
+                      disabled={!canManage || isLocked}
                       onChange={(e) => updateForm({ notes: e.target.value })}
                       rows={3}
                       className={inputClass}
@@ -513,7 +528,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
                     <span className="mb-xs block text-on-surface-variant">ملاحظات فودافون / انستا</span>
                     <input
                       value={form.vodafone_other_notes}
-                      disabled={!canManage}
+                      disabled={!canManage || isLocked}
                       onChange={(e) => updateForm({ vodafone_other_notes: e.target.value })}
                       className={inputClass}
                     />
@@ -522,7 +537,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
                     <span className="mb-xs block text-on-surface-variant">تجديد</span>
                     <input
                       value={form.renewal_notes}
-                      disabled={!canManage}
+                      disabled={!canManage || isLocked}
                       onChange={(e) => updateForm({ renewal_notes: e.target.value })}
                       className={inputClass}
                     />
@@ -597,7 +612,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
                     <span className="mb-xs block text-on-surface-variant">توقيع المراجع</span>
                     <input
                       value={form.reviewer_name}
-                      disabled={!canManage}
+                      disabled={!canManage || isLocked}
                       onChange={(e) => updateForm({ reviewer_name: e.target.value })}
                       className={inputClass}
                     />
@@ -606,7 +621,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
                     <span className="mb-xs block text-on-surface-variant">توقيع مدير الفرع</span>
                     <input
                       value={form.branch_manager_name}
-                      disabled={!canManage}
+                      disabled={!canManage || isLocked}
                       onChange={(e) => updateForm({ branch_manager_name: e.target.value })}
                       className={inputClass}
                     />
@@ -625,7 +640,7 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
         )}
 
         <div className="flex flex-wrap gap-sm">
-          {canManage && (
+          {canManage && !isLocked && (
             <button
               type="submit"
               disabled={saveMutation.isPending || !reportReady}
@@ -634,6 +649,14 @@ function DailyBranchReportForm({ branchId, reportDate, onReportDateChange, rende
               {saveMutation.isPending ? 'جاري الحفظ...' : 'حفظ البيان اليومي'}
             </button>
           )}
+          {canLock && reportId && !isLocked && (
+            <button type="button" disabled={lockMutation.isPending || !reportReady}
+              onClick={() => { if (window.confirm('اعتماد البيان يقفل أرقامه ويمنع تعديله. هل تريد المتابعة؟')) lockMutation.mutate() }}
+              className="rounded-lg border border-primary px-xl py-3 font-bold text-primary disabled:opacity-50">
+              {lockMutation.isPending ? 'جاري الاعتماد...' : 'اعتماد البيان'}
+            </button>
+          )}
+          {isLocked && <span className="self-center text-sm font-bold text-secondary">البيان معتمد</span>}
           {reportId && (
             <Link
               to={dailyReportPrintPath(reportId, true)}

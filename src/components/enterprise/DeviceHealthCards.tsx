@@ -1,26 +1,48 @@
 import { Icon } from '../Icon'
 import { deviceHealthCards as defaultCards } from '../../data/enterpriseGpsMock'
 import type { DepartmentHealthCard } from '../../lib/departmentDashboard'
+import { formatNumber } from '../../lib/format'
 
 interface DeviceHealthCardsProps {
   cards?: DepartmentHealthCard[]
+  totalDistributed?: number
 }
 
-export function DeviceHealthCards({ cards = [...defaultCards] }: DeviceHealthCardsProps) {
+export function DeviceHealthCards({
+  cards = [...defaultCards],
+  totalDistributed,
+}: DeviceHealthCardsProps) {
+  const gridColsClass =
+    cards.length === 5
+      ? 'grid-cols-1 gap-lg md:grid-cols-2 lg:grid-cols-5'
+      : 'grid-cols-1 gap-lg md:grid-cols-2 lg:grid-cols-4'
+
   return (
     <section>
-      <h3 className="mb-md font-title-lg text-on-surface">حالة الأجهزة والتشغيل</h3>
-      <div className="grid grid-cols-1 gap-lg md:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-md flex flex-wrap items-center justify-between gap-sm">
+        <h3 className="font-title-lg text-on-surface">حالة الأجهزة الموزّعة على الفروع</h3>
+        {totalDistributed != null && (
+          <span className="rounded-full border border-outline-variant bg-surface-container-low px-md py-1 font-label-md text-on-surface-variant">
+            الإجمالي: {formatNumber(totalDistributed)} جهاز
+          </span>
+        )}
+      </div>
+      <div className={gridColsClass}>
         {cards.map((card) => (
           <div
             key={card.label}
             className={`flex items-center justify-between rounded-xl border p-lg shadow-sm ${card.bg} ${card.border}`}
           >
-            <div>
+            <div className="min-w-0">
               <p className={`mb-1 font-label-md ${card.labelColor}`}>{card.label}</p>
-              <p className={`font-headline-md ${card.valueColor}`}>{card.value}</p>
+              <p className={`font-headline-md tabular-nums ${card.valueColor}`}>{card.value}</p>
+              {card.subtitle && (
+                <p className="mt-1 truncate font-body-sm text-xs text-on-surface-variant">
+                  {card.subtitle}
+                </p>
+              )}
             </div>
-            <div className="rounded-full bg-white/50 p-md shadow-inner">
+            <div className="shrink-0 rounded-full bg-white/50 p-md shadow-inner">
               <Icon name={card.icon} className={`${card.iconColor} no-flip`} />
             </div>
           </div>

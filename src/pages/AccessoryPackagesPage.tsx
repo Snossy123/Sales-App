@@ -151,7 +151,7 @@ export function AccessoryPackagesPage() {
             سعر الباكدج
             <NumericInput
               type="number"
-              min={0}
+              min={0.01}
               step="0.01"
               className={inputClass}
               value={sellPrice}

@@ -1,36 +1,58 @@
-import type { AccessoryCheckoutPayload, CheckoutPayload, ProductUnit, Service } from '../../../api/types'
+import type {
+  AccessoryCheckoutPayload,
+  CheckoutPayload,
+  ProductUnit,
+  Service,
+} from '../../../api/types'
 import {
   lineInstallmentCount,
   lineNetTotal,
   validateDeviceLine,
 } from '../../../components/pos/DeviceLineCard'
-import { cashLineCheckoutFields, linePaidNow } from '../../../lib/cashSchedule'
-import { allocateOwnershipTransferFeePlans } from '../../../lib/ownershipTransferFeePlans'
-import { computeInstallmentCount } from '../../../lib/sales'
-import { isRenewalSourceReady } from '../../../lib/posRenewalSource'
+import { identityFromCustomerDevice } from '../../../components/services/CustomerContractDevicePicker'
+import {
+  lineInstallmentCount as serviceLineInstallmentCount,
+  linePaidNow as serviceLinePaidNow,
+  validateServiceLineCash,
+  validateServiceLineInstallment,
+} from '../../../components/services/ServiceLineCard'
 import { validateServicePayment } from '../../../components/services/ServicePaymentSection'
-import { addDays, isSourceReady, resolvedBranchId } from './posFlowHelpers'
+import { cashLineCheckoutFields, linePaidNow } from '../../../lib/cashSchedule'
+import { isGpsUsernameComplete } from '../../../lib/gpsUsername'
+import { allocateOwnershipTransferFeePlans } from '../../../lib/ownershipTransferFeePlans'
+import { linesMissingStockUnit, MISSING_STOCK_UNIT_MESSAGE } from '../../../lib/posCheckout'
+import { checkoutSourceIds } from '../../../lib/posCheckoutSource'
+import { isRenewalSourceReady } from '../../../lib/posRenewalSource'
+import { computeInstallmentCount } from '../../../lib/sales'
+import {
+  addDays,
+  feeLinesNeedTechnician,
+  findOwnershipTransferServices,
+  isSourceReady,
+  resolvedBranchId,
+  resolveFeeLineCategory,
+} from './posFlowHelpers'
 import type { PosFlowDraft } from './posFlowTypes'
 
+export type CheckoutPaymentFields = Pick<
+  CheckoutPayload,
+  'payment_method' | 'collection_payment_account_id' | 'sender_transfer_number'
+>
+
 function sourceFields(draft: PosFlowDraft, contextBranchId: number | null) {
-  const branchId = resolvedBranchId(draft, contextBranchId)
-  const payload: Pick<CheckoutPayload, 'branch_id' | 'distributor_id' | 'sales_user_id'> = {
-    branch_id: branchId || undefined,
-  }
-  if (draft.transactionSource === 'distributor' && draft.selectedDistributor) {
-    payload.distributor_id = draft.selectedDistributor.id
-  }
-  if (draft.transactionSource === 'sales' && draft.selectedSalesRep) {
-    payload.sales_user_id = draft.selectedSalesRep.id
-  }
-  return payload
+  return checkoutSourceIds({
+    transactionSource: draft.transactionSource,
+    branchId: resolvedBranchId(draft, contextBranchId),
+    distributorId: draft.selectedDistributor?.id,
+    salesRepId: draft.selectedSalesRep?.id,
+  })
 }
 
 function deviceLinesPayload(
   draft: PosFlowDraft,
   units: ProductUnit[],
   maxInstallmentCount: number,
-  kind: 'new_contract' | 'subscription_renewal' | 'external_device' | 'ownership_transfer',
+  kind: 'new_contract' | 'subscription_renewal' | 'ownership_transfer',
 ): CheckoutPayload['lines'] {
   return draft.deviceLines.map((line, index) => {
     const unit = kind === 'new_contract' ? units[index] : undefined
@@ -58,7 +80,7 @@ function deviceLinesPayload(
         ? { line_contract_kind: 'subscription_renewal' as const, description: 'تجديد اشتراك سنوي' }
         : {}),
     }
-    if (line.paymentTerm === 'installment') {
+    if (kind !== 'ownership_transfer' && line.paymentTerm === 'installment') {
       return {
         ...base,
         installment_plan: {
@@ -83,6 +105,7 @@ export function buildDeviceCheckout(
     units: ProductUnit[]
     maxInstallmentCount: number
     enableInstallationFee: boolean
+    payment?: CheckoutPaymentFields
   },
 ): CheckoutPayload {
   const customerId = draft.selectedCustomer!.id
@@ -103,6 +126,7 @@ export function buildDeviceCheckout(
     invoice_date: draft.contractDate,
     notes: draft.notes.trim() || undefined,
     lines: deviceLinesPayload(draft, input.units, input.maxInstallmentCount, 'new_contract'),
+    ...(input.payment ?? {}),
   }
   if (input.warehouseId) payload.warehouse_id = input.warehouseId
   if (draft.selectedPromotionId) payload.promotion_id = Number(draft.selectedPromotionId)
@@ -117,6 +141,7 @@ export function buildRenewalCheckout(
   input: {
     contextBranchId: number | null
     maxInstallmentCount: number
+    payment?: CheckoutPaymentFields
   },
 ): CheckoutPayload {
   const payload: CheckoutPayload = {
@@ -126,9 +151,13 @@ export function buildRenewalCheckout(
     invoice_date: draft.contractDate,
     notes: draft.notes.trim() || undefined,
     lines: deviceLinesPayload(draft, [], input.maxInstallmentCount, 'subscription_renewal'),
+    ...(input.payment ?? {}),
   }
   if (draft.sourceRenewalCandidate?.sales_invoice_id) {
     payload.source_sales_invoice_id = draft.sourceRenewalCandidate.sales_invoice_id
+  }
+  if (draft.selectedPromotionId) {
+    payload.promotion_id = Number(draft.selectedPromotionId)
   }
   if (draft.distributorBalanceAmount > 0) {
     payload.distributor_balance_amount = draft.distributorBalanceAmount
@@ -138,24 +167,84 @@ export function buildRenewalCheckout(
 
 export function buildServiceCheckout(
   draft: PosFlowDraft,
-  input: { contextBranchId: number | null; maxInstallmentCount: number; total: number },
+  input: {
+    contextBranchId: number | null
+    maxInstallmentCount: number
+    total: number
+    catalogServices?: Service[]
+    payment?: CheckoutPaymentFields
+  },
 ): CheckoutPayload {
-  const identity = draft.selectedCustomerDevice
-  const lines: CheckoutPayload['lines'] = draft.feeLines.map((item) => ({
-    line_type: 'service' as const,
-    service_id: item.line.service_id,
-    description: item.line.description,
-    unit_price: item.line.unit_price,
-    technician_id: draft.feeTechnician?.id,
-    product_unit_id: item.productUnitId ?? identity?.product_unit_id ?? undefined,
-    serial_number:
-      (item.chipId === 'software' ? draft.serviceSerial : identity?.serial_number)?.trim() ||
-      undefined,
-    physical_serial: identity?.physical_serial?.trim() || undefined,
-    sim_number: identity?.sim_number?.trim() || undefined,
-    username: identity?.username?.trim() || undefined,
-    payment_term: draft.contractPayment.paymentTerm,
-  }))
+  const selectedDevice = draft.selectedCustomerDevice
+  const deviceIdentity = selectedDevice ? identityFromCustomerDevice(selectedDevice) : null
+  const collectionScope = draft.collectionScope ?? 'contract'
+
+  const lines: CheckoutPayload['lines'] = draft.feeLines.map((item) => {
+    const category = resolveFeeLineCategory(item, input.catalogServices)
+    const baseSerial =
+      deviceIdentity?.serialNumber || (draft.serviceManualDevice ? draft.serviceSerial.trim() : '')
+    const basePhysicalSerial =
+      deviceIdentity?.physicalSerial ||
+      (draft.serviceManualDevice ? draft.serviceSerial.trim() : '')
+    const baseSim =
+      deviceIdentity?.simNumber || (draft.serviceManualDevice ? draft.serviceSim.trim() : '')
+    const baseUsername =
+      deviceIdentity?.username || (draft.serviceManualDevice ? draft.serviceUsername.trim() : '')
+
+    const serialNumber =
+      category === 'software'
+        ? draft.newSoftwareSerial.trim() || draft.serviceSerial.trim() || baseSerial
+        : baseSerial
+    const simNumber =
+      category === 'programming' ? draft.newProgrammingSim.trim() : baseSim
+    const username =
+      category === 'user_transfer' ? draft.newServiceUsername.trim() : baseUsername
+
+    const base = {
+      line_type: 'service' as const,
+      service_id: item.line.service_id,
+      description: item.line.description,
+      unit_price: item.line.unit_price,
+      technician_id: ['uninstall', 'installation'].includes(category ?? '')
+        ? draft.feeTechnician?.id
+        : undefined,
+      product_unit_id: item.productUnitId ?? selectedDevice?.product_unit_id ?? undefined,
+      serial_number: serialNumber.trim() || undefined,
+      physical_serial: basePhysicalSerial.trim() || undefined,
+      sim_number: simNumber.trim() || undefined,
+      previous_sim_number:
+        category === 'programming' ? baseSim.trim() || undefined : undefined,
+      username: username.trim() || undefined,
+      payment_term:
+        collectionScope === 'contract'
+          ? draft.contractPayment.paymentTerm
+          : item.line.paymentTerm,
+    }
+
+    if (collectionScope === 'contract') {
+      return base
+    }
+    if (item.line.paymentTerm === 'installment') {
+      return {
+        ...base,
+        installment_plan: {
+          down_payment: item.line.downPayment,
+          installment_amount: item.line.installmentAmount,
+          installment_count: serviceLineInstallmentCount(
+            item.line,
+            input.maxInstallmentCount,
+          ),
+          interval_type: item.line.intervalType,
+          interval_days: item.line.intervalType === 'weekly' ? 7 : 30,
+          first_due_date: item.line.firstDueDate,
+        },
+      }
+    }
+    return {
+      ...base,
+      ...cashLineCheckoutFields(item.line),
+    }
+  })
 
   const payload: CheckoutPayload = {
     customer_id: draft.selectedCustomer!.id,
@@ -163,11 +252,14 @@ export function buildServiceCheckout(
     contract_kind: 'mixed',
     invoice_date: draft.contractDate,
     notes: draft.notes.trim() || undefined,
-    collection_scope: 'contract',
-    payment_term: draft.contractPayment.paymentTerm,
+    collection_scope: collectionScope,
+    ...(collectionScope === 'contract'
+      ? { payment_term: draft.contractPayment.paymentTerm }
+      : {}),
     lines,
+    ...(input.payment ?? {}),
   }
-  if (draft.contractPayment.paymentTerm === 'installment') {
+  if (collectionScope === 'contract' && draft.contractPayment.paymentTerm === 'installment') {
     payload.installment_plan = {
       down_payment: draft.contractPayment.downPayment,
       installment_amount: draft.contractPayment.installmentAmount,
@@ -181,7 +273,9 @@ export function buildServiceCheckout(
       first_due_date: draft.contractPayment.firstDueDate,
     }
   }
-  if (identity?.sales_invoice_id) payload.source_sales_invoice_id = identity.sales_invoice_id
+  if (selectedDevice?.sales_invoice_id) {
+    payload.source_sales_invoice_id = selectedDevice.sales_invoice_id
+  }
   if (draft.distributorBalanceAmount > 0) {
     payload.distributor_balance_amount = draft.distributorBalanceAmount
   }
@@ -190,30 +284,39 @@ export function buildServiceCheckout(
 
 export function buildOwnershipTransferCheckout(
   draft: PosFlowDraft,
-  input: { contextBranchId: number | null; maxInstallmentCount: number; services?: Service[] },
+  input: {
+    contextBranchId: number | null
+    maxInstallmentCount: number
+    services?: Service[]
+    payment?: CheckoutPaymentFields
+  },
 ): CheckoutPayload {
   const paymentTerm = draft.transferPaymentTerm ?? 'cash'
   const includeDisassembly = draft.transferIncludeDisassemblyAndAssembly ?? false
-  const findService = (category: string) =>
-    input.services?.find((s) => s.category === category)
-
-  const ownershipSvc = findService('ownership_transfer')
-  const uninstallSvc = findService('uninstall')
-  const installationSvc = findService('installation')
+  const {
+    ownership: ownershipSvc,
+    uninstall: uninstallSvc,
+    installation: installationSvc,
+    subscriptionLifetime: subscriptionLifetimeSvc,
+  } = findOwnershipTransferServices(input.services ?? [])
 
   const ownershipAmount =
     draft.transferOwnershipFeeAmount ??
-    (ownershipSvc ? Number(ownershipSvc.default_price) || 0 : 0)
+    (ownershipSvc ? Number(ownershipSvc.cash_price ?? ownershipSvc.default_price) || 0 : 0)
   const uninstallAmount =
     draft.transferUninstallFeeAmount ??
-    (uninstallSvc ? Number(uninstallSvc.default_price) || 0 : 0)
+    (uninstallSvc ? Number(uninstallSvc.cash_price ?? uninstallSvc.default_price) || 0 : 0)
   const installationAmount =
     draft.transferInstallationFeeAmount ??
-    (installationSvc ? Number(installationSvc.default_price) || 0 : 0)
+    (installationSvc
+      ? Number(installationSvc.cash_price ?? installationSvc.default_price) || 0
+      : 0)
+  const subscriptionAmount = draft.transferSubscriptionUpgradeAmount ?? 0
 
   const feeAllocation = allocateOwnershipTransferFeePlans({
     fees: {
       ownership: ownershipAmount,
+      subscription: subscriptionAmount,
       uninstall: uninstallAmount,
       installation: installationAmount,
     },
@@ -222,8 +325,7 @@ export function buildOwnershipTransferCheckout(
     downPayment: draft.transferDownPayment ?? 0,
     installmentCount: Math.max(1, draft.transferInstallmentCount ?? 1),
     intervalType: draft.transferIntervalType ?? 'monthly',
-    firstDueDate:
-      draft.transferFirstDueDate ?? new Date().toISOString().split('T')[0],
+    firstDueDate: draft.transferFirstDueDate ?? new Date().toISOString().split('T')[0],
   })
 
   const feeMeta: Record<
@@ -232,13 +334,15 @@ export function buildOwnershipTransferCheckout(
   > = {
     ownership: {
       serviceId: ownershipSvc?.id,
-      description:
-        ownershipSvc?.name_ar || ownershipSvc?.name || 'رسوم نقل ملكية',
+      description: ownershipSvc?.name_ar || ownershipSvc?.name || 'رسوم نقل ملكية',
       serviceCategory: 'ownership_transfer',
     },
     subscription: {
-      serviceId: undefined,
-      description: 'ترقية اشتراك مدى الحياة',
+      serviceId: subscriptionLifetimeSvc?.id,
+      description:
+        subscriptionLifetimeSvc?.name_ar ||
+        subscriptionLifetimeSvc?.name ||
+        'ترقية اشتراك مدى الحياة',
       serviceCategory: 'subscription',
     },
     uninstall: {
@@ -248,14 +352,13 @@ export function buildOwnershipTransferCheckout(
     },
     installation: {
       serviceId: installationSvc?.id,
-      description:
-        installationSvc?.name_ar || installationSvc?.name || 'رسوم تركيب',
+      description: installationSvc?.name_ar || installationSvc?.name || 'رسوم تركيب',
       serviceCategory: 'installation',
     },
   }
 
-  const transferServiceLines: NonNullable<CheckoutPayload['lines']> =
-    feeAllocation.lines.map((feeLine) => {
+  const transferServiceLines: NonNullable<CheckoutPayload['lines']> = feeAllocation.lines.map(
+    (feeLine) => {
       const meta = feeMeta[feeLine.key]
       return {
         line_type: 'service' as const,
@@ -265,10 +368,10 @@ export function buildOwnershipTransferCheckout(
         quantity: 1,
         unit_price: feeLine.amount,
         payment_term: feeLine.paymentTerm,
-        cash_schedule:
-          feeLine.paymentTerm === 'cash' ? ('immediate' as const) : undefined,
+        cash_schedule: feeLine.paymentTerm === 'cash' ? ('immediate' as const) : undefined,
       }
-    })
+    },
+  )
 
   const payload: CheckoutPayload = {
     customer_id: draft.selectedCustomer!.id,
@@ -284,6 +387,7 @@ export function buildOwnershipTransferCheckout(
       ...deviceLinesPayload(draft, [], input.maxInstallmentCount, 'ownership_transfer'),
       ...transferServiceLines,
     ],
+    ...(input.payment ?? {}),
   }
 
   if (feeAllocation.sharedInstallmentPlan) {
@@ -300,23 +404,35 @@ export function buildMixedCatalogCheckout(
     warehouseId: number | null
     maxInstallmentCount: number
     total: number
+    catalogServices?: Service[]
+    payment?: CheckoutPaymentFields
   },
 ): CheckoutPayload {
   const servicePayload = buildServiceCheckout(draft, {
     contextBranchId: input.contextBranchId,
     maxInstallmentCount: input.maxInstallmentCount,
     total: input.total,
+    catalogServices: input.catalogServices,
+    payment: input.payment,
   })
-  const accessoryLines: CheckoutPayload['lines'] = draft.accessoryCart.map((line) =>
-    line.line_type === 'accessory'
+  const collectionScope = draft.collectionScope ?? 'contract'
+  const accessoryTerm =
+    collectionScope === 'contract' ? draft.contractPayment.paymentTerm : ('cash' as const)
+
+  const accessoryLines: CheckoutPayload['lines'] = draft.accessoryCart.map((line) => {
+    const paymentFields =
+      accessoryTerm === 'cash'
+        ? { payment_term: 'cash' as const, cash_schedule: 'immediate' as const }
+        : { payment_term: 'installment' as const }
+
+    return line.line_type === 'accessory'
       ? {
           line_type: 'accessory' as const,
           product_model_id: line.product_model_id,
           description: line.name,
           quantity: line.quantity,
           unit_price: line.unit_price,
-          payment_term: 'cash' as const,
-          cash_schedule: 'immediate' as const,
+          ...paymentFields,
         }
       : {
           line_type: 'package' as const,
@@ -324,10 +440,9 @@ export function buildMixedCatalogCheckout(
           description: line.name,
           quantity: line.quantity,
           unit_price: line.unit_price,
-          payment_term: 'cash' as const,
-          cash_schedule: 'immediate' as const,
-        },
-  )
+          ...paymentFields,
+        }
+  })
   return {
     ...servicePayload,
     contract_kind: 'mixed',
@@ -382,25 +497,29 @@ export function flowTotals(draft: PosFlowDraft, enableInstallationFee: boolean) 
     )
     const services = draft.feeLines.reduce((sum, item) => sum + Number(item.line.unit_price), 0)
     const subtotal = accessories + services
-    const servicePaid =
+    const collectionScope = draft.collectionScope ?? 'contract'
+    const paidNow =
       draft.feeLines.length === 0
-        ? 0
-        : draft.contractPayment.paymentTerm === 'cash'
-          ? services
-          : Math.min(services, draft.contractPayment.downPayment)
-    const paidNow = accessories + servicePaid
+        ? accessories
+        : collectionScope === 'service'
+          ? accessories + draft.feeLines.reduce((sum, item) => sum + serviceLinePaidNow(item.line), 0)
+          : draft.contractPayment.paymentTerm === 'cash'
+            ? subtotal
+            : Math.min(subtotal, Math.max(0, draft.contractPayment.downPayment))
     return { subtotal, fees: 0, paidNow, remaining: Math.max(0, subtotal - paidNow) }
   }
   if (draft.action === 'ownership_transfer') {
     const ownershipFee = draft.transferOwnershipFeeAmount ?? 0
+    const subscriptionUpgrade = draft.transferSubscriptionUpgradeAmount ?? 0
     const uninstallFee = draft.transferUninstallFeeAmount ?? 0
     const installationFee = draft.transferInstallationFeeAmount ?? 0
     const subtotal =
       ownershipFee +
+      subscriptionUpgrade +
       (draft.transferIncludeDisassemblyAndAssembly ? uninstallFee + installationFee : 0)
     const paidNow =
       draft.transferPaymentTerm === 'installment'
-        ? draft.transferDownPayment ?? 0
+        ? Math.min(subtotal, Math.max(0, draft.transferDownPayment ?? 0))
         : subtotal
     return { subtotal, fees: 0, paidNow, remaining: Math.max(0, subtotal - paidNow) }
   }
@@ -430,14 +549,35 @@ export function detailsReady(
     warehouseId: number | null
     minDownPercent: number
     maxInstallmentCount: number
+    availableUnits?: number
+    allowNegativeInventory?: boolean
+    units?: ProductUnit[]
+    catalogServices?: Service[]
+    checkoutPaymentError?: string
   },
 ): string[] {
   const errors: string[] = []
-  if (draft.action === 'new_device' || draft.action === 'external_device') {
-    if (draft.action === 'new_device' && input.warehouseId == null) {
+  if (draft.action === 'new_device') {
+    if (input.warehouseId == null) {
       errors.push('اختار مخزن من الشريط العلوي')
     }
     if (draft.deviceLines.length === 0) errors.push('أضف جهازاً واحداً على الأقل')
+    if (
+      !input.allowNegativeInventory &&
+      input.availableUnits != null &&
+      draft.quantity > input.availableUnits
+    ) {
+      errors.push('الكمية أكبر من المتاح في المخزن')
+    }
+    if (
+      input.units &&
+      linesMissingStockUnit(draft.deviceLines, input.units, {
+        manualDeviceEntry: false,
+        allowNegativeInventory: Boolean(input.allowNegativeInventory),
+      })
+    ) {
+      errors.push(MISSING_STOCK_UNIT_MESSAGE)
+    }
     const invalid = draft.deviceLines.some(
       (line) =>
         !validateDeviceLine(line, input.minDownPercent, input.maxInstallmentCount).valid,
@@ -446,9 +586,18 @@ export function detailsReady(
   }
   if (draft.action === 'ownership_transfer') {
     if (!draft.sourceTransferInvoice && !draft.sourceTransferDevice) {
-      errors.push('اختار التعاقد الأصلي أو الجهاز لنقل الملكية')
+      errors.push('اختار التعاقد السابق أو الجهاز لنقل الملكية')
     }
-    if (draft.deviceLines.length === 0) errors.push('أكمل بيانات الجهاز المنقول')
+    const line = draft.deviceLines[0]
+    if (
+      !line ||
+      !validateDeviceLine(line, input.minDownPercent, input.maxInstallmentCount, {
+        requireTechnician: false,
+        skipPayment: true,
+      }).valid
+    ) {
+      errors.push('أكمل بيانات الجهاز المنقول')
+    }
   }
   if (draft.action === 'renewal') {
     if (!draft.selectedCustomerDevice || draft.renewalManualDevice) {
@@ -477,20 +626,104 @@ export function detailsReady(
     if (draft.feeLines.length === 0 && draft.accessoryCart.length === 0) {
       errors.push('أضف خدمة أو إكسسوار واحد على الأقل')
     }
-    if (draft.feeLines.length > 0 && !draft.feeTechnician) errors.push('اختار الفني')
-    if (draft.feeLines.length > 0) {
-      const serviceTotal = draft.feeLines.reduce((sum, item) => sum + Number(item.line.unit_price), 0)
-      const payment = validateServicePayment(
-        draft.contractPayment,
-        serviceTotal,
-        input.minDownPercent,
-        input.maxInstallmentCount,
+    if (
+      draft.serviceManualDevice &&
+      (!draft.serviceSerial.trim() || !draft.serviceSim.trim() || !draft.serviceUsername.trim())
+    ) {
+      errors.push('أكمل السيريال والشريحة واسم المستخدم للجهاز')
+    }
+    const listedDeviceSelected =
+      Boolean(draft.selectedCustomerDevice?.product_unit_id) && !draft.serviceManualDevice
+    if (
+      draft.feeLines.some(
+        (item) => resolveFeeLineCategory(item, input.catalogServices) === 'user_transfer',
       )
-      if (!payment.valid) errors.push(...payment.errors)
+    ) {
+      const currentUsername = draft.selectedCustomerDevice
+        ? identityFromCustomerDevice(draft.selectedCustomerDevice).username
+        : ''
+      if (
+        !listedDeviceSelected ||
+        !isGpsUsernameComplete(draft.newServiceUsername) ||
+        draft.newServiceUsername.trim() === currentUsername
+      ) {
+        errors.push('اختر جهاز العميل وأدخل يوزرًا جديدًا مختلفًا عن الحالي')
+      }
+    }
+    if (
+      draft.feeLines.some(
+        (item) => resolveFeeLineCategory(item, input.catalogServices) === 'software',
+      )
+    ) {
+      const currentSerial = draft.selectedCustomerDevice
+        ? identityFromCustomerDevice(draft.selectedCustomerDevice).serialNumber
+        : ''
+      if (
+        !listedDeviceSelected ||
+        !draft.newSoftwareSerial.trim() ||
+        draft.newSoftwareSerial.trim() === currentSerial
+      ) {
+        errors.push('اختر جهاز العميل وأدخل سيريالًا جديدًا مختلفًا عن الحالي')
+      }
+    }
+    if (
+      draft.feeLines.some(
+        (item) => resolveFeeLineCategory(item, input.catalogServices) === 'programming',
+      )
+    ) {
+      const currentSim = draft.selectedCustomerDevice
+        ? identityFromCustomerDevice(draft.selectedCustomerDevice).simNumber
+        : ''
+      if (
+        !listedDeviceSelected ||
+        !draft.newProgrammingSim.trim() ||
+        draft.newProgrammingSim.trim() === currentSim
+      ) {
+        errors.push('اختر جهاز العميل وأدخل رقم شريحة جديدًا مختلفًا عن الحالي')
+      }
+    }
+    if (feeLinesNeedTechnician(draft.feeLines, input.catalogServices) && !draft.feeTechnician) {
+      errors.push('اختار الفني')
+    }
+    if (draft.feeLines.length > 0) {
+      const collectionScope = draft.collectionScope ?? 'contract'
+      if (collectionScope === 'contract') {
+        const serviceTotal = draft.feeLines.reduce(
+          (sum, item) => sum + Number(item.line.unit_price),
+          0,
+        )
+        const accessoryTotal = draft.accessoryCart.reduce(
+          (sum, line) => sum + line.unit_price * line.quantity,
+          0,
+        )
+        const payment = validateServicePayment(
+          draft.contractPayment,
+          serviceTotal + accessoryTotal,
+          input.minDownPercent,
+          input.maxInstallmentCount,
+        )
+        if (!payment.valid) errors.push(...payment.errors)
+      } else {
+        const invalidLine = draft.feeLines.some(
+          (item) =>
+            !item.line.description.trim() ||
+            item.line.unit_price <= 0 ||
+            !validateServiceLineCash(item.line, input.maxInstallmentCount).valid ||
+            !validateServiceLineInstallment(
+              item.line,
+              input.minDownPercent,
+              input.maxInstallmentCount,
+            ).valid,
+        )
+        if (invalidLine) errors.push('راجع بيانات الدفع لكل خدمة')
+      }
     }
     if (draft.accessoryCart.length > 0 && input.warehouseId == null) {
       errors.push('اختار مخزن من الشريط العلوي')
     }
+  }
+  if (input.checkoutPaymentError) {
+    errors.push(input.checkoutPaymentError)
   }
   return errors
 }
@@ -498,10 +731,23 @@ export function detailsReady(
 export function canLeaveStep(
   draft: PosFlowDraft,
   step: PosFlowDraft['step'],
-  extra?: { warehouseId?: number | null; minDownPercent?: number; maxInstallmentCount?: number },
+  extra?: {
+    warehouseId?: number | null
+    minDownPercent?: number
+    maxInstallmentCount?: number
+    availableUnits?: number
+    allowNegativeInventory?: boolean
+    units?: ProductUnit[]
+    catalogServices?: Service[]
+  },
 ): boolean {
   if (step === 'intake') {
-    return draft.customerConfirmed && Boolean(draft.selectedCustomer) && isSourceReady(draft) && Boolean(draft.contractDate)
+    return (
+      draft.customerConfirmed &&
+      Boolean(draft.selectedCustomer) &&
+      isSourceReady(draft) &&
+      Boolean(draft.contractDate)
+    )
   }
   if (step === 'action') return Boolean(draft.action)
   if (step === 'details') {
@@ -510,6 +756,10 @@ export function canLeaveStep(
         warehouseId: extra?.warehouseId ?? null,
         minDownPercent: extra?.minDownPercent ?? 10,
         maxInstallmentCount: extra?.maxInstallmentCount ?? 24,
+        availableUnits: extra?.availableUnits,
+        allowNegativeInventory: extra?.allowNegativeInventory,
+        units: extra?.units,
+        catalogServices: extra?.catalogServices,
       }).length === 0
     )
   }

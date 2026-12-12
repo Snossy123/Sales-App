@@ -173,9 +173,9 @@ describe('collectionHelpers', () => {
     const stats = computeContractStats([
       makeRow({ id: 1, sales_invoice_id: 10, status: 'pending', display_tier: 'overdue' }),
       makeRow({ id: 2, sales_invoice_id: 10, status: 'pending', display_tier: 'upcoming' }),
-      makeRow({ id: 3, sales_invoice_id: 20, status: 'pending', display_tier: 'grace' }),
+      makeRow({ id: 3, sales_invoice_id: 20, status: 'pending', display_tier: 'grace', due_date: '2026-09-19' }),
       makeRow({ id: 4, sales_invoice_id: 30, status: 'paid', display_tier: 'overdue' }),
-    ])
+    ], new Date('2026-09-19T12:00:00.000Z').getTime(), '2026-09-19')
 
     expect(stats).toEqual({
       total_contracts: 2,
@@ -247,6 +247,7 @@ describe('collectionHelpers', () => {
         sales_invoice_id: 30,
         status: 'pending',
         display_tier: 'grace',
+        due_date: '2026-09-19',
       }),
     ]
 
@@ -255,7 +256,7 @@ describe('collectionHelpers', () => {
     expect(filterRowsWithoutFutureReminder(rows, now).map((row) => row.id)).toEqual([2, 3])
     expect(filterRowsWithFutureReminder(rows, now).map((row) => row.id)).toEqual([1])
 
-    const stats = computeContractStats(rows, now)
+    const stats = computeContractStats(rows, now, '2026-09-19')
     expect(stats.total_contracts).toBe(3)
     expect(stats.overdue_contracts).toBe(1)
     expect(stats.due_soon_contracts).toBe(1)

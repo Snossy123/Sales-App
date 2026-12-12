@@ -33,6 +33,9 @@ import { NumericInput } from '../../../components/ui/NumericInput'
 import { formatTime } from '../../../lib/format'
 
 
+import { userCanPerform } from '../../../lib/access'
+import { useAuthStore } from '../../../stores/authStore'
+
 type TabId = 'attendance' | 'leaves' | 'allowances' | 'payroll' | 'sales-targets' | 'debts'
 
 interface EmployeeDebtRow {
@@ -49,13 +52,13 @@ interface EmployeeAllowancesResponse {
   deductions: HrmAllowance[]
 }
 
-const tabs: { id: TabId; label: string }[] = [
-  { id: 'attendance', label: 'الحضور' },
-  { id: 'leaves', label: 'الإجازات' },
-  { id: 'allowances', label: 'البدلات' },
-  { id: 'payroll', label: 'الرواتب' },
-  { id: 'debts', label: 'المديونيات' },
-  { id: 'sales-targets', label: 'أهداف المبيعات' },
+const tabs: { id: TabId; label: string; permission: string }[] = [
+  { id: 'attendance', label: 'الحضور', permission: 'hrm.attendance.manage' },
+  { id: 'leaves', label: 'الإجازات', permission: 'hrm.leave.manage' },
+  { id: 'allowances', label: 'البدلات', permission: 'hrm.allowance.manage' },
+  { id: 'payroll', label: 'الرواتب', permission: 'hrm.payroll.manage' },
+  { id: 'debts', label: 'المديونيات', permission: 'hrm.allowance.manage' },
+  { id: 'sales-targets', label: 'أهداف المبيعات', permission: 'hrm.sales_target.manage' },
 ]
 
 const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 text-sm'
@@ -71,7 +74,7 @@ const emptyForm = {
   hrm_job_id: '' as number | '',
   salary: '',
   branch_id: '' as number | '',
-  department_id: '' as number | '',
+  section_id: '' as number | '',
   status: 'active',
 }
 
@@ -85,7 +88,10 @@ export function HrmEmployeeDetailPage() {
   const { id } = useParams<{ id: string }>()
   const employeeId = Number(id)
   const queryClient = useQueryClient()
-  const [activeTab, setActiveTab] = useState<TabId>('attendance')
+  const user = useAuthStore((state) => state.user)
+  const visibleTabs = tabs.filter(({ permission }) => userCanPerform(user, permission))
+  const [selectedTab, setActiveTab] = useState<TabId>('attendance')
+  const activeTab = visibleTabs.find(({ id }) => id === selectedTab)?.id ?? visibleTabs[0]?.id
   const [editOpen, setEditOpen] = useState(false)
   const [targetModalOpen, setTargetModalOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<HrmUserSalesTarget | null>(null)
@@ -96,7 +102,7 @@ export function HrmEmployeeDetailPage() {
     queryKey: ['employee', id],
     queryFn: async () => {
       const { data } = await api.get<Employee>(`/employees/${id}`, {
-        params: { include: 'branch,department,job,user' },
+        params: { include: 'branch,section,job,user' },
       })
       return data
     },
@@ -175,7 +181,7 @@ export function HrmEmployeeDetailPage() {
       )
       return data.active_target
     },
-    enabled: Boolean(id),
+    enabled: Boolean(id) && userCanPerform(user, 'hrm.sales_target.manage'),
   })
 
   const branchesQuery = useQuery({
@@ -192,7 +198,7 @@ export function HrmEmployeeDetailPage() {
     queryFn: async () => {
       const params: Record<string, string | number> = { per_page: 100 }
       if (form.branch_id) params['filter[branch_id]'] = Number(form.branch_id)
-      const { data } = await api.get<PaginatedResponse<Department>>('/departments', { params })
+      const { data } = await api.get<PaginatedResponse<Department>>('/sections', { params })
       return data.data
     },
     enabled: editOpen && Boolean(form.branch_id),
@@ -201,7 +207,7 @@ export function HrmEmployeeDetailPage() {
   const jobsQuery = useQuery({
     queryKey: ['hrm', 'jobs', 'hrm-employee-detail'],
     queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<HrmJob>>('/hrm/jobs', {
+      const { data } = await api.get<PaginatedResponse<HrmJob>>('/hrm/jobs/options', {
         params: { per_page: 100, 'filter[status]': 'active' },
       })
       return data.data
@@ -249,7 +255,7 @@ export function HrmEmployeeDetailPage() {
         hrm_job_id: form.hrm_job_id ? Number(form.hrm_job_id) : null,
         salary: form.salary ? Number(form.salary) : undefined,
         branch_id: form.branch_id ? Number(form.branch_id) : undefined,
-        department_id: form.department_id ? Number(form.department_id) : undefined,
+        section_id: form.section_id ? Number(form.section_id) : undefined,
         status: form.status,
       }
       const { data } = await api.put<Employee>(`/employees/${id}`, payload)
@@ -270,7 +276,7 @@ export function HrmEmployeeDetailPage() {
     setForm((current) => ({
       ...current,
       branch_id: branchId,
-      department_id: '',
+      section_id: '',
     }))
   }
 
@@ -288,7 +294,7 @@ export function HrmEmployeeDetailPage() {
       linked_user_id: userId,
       name: user?.name ?? (userId ? current.name : ''),
       branch_id: user?.branch_id ?? current.branch_id,
-      department_id: user?.section_id ?? current.department_id,
+      section_id: user?.section_id ?? current.section_id,
     }))
   }
 
@@ -305,7 +311,7 @@ export function HrmEmployeeDetailPage() {
       hrm_job_id: employee.hrm_job_id ?? '',
       salary: employee.salary != null ? String(employee.salary) : '',
       branch_id: employee.branch_id ?? '',
-      department_id: employee.department_id ?? '',
+      section_id: employee.section_id ?? '',
       status: employee.status,
     })
     setEditOpen(true)
@@ -400,7 +406,7 @@ export function HrmEmployeeDetailPage() {
                 </div>
                 <div>
                   <dt className="text-sm text-on-surface-variant">القسم</dt>
-                  <dd>{employee.department?.name_ar ?? employee.department?.name ?? '—'}</dd>
+                  <dd>{employee.section?.name_ar ?? employee.section?.name ?? '—'}</dd>
                 </div>
                 <div>
                   <dt className="text-sm text-on-surface-variant">الراتب</dt>
@@ -420,7 +426,7 @@ export function HrmEmployeeDetailPage() {
             </div>
 
             <div className="mb-md flex flex-wrap gap-xs border-b border-outline-variant">
-              {tabs.map((tab) => (
+              {visibleTabs.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
@@ -811,9 +817,9 @@ export function HrmEmployeeDetailPage() {
             ))}
           </select>
           <select
-            value={form.department_id}
+            value={form.section_id}
             onChange={(e) =>
-              setForm({ ...form, department_id: e.target.value ? Number(e.target.value) : '' })
+              setForm({ ...form, section_id: e.target.value ? Number(e.target.value) : '' })
             }
             disabled={!form.branch_id}
             className={inputClass}

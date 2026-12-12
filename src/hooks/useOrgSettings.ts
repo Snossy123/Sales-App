@@ -19,7 +19,7 @@ export function useOrgSettingsBootstrap() {
   const query = useQuery({
     queryKey: ['admin', 'settings', 'bootstrap'],
     queryFn: async () => {
-      const { data } = await api.get<OrganizationSettings>('/admin/settings')
+      const { data } = await api.get<OrganizationSettings>('/organization/ui-settings')
       return data
     },
     enabled: Boolean(token) && !loaded,

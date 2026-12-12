@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AuthUser, SalesInvoice } from '../api/types'
-import { getUserRole, isAnyAdmin, userCanCrud, userHasPermission } from './access'
+import { getUserRole, isAnyAdmin, userCanCrud, userCanPerform, userHasPermission } from './access'
 import { canExchangeContract, canReturnContract } from './contractCases'
 import type { CrmPageVisibilityContext } from './crmPageVisibility'
 import { canAccessRoute, getDefaultRoute, getNavEntriesForUser } from './permissions'
@@ -61,13 +61,43 @@ describe('access', () => {
       permissions: ['customers.manage', 'distributors.manage', 'settings.manage', 'collection_accounts.manage'],
     })
 
+    expect(userCanCrud(manager, 'customers', 'view')).toBe(true)
+    expect(userCanCrud(manager, 'customers', 'add')).toBe(true)
     expect(userCanCrud(manager, 'customers', 'edit')).toBe(true)
     expect(userCanCrud(manager, 'customers', 'delete')).toBe(false)
     expect(userCanCrud(manager, 'distributors', 'delete')).toBe(false)
     expect(userCanCrud(manager, 'services', 'delete')).toBe(false)
-    expect(userCanCrud(manager, 'collection_accounts', 'delete')).toBe(true)
+    expect(userCanCrud(manager, 'collection_accounts', 'edit')).toBe(true)
+    expect(userCanCrud(manager, 'collection_accounts', 'delete')).toBe(false)
+    expect(userCanCrud(user({ permissions: ['collection_accounts.delete'], demo_role: 'sales' }), 'collection_accounts', 'delete')).toBe(true)
     expect(userCanCrud(user({ permissions: ['customers.delete'], demo_role: 'sales' }), 'customers', 'delete')).toBe(true)
     expect(userCanCrud(user({ roles: [{ id: 1, name: 'Admin' }] }), 'customers', 'delete')).toBe(true)
+  })
+
+  it('enforces strict action and branch custody permissions for scoped managers', () => {
+    const managerWithoutStrict = user({
+      roles: [{ id: 2, name: 'AdministrationManager' }],
+      permissions: ['dashboard.view'],
+    })
+    const managerWithCustody = user({
+      roles: [{ id: 2, name: 'BranchManager' }],
+      permissions: ['inventory.branch.receive.add', 'inventory.branch.issue.add'],
+    })
+
+    for (const key of [
+      'payments.refund',
+      'roles.manage',
+      'trash.force_delete',
+      'sales.invoices.delete',
+      'sales.invoices.edit_before_review',
+    ]) {
+      expect(userCanPerform(managerWithoutStrict, key)).toBe(false)
+      expect(userCanPerform(user({ roles: [{ id: 1, name: 'Admin' }] }), key)).toBe(true)
+    }
+
+    expect(userCanPerform(managerWithoutStrict, 'inventory.branch.receive.add')).toBe(false)
+    expect(userCanPerform(managerWithCustody, 'inventory.branch.receive.add')).toBe(true)
+    expect(userCanPerform(managerWithCustody, 'inventory.branch.issue.add')).toBe(true)
   })
 })
 
@@ -223,17 +253,59 @@ describe('contract action access', () => {
     contract_status: 'active',
   } as SalesInvoice
 
-  it('opens contract details, printing, return, and exchange without a special permission', () => {
+  it('requires contract read permission for printing', () => {
     const sales = user({ permissions: ['customers.view'], demo_role: 'sales' })
     const collector = user({ permissions: [], demo_role: 'collector' })
 
     expect(canAccessRoute('/contracts/12', sales)).toBe(true)
-    expect(canAccessRoute('/invoices/12/contract-print', sales)).toBe(true)
-    expect(canAccessRoute('/invoices/12/service-contract/3', sales)).toBe(true)
-    expect(canAccessRoute('/invoices/12/ownership-transfer-contract', collector)).toBe(true)
+    expect(canAccessRoute('/invoices/12/contract-print', sales)).toBe(false)
+    expect(canAccessRoute('/invoices/12/service-contract/3', sales)).toBe(false)
+    expect(canAccessRoute('/invoices/12/ownership-transfer-contract', collector)).toBe(false)
+    for (const path of ['/invoices/12/contract-print', '/invoices/12/service-contract/3', '/invoices/12/ownership-transfer-contract']) {
+      expect(canAccessRoute(path, user({ permissions: ['review.view_contracts'] }))).toBe(true)
+    }
     expect(canReturnContract(sales, invoice)).toBe(true)
     expect(canExchangeContract(collector, invoice)).toBe(true)
     expect(canAccessRoute('/problems', sales)).toBe(false)
+  })
+})
+
+describe('scoped navigation', () => {
+  it('offers the management dashboard to both admin levels and keeps the directory restricted', () => {
+    const systemAdmin = user({ roles: [{ id: 1, name: 'Admin' }] })
+    const manager = user({ roles: [{ id: 2, name: 'AdministrationManager' }], permissions: ['branches.manage'] })
+    for (const admin of [systemAdmin, manager]) {
+      expect(canAccessRoute('/gps/management', admin)).toBe(true)
+      expect(navLabels(admin)).toContain('لوحة الإدارة')
+    }
+    expect(canAccessRoute('/departments', systemAdmin)).toBe(true)
+    expect(canAccessRoute('/departments', manager)).toBe(false)
+    expect(canAccessRoute('/gps/management', user({ permissions: ['branches.manage'] }))).toBe(false)
+  })
+
+  it('requires a manager role and explicit permission for sync diagnostics', () => {
+    const manager = user({ roles: [{ id: 2, name: 'AdministrationManager' }] })
+    const allowed = { ...manager, permissions: ['sync.manage'] }
+    expect(canAccessRoute('/sync-debug', manager)).toBe(false)
+    expect(canAccessRoute('/SYNC-DEBUG/', manager)).toBe(false)
+    expect(canAccessRoute('/sync-debug', allowed)).toBe(true)
+    expect(navLabels(allowed)).toContain('تشخيص المزامنة')
+    expect(canAccessRoute('/sync-debug', user({ permissions: ['dashboard.view', 'sync.manage'] }))).toBe(false)
+  })
+
+  it('shows reports without granting employee or settings access', () => {
+    const reader = user({ permissions: ['hrm.reports.view'] })
+    expect(canAccessRoute('/hrm/reports', reader)).toBe(true)
+    expect(navLabels(reader)).toContain('التقارير المالية')
+    expect(canAccessRoute('/hrm/employees', reader)).toBe(false)
+    expect(canAccessRoute('/hrm/settings', reader)).toBe(false)
+  })
+
+  it('keeps service, template and system settings permissions independent', () => {
+    const settings = user({ permissions: ['settings.manage'] })
+    expect(canAccessRoute('/services', settings)).toBe(false)
+    expect(canAccessRoute('/contract-templates', settings)).toBe(false)
+    expect(canAccessRoute('/admin/settings', settings)).toBe(false)
   })
 })
 
@@ -286,11 +358,11 @@ describe('module visibility', () => {
 
     expect(canAccessRoute('/pos', superAdmin)).toBe(true)
     expect(canAccessRoute('/customers', superAdmin)).toBe(true)
-    expect(canAccessRoute('/admin/settings', superAdmin)).toBe(true)
+    expect(canAccessRoute('/admin/settings', user({ roles: [{ id: 1, name: 'Admin' }] }))).toBe(true)
   })
 
   it('keeps all optional modules enabled when enabled_modules is missing', () => {
-    const superAdmin = user({ demo_role: 'super_admin' })
+    const superAdmin = user({ roles: [{ id: 1, name: 'Admin' }] })
 
     expect(canAccessRoute('/accounting', superAdmin)).toBe(true)
     expect(canAccessRoute('/hrm', superAdmin)).toBe(true)

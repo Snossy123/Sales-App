@@ -19,12 +19,14 @@ import {
   identityFromCustomerDevice,
   type RegisterCustomerDevicePayload,
 } from '../../../../components/services/CustomerContractDevicePicker'
+import { repriceDeviceLine } from '../../../../lib/deviceLinePricing'
 import { candidateFromCustomerDevice } from '../../../../lib/posRenewalSource'
 import { resolveGpsUnitPrice } from '../../../../lib/gpsProductPricing'
 import { subscriptionRenewalUnitPrice } from '../../../../lib/contractKinds'
+import { eligibleTechnicians } from '../../../../lib/posTechnicians'
 import { useAuthStore } from '../../../../stores/authStore'
 import { useOrgSettingsStore } from '../../../../stores/orgSettingsStore'
-import { resolvedBranchId } from '../posFlowHelpers'
+import { resolvedAdministrationId } from '../posFlowHelpers'
 import type { PosFlowDraft } from '../posFlowTypes'
 
 interface RenewalDetailsStepProps {
@@ -72,24 +74,24 @@ export function RenewalDetailsStep({ draft, onPatch, showErrors = false }: Renew
     },
   })
 
-  const branchId = resolvedBranchId(draft, contextBranchId, branchesQuery.data ?? [])
-  const administrationId =
-    draft.selectedBranch?.administration_id ??
-    draft.selectedBranch?.department_id ??
-    (branchId ? (branchesQuery.data ?? []).find((item) => item.id === branchId)?.administration_id : '') ??
-    contextDepartmentId ??
-    ''
+  const administrationId = resolvedAdministrationId(
+    draft,
+    contextBranchId,
+    contextDepartmentId,
+    branchesQuery.data ?? [],
+  )
 
   const employeesQuery = useQuery({
-    queryKey: ['employees', 'pos-flow', administrationId],
+    queryKey: ['employees', 'pos', administrationId],
     queryFn: async () => {
       const params: Record<string, string | number> = {
         per_page: 100,
         'filter[status]': 'active',
+        include: 'section,job',
       }
       if (administrationId) params['filter[administration_id]'] = administrationId
       const { data } = await api.get<PaginatedResponse<Employee>>('/employees', { params })
-      return data.data
+      return eligibleTechnicians(data.data)
     },
     enabled: Boolean(administrationId),
   })
@@ -138,16 +140,18 @@ export function RenewalDetailsStep({ draft, onPatch, showErrors = false }: Renew
       simNumber: draft.renewalSim || deviceIdentity.simNumber,
       username: draft.renewalUsername || deviceIdentity.username,
     }
-    const base =
-      existing ??
-      createDeviceLine(unitPrice, undefined, { contractDate: draft.contractDate, minDownPercent })
+    const base = existing
+      ? repriceDeviceLine(existing, unitPrice, minDownPercent, maxInstallmentCount)
+      : createDeviceLine(unitPrice, undefined, { contractDate: draft.contractDate, minDownPercent })
     const next = applyContractDeviceIdentity(
-      { ...base, unitPrice, renewalType: existing?.renewalType ?? 'annual' },
+      { ...base, renewalType: existing?.renewalType ?? 'annual' },
       identity,
     )
     if (
       !existing ||
       existing.unitPrice !== next.unitPrice ||
+      existing.downPayment !== next.downPayment ||
+      existing.installmentAmount !== next.installmentAmount ||
       existing.serialNumber !== next.serialNumber ||
       existing.physicalSerial !== next.physicalSerial ||
       existing.simNumber !== next.simNumber ||
@@ -166,6 +170,8 @@ export function RenewalDetailsStep({ draft, onPatch, showErrors = false }: Renew
     draft.renewalManualDevice,
     unitPrice,
     draft.contractDate,
+    minDownPercent,
+    maxInstallmentCount,
   ])
 
   const handleSelectDevice = (device: CustomerContractDevice) => {
@@ -213,6 +219,24 @@ export function RenewalDetailsStep({ draft, onPatch, showErrors = false }: Renew
 
   return (
     <div className="space-y-md">
+      <div className="flex flex-wrap items-center justify-between gap-sm">
+        <div className="rounded-lg border border-primary/25 bg-primary/5 px-sm py-xs text-sm">
+          <span className="text-on-surface-variant">
+            {renewalType === 'permanent'
+              ? 'سعر التجديد (25% من كاش الاشتراك السنوي): '
+              : 'سعر التجديد السنوي: '}
+          </span>
+          <span className="font-bold tabular-nums text-primary">
+            {unitPrice.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+          </span>
+        </div>
+      </div>
+
+      <p className="rounded-lg border border-primary/25 bg-primary/5 px-md py-sm text-sm text-on-surface-variant">
+        اختر جهازًا/تعاقدًا موجودًا للعميل أو سجّل جهازًا غير موجود في السيستم، ثم حدّد الاشتراك
+        سنوي أو مدى الحياة (25% من كاش الاشتراك السنوي).
+      </p>
+
       <PosSubscriptionRenewalSection
         customer={customer}
         devices={devicesQuery.data ?? []}

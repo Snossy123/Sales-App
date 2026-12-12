@@ -1,3 +1,4 @@
+import { CallRecordingPlayer } from '../CallRecordingPlayer'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import type { CrmCallLog, PaginatedResponse } from '../../api/types'
@@ -102,9 +103,7 @@ export function CustomerCallTimelineSection({ customerId }: CustomerCallTimeline
 
                   {call.audio_url ? (
                     <div className="mt-sm">
-                      <audio controls preload="none" className="h-10 w-full max-w-md" src={call.audio_url}>
-                        <track kind="captions" />
-                      </audio>
+                      <CallRecordingPlayer path={call.audio_url} className="h-10 w-full max-w-md" />
                     </div>
                   ) : (
                     <p className="mt-sm flex items-center gap-1 text-xs text-on-surface-variant">

@@ -20,12 +20,7 @@ export function InstallmentContractPrintPage() {
   const query = useQuery({
     queryKey: ['sales-invoice', 'contract-print', id],
     queryFn: async () => {
-      const { data } = await api.get<SalesInvoice>(`/sales-invoices/${id}`, {
-        params: {
-          include:
-            'customer.guarantors,branch,distributor,salesUser,lines,lines.productUnit,lines.service,lines.technician,lines.installmentPlan.items,sourceInvoice.customer,paymentTransactions.user,paymentTransactions.installmentItem',
-        },
-      })
+      const { data } = await api.get<SalesInvoice>(`/sales-invoices/${id}/print-data`)
       return data
     },
     enabled: Boolean(id),

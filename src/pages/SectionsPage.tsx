@@ -59,7 +59,7 @@ export function SectionsPage() {
     queryFn: async () => {
       const params: Record<string, string | number> = { per_page: 100, include: 'branch' }
       if (branchFilter) params['filter[branch_id]'] = Number(branchFilter)
-      const { data } = await api.get<PaginatedResponse<SectionRow>>('/departments', { params })
+      const { data } = await api.get<PaginatedResponse<SectionRow>>('/sections', { params })
       return data.data
     },
   })
@@ -105,10 +105,10 @@ export function SectionsPage() {
         branch_id: Number(form.branch_id),
       }
       if (panel === 'edit' && editId) {
-        const { data } = await api.put<Section>(`/departments/${editId}`, payload)
+        const { data } = await api.put<Section>(`/sections/${editId}`, payload)
         return data
       }
-      const { data } = await api.post<Section>('/departments', payload)
+      const { data } = await api.post<Section>('/sections', payload)
       return data
     },
     onSuccess: () => {
@@ -120,7 +120,7 @@ export function SectionsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      await api.delete(`/departments/${id}`)
+      await api.delete(`/sections/${id}`)
     },
     onSuccess: () => {
       invalidate()

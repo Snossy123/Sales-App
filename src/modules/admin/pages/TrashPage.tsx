@@ -4,6 +4,7 @@ import { AsyncState } from '../../../components/AsyncState'
 import { DataTable } from '../../../components/DataTable'
 import { FilterBar } from '../../../components/FilterBar'
 import { PageHeader } from '../../../components/PageHeader'
+import { Pagination } from '../../../components/Pagination'
 import { useState } from 'react'
 import { userCanPerform } from '../../../lib/access'
 import { useAuthStore } from '../../../stores/authStore'
@@ -14,6 +15,13 @@ interface TrashRow {
   label: string
   deleted_at?: string
   deleted_by?: string
+  restore_only?: boolean
+}
+
+interface TrashResponse {
+  data: TrashRow[]
+  meta: { current_page: number; last_page: number; total: number }
+  types: string[]
 }
 
 const typeLabels: Record<string, string> = {
@@ -22,6 +30,10 @@ const typeLabels: Record<string, string> = {
   customers: 'عميل',
   'collection-accounts': 'حساب تحويل',
   'sales-invoices': 'عقد / فاتورة',
+  'referral-leads': 'ترشيح عميل',
+  'expense-requests': 'طلب مصروف',
+  'service-evaluation-questions': 'سؤال تقييم خدمة',
+  'support-tasks': 'مهمة دعم',
 }
 
 export function TrashPage() {
@@ -30,29 +42,44 @@ export function TrashPage() {
   const canRestore = userCanPerform(user, 'trash.restore')
   const canForceDelete = userCanPerform(user, 'trash.force_delete')
   const [typeFilter, setTypeFilter] = useState('')
+  const [page, setPage] = useState(1)
+  const [success, setSuccess] = useState('')
+
+  function changeFilter(type: string) {
+    setTypeFilter(type)
+    setPage(1)
+  }
 
   const trashQuery = useQuery({
-    queryKey: ['trash', typeFilter],
+    queryKey: ['trash', typeFilter, page],
     queryFn: async () => {
-      const params: Record<string, string> = {}
+      const params: Record<string, string | number> = { page }
       if (typeFilter) params.type = typeFilter
-      const { data } = await api.get<{ data: TrashRow[] }>('/trash', { params })
-      return data.data ?? []
+      const { data } = await api.get<TrashResponse>('/trash', { params })
+      return data
     },
   })
+
+  function refreshAfterChange(message: string) {
+    setSuccess(message)
+    if (trashQuery.data?.data.length === 1 && page > 1) setPage(page - 1)
+    return queryClient.invalidateQueries({ queryKey: ['trash'] })
+  }
 
   const restoreMutation = useMutation({
     mutationFn: async ({ type, id }: { type: string; id: number }) => {
       await api.post(`/trash/${type}/${id}/restore`)
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['trash'] }),
+    onMutate: () => { setSuccess(''); forceDeleteMutation.reset() },
+    onSuccess: () => refreshAfterChange('تم استرجاع العنصر.'),
   })
 
   const forceDeleteMutation = useMutation({
     mutationFn: async ({ type, id }: { type: string; id: number }) => {
       await api.delete(`/trash/${type}/${id}/force`)
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['trash'] }),
+    onMutate: () => { setSuccess(''); restoreMutation.reset() },
+    onSuccess: () => refreshAfterChange('تم حذف العنصر نهائياً.'),
   })
 
   const error = restoreMutation.error ?? forceDeleteMutation.error
@@ -67,24 +94,27 @@ export function TrashPage() {
             id: 'type',
             label: 'النوع',
             value: typeFilter,
-            onChange: setTypeFilter,
+            onChange: changeFilter,
             options: [
               { value: '', label: 'الكل' },
-              ...Object.entries(typeLabels).map(([value, label]) => ({ value, label })),
+              ...(trashQuery.data?.types ?? Object.keys(typeLabels)).map((value) => ({
+                value,
+                label: typeLabels[value] ?? value,
+              })),
             ],
           },
         ]}
         showClear={Boolean(typeFilter)}
-        onClear={() => setTypeFilter('')}
+        onClear={() => changeFilter('')}
       />
 
-      {error && <p className="mb-sm text-sm text-error">{getErrorMessage(error)}</p>}
+      {error && <p role="alert" className="mb-sm text-sm text-error">{getErrorMessage(error)}</p>}
+      <p role="status" className="text-sm text-secondary">{success}</p>
 
       <AsyncState isLoading={trashQuery.isLoading} isError={trashQuery.isError} error={trashQuery.error}>
         <DataTable<TrashRow>
-          data={trashQuery.data ?? []}
+          data={trashQuery.data?.data ?? []}
           keyExtractor={(r) => `${r.type}-${r.id}`}
-          pageSize={15}
           emptyMessage="لا توجد عناصر في السلة"
           columns={[
             { key: 'type', header: 'النوع', render: (r) => typeLabels[r.type] ?? r.type },
@@ -111,7 +141,7 @@ export function TrashPage() {
                       استرجاع
                     </button>
                   ) : null}
-                  {canForceDelete ? (
+                  {canForceDelete && !r.restore_only ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -131,6 +161,14 @@ export function TrashPage() {
             },
           ]}
         />
+        {trashQuery.data?.meta && (
+          <Pagination
+            currentPage={trashQuery.data.meta.current_page}
+            lastPage={trashQuery.data.meta.last_page}
+            total={trashQuery.data.meta.total}
+            onPageChange={setPage}
+          />
+        )}
       </AsyncState>
     </div>
   )

@@ -78,7 +78,7 @@ export function EmployeeAccountModeField({
 
       {mode === 'auto' && (
         <p className="text-[11px] leading-relaxed text-on-surface-variant">
-          سيُنشأ حساب دخول تلقائياً ببريد مُولَّد وكلمة مرور افتراضية من إعدادات النظام.
+          سيُنشأ حساب دخول ببريد مُولَّد. يمكن لمسؤول النظام تعيين كلمة المرور من إدارة المستخدمين.
         </p>
       )}
 

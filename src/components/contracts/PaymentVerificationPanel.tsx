@@ -58,7 +58,7 @@ export function PaymentVerificationPanel({ invoice, ledger }: PaymentVerificatio
   })
 
   const unlinked = ledger.confirmedPayments.filter(
-    (payment) => payment.installment_item_id == null && payment.status !== 'refunded' && payment.status !== 'void',
+    (payment) => payment.installment_item_id == null && !payment.active_installment_allocations?.length && Number(payment.amount) > 0 && payment.status !== 'refunded' && payment.status !== 'void' && payment.status !== 'voided',
   )
   const hasGap = ledger.legacyCredit > 0.009 || ledger.downPaymentUnverified > 0.009
 

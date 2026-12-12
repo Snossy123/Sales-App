@@ -38,7 +38,7 @@ const emptyForm = {
 }
 
 function branchAdministrationId(branch: Branch): number | '' {
-  return branch.administration_id ?? branch.department_id ?? ''
+  return branch.administration_id ?? ''
 }
 
 type BranchRow = Branch & { serial: number }

@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
+import { userCanPerform } from '../lib/access'
+import { useAuthStore } from '../stores/authStore'
 
 type SyncStatus = {
   mode: 'cloud' | 'branch'
@@ -10,6 +12,8 @@ type SyncStatus = {
   pending_operations?: number
   failed_operations?: number
   retry_attempts?: number
+  last_authorization_sync?: string | null
+  financial_writes_blocked?: boolean
 }
 
 type OutboxItem = {
@@ -85,6 +89,9 @@ type CloudPendingResponse = {
   feed_counts: Record<string, number>
   pending_changes: CloudChangeRow[]
   inbox: CloudInboxRow[]
+  failures?: Array<Pick<SyncFailure, 'id' | 'operation' | 'operation_uuid' | 'message' | 'created_at'> & {
+    amount?: string | number | null
+  }>
 }
 
 function formatDate(value?: string | null): string {
@@ -94,9 +101,12 @@ function formatDate(value?: string | null): string {
 
 export function SyncDebugPage() {
   const queryClient = useQueryClient()
+  const user = useAuthStore((state) => state.user)
+  const canReconcile = userCanPerform(user, 'installments.reconcile')
   const [selectedBranchId, setSelectedBranchId] = useState<number | ''>('')
   const [feedFilter, setFeedFilter] = useState<string>('')
   const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [settlement, setSettlement] = useState<{ id: number; paymentId: string; reason: string } | null>(null)
 
   const statusQuery = useQuery({
     queryKey: ['sync-status'],
@@ -139,8 +149,20 @@ export function SyncDebugPage() {
     },
   })
 
+  const settleMutation = useMutation({
+    mutationFn: async ({ id, paymentId, reason }: NonNullable<typeof settlement>) =>
+      api.post(`/sync/failures/${id}/resolve-collection`, { payment_id: Number(paymentId), reason }),
+    onSuccess: () => {
+      setSettlement(null)
+      void queryClient.invalidateQueries({ queryKey: ['sync-cloud-pending'] })
+    },
+  })
+
   if (statusQuery.isLoading) {
     return <div className="p-6 text-sm text-on-surface-variant">جاري تحميل حالة المزامنة…</div>
+  }
+  if (statusQuery.isError) {
+    return <p role="alert" className="p-6 text-error">{getErrorMessage(statusQuery.error)}</p>
   }
 
   if (mode === 'branch') {
@@ -151,6 +173,14 @@ export function SyncDebugPage() {
 
     return (
       <div className="space-y-6 p-4 sm:p-6">
+        {(outboxQuery.isError || retryMutation.isError || runSyncMutation.isError) && (
+          <p role="alert" className="text-error">{getErrorMessage(outboxQuery.error ?? retryMutation.error ?? runSyncMutation.error)}</p>
+        )}
+        {data?.status.financial_writes_blocked && (
+          <p role="status" className="rounded-lg bg-error-container p-3 text-on-error-container">
+            توقفت العمليات المالية حتى تتجدد صلاحيات الفرع. آخر مزامنة للصلاحيات: {formatDate(data.status.last_authorization_sync)}
+          </p>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold text-on-surface">تشخيص المزامنة (جهاز الفرع)</h1>
@@ -227,8 +257,8 @@ export function SyncDebugPage() {
                 </thead>
                 <tbody className="divide-y divide-outline-variant/60">
                   {items.map((item) => (
-                    <>
-                      <tr key={item.id} className="hover:bg-surface-container-low">
+                    <Fragment key={item.id}>
+                      <tr className="hover:bg-surface-container-low">
                         <td className="px-3 py-2 font-mono">{item.sequence}</td>
                         <td className="px-3 py-2">{item.module}</td>
                         <td className="px-3 py-2 font-medium">{item.operation}</td>
@@ -240,7 +270,7 @@ export function SyncDebugPage() {
                                 : 'bg-amber-500/15 text-amber-700'
                             }`}
                           >
-                            {item.status}
+                            {item.status === 'conflict' ? 'يتطلب مراجعة' : 'محفوظة في الفرع، بانتظار الاعتماد'}
                           </span>
                         </td>
                         <td className="px-3 py-2">{item.attempts}</td>
@@ -257,14 +287,14 @@ export function SyncDebugPage() {
                             >
                               {expandedId === item.id ? 'إخفاء' : 'تفاصيل'}
                             </button>
-                            <button
+                            {item.status === 'conflict' && <button
                               type="button"
                               disabled={retryMutation.isPending}
                               onClick={() => retryMutation.mutate(item.id)}
                               className="rounded border border-outline-variant px-2 py-0.5 hover:bg-surface-container"
                             >
-                              إعادة
-                            </button>
+                              إعادة المحاولة بعد التصحيح
+                            </button>}
                           </div>
                         </td>
                       </tr>
@@ -277,7 +307,7 @@ export function SyncDebugPage() {
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -321,9 +351,11 @@ export function SyncDebugPage() {
   const feedCounts = cloud?.feed_counts ?? {}
   const changes = (cloud?.pending_changes ?? []).filter((c) => !feedFilter || c.feed === feedFilter)
   const inbox = cloud?.inbox ?? []
+  const cloudFailures = cloud?.failures ?? []
 
   return (
     <div className="space-y-6 p-4 sm:p-6">
+      {cloudQuery.isError && <p role="alert" className="text-error">{getErrorMessage(cloudQuery.error)}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-on-surface">تشخيص المزامنة (السيرفر الأونلاين)</h1>
@@ -359,6 +391,51 @@ export function SyncDebugPage() {
           </button>
         </div>
       </div>
+
+      <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
+        <h2 className="mb-3 text-sm font-bold">تعارضات تحتاج مراجعة ({cloudFailures.length})</h2>
+        {cloudFailures.length === 0 ? (
+          <p className="text-sm text-on-surface-variant">لا توجد تعارضات مفتوحة لهذا الفرع.</p>
+        ) : (
+          <ul className="divide-y divide-outline-variant">
+            {cloudFailures.map((failure) => (
+              <li key={failure.id} className="space-y-2 py-3 text-sm">
+                <p>{failure.operation} · {formatDate(failure.created_at)}{failure.amount != null && ` · المبلغ ${failure.amount}`}</p>
+                <p className="text-error">{failure.message}</p>
+                <p className="break-all font-mono text-xs" dir="ltr">{failure.operation_uuid}</p>
+                {canReconcile && ['collect', 'external_collect'].includes(failure.operation) && (
+                  <button type="button" className="text-primary underline"
+                    onClick={() => { settleMutation.reset(); setSettlement({ id: failure.id, paymentId: '', reason: '' }) }}>
+                    ربط بقيد تحصيل تصحيحي
+                  </button>
+                )}
+                {settlement?.id === failure.id && (
+                  <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); settleMutation.mutate(settlement) }}>
+                    <label className="grid gap-1">
+                      معرّف قيد التحصيل
+                      <input required type="number" min={1} step={1} value={settlement.paymentId}
+                        className="rounded border border-outline-variant p-2"
+                        onChange={(event) => setSettlement({ ...settlement, paymentId: event.target.value })} />
+                    </label>
+                    <label className="grid gap-1">
+                      سبب التسوية
+                      <input required maxLength={1000} value={settlement.reason}
+                        className="rounded border border-outline-variant p-2"
+                        onChange={(event) => setSettlement({ ...settlement, reason: event.target.value })} />
+                    </label>
+                    <button type="submit" disabled={settleMutation.isPending || !settlement.reason.trim()} className="rounded bg-primary px-3 py-2 text-on-primary">
+                      تأكيد التسوية
+                    </button>
+                    <button type="button" onClick={() => setSettlement(null)} className="px-3 py-2">إلغاء</button>
+                    {settleMutation.isError && <p role="alert" className="w-full text-error">{getErrorMessage(settleMutation.error)}</p>}
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {settleMutation.isSuccess && <p role="status" className="mt-3 text-secondary">تم اعتماد التسوية. سيستلم الفرع النتيجة في المزامنة التالية.</p>}
+      </section>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4">

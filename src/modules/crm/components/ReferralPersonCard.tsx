@@ -274,7 +274,7 @@ export function ReferralPersonCard({
           <label className="mb-xs block text-sm font-medium text-on-surface">تسجيل المكالمة</label>
           <input
             type="file"
-            accept="audio/*"
+            accept=".mp3,.wav,.flac"
             onChange={(e) => onChange({ audio_file: e.target.files?.[0] ?? null })}
             className="block w-full text-[13px] text-on-surface file:me-3 file:rounded-[9px] file:border-0 file:bg-white file:px-3 file:py-2 file:text-[13px] file:font-semibold file:text-on-surface"
           />

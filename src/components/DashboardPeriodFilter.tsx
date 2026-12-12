@@ -17,6 +17,10 @@ export interface DashboardBranchOption {
 interface DashboardPeriodFilterProps {
   value: DashboardPeriod
   onChange: (period: DashboardPeriod) => void
+  administrationValue?: number | ''
+  onAdministrationChange?: (administrationId: number | '') => void
+  administrations?: DashboardBranchOption[]
+  showAdministrationFilter?: boolean
   branchValue?: number | ''
   onBranchChange?: (branchId: number | '') => void
   branches?: DashboardBranchOption[]
@@ -26,11 +30,41 @@ interface DashboardPeriodFilterProps {
 export function DashboardPeriodFilter({
   value,
   onChange,
+  administrationValue = '',
+  onAdministrationChange,
+  administrations = [],
+  showAdministrationFilter = false,
   branchValue = '',
   onBranchChange,
   branches = [],
   showBranchFilter = false,
 }: DashboardPeriodFilterProps) {
+  const selectedAdmin = administrations.find((a) => a.id === administrationValue)
+  const adminName =
+    selectedAdmin?.name_ar ||
+    selectedAdmin?.name ||
+    (administrationValue !== '' ? `#${administrationValue}` : '')
+
+  const selectedBranch = branches.find((b) => b.id === branchValue)
+  const branchName =
+    selectedBranch?.name_ar ||
+    selectedBranch?.name ||
+    (branchValue !== '' ? `#${branchValue}` : '')
+
+  const scopeLabel =
+    administrationValue === '' && branchValue === ''
+      ? showAdministrationFilter
+        ? 'عرض: كل الشركة'
+        : 'عرض: كل الفروع'
+      : administrationValue !== '' && branchValue === ''
+        ? `عرض: ${adminName} — كل الفروع`
+        : administrationValue !== '' && branchValue !== ''
+          ? `عرض: ${adminName} — ${branchName}`
+          : `عرض: ${branchName}`
+
+  const hasAdminSelect = Boolean(showAdministrationFilter && onAdministrationChange && administrations.length > 0)
+  const hasBranchSelect = Boolean(showBranchFilter && onBranchChange)
+
   return (
     <div
       data-tour="dashboard-period-filter"
@@ -56,24 +90,51 @@ export function DashboardPeriodFilter({
         </div>
       </div>
 
-      {showBranchFilter && onBranchChange ? (
+      {hasAdminSelect || hasBranchSelect ? (
         <div className="flex flex-wrap items-center gap-sm">
-          <label htmlFor="dashboard-branch-filter" className="text-xs font-medium text-on-surface-variant">
-            الفرع:
-          </label>
-          <select
-            id="dashboard-branch-filter"
-            value={branchValue === '' ? '' : String(branchValue)}
-            onChange={(e) => onBranchChange(e.target.value ? Number(e.target.value) : '')}
-            className="min-w-[10rem] rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-1.5 text-xs font-medium text-on-surface"
+          <span className="text-xs font-medium text-on-surface-variant">نطاق العرض:</span>
+          {hasAdminSelect && onAdministrationChange ? (
+            <select
+              id="dashboard-administration-filter"
+              aria-label="الإدارة"
+              value={administrationValue === '' ? '' : String(administrationValue)}
+              onChange={(e) => onAdministrationChange(e.target.value ? Number(e.target.value) : '')}
+              title="يصفّي إحصائيات لوحة التحكم حسب الإدارة بشكل مستقل عن الإدارة النشطة في الشريط العلوي"
+              className="min-w-[9.5rem] rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-1.5 text-xs font-medium text-on-surface"
+            >
+              <option value="">كل الإدارات</option>
+              {administrations.map((admin) => (
+                <option key={admin.id} value={admin.id}>
+                  {admin.name_ar || admin.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          {hasBranchSelect && onBranchChange ? (
+            <select
+              id="dashboard-branch-filter"
+              aria-label="الفرع"
+              value={branchValue === '' ? '' : String(branchValue)}
+              onChange={(e) => onBranchChange(e.target.value ? Number(e.target.value) : '')}
+              title="يصفّي إحصائيات لوحة التحكم فقط بشكل مستقل عن فرع العمل النشط في الشريط العلوي"
+              className="min-w-[10rem] rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-1.5 text-xs font-medium text-on-surface"
+            >
+              <option value="">{administrationValue !== '' ? 'كل فروع الإدارة' : 'كل الفروع'}</option>
+              {branches.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name_ar || branch.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          <span
+            title="نطاق عرض إحصائيات لوحة التحكم — يصفّي بيانات اللوحة بشكل مستقل عن فرع العمل النشط في الشريط العلوي"
+            className="inline-flex items-center rounded-full border border-outline-variant bg-surface-container-low px-2.5 py-0.5 text-[11px] font-medium text-on-surface-variant"
           >
-            <option value="">كل الفروع</option>
-            {branches.map((branch) => (
-              <option key={branch.id} value={branch.id}>
-                {branch.name_ar || branch.name}
-              </option>
-            ))}
-          </select>
+            {scopeLabel}
+          </span>
         </div>
       ) : null}
     </div>
@@ -108,4 +169,23 @@ export function invoicesLabelForPeriod(period: DashboardPeriod): string {
     case 'all':
       return 'إجمالي العقود'
   }
+}
+
+export function recentInvoicesTitleForPeriod(period: DashboardPeriod): string {
+  switch (period) {
+    case 'day':
+      return 'آخر عقود اليوم'
+    case 'week':
+      return 'آخر عقود الأسبوع'
+    case 'month':
+      return 'آخر عقود الشهر'
+    case 'year':
+      return 'آخر عقود السنة'
+    case 'all':
+      return 'آخر العقود'
+  }
+}
+
+export function recentInvoicesEmptyForPeriod(period: DashboardPeriod): string {
+  return period === 'all' ? 'لا توجد عقود' : 'لا توجد عقود خلال هذه الفترة'
 }

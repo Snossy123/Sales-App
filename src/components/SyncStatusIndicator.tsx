@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
+import { canAccessRoute } from '../lib/permissions'
+import { useAuthStore } from '../stores/authStore'
 
 type SyncStatus = {
   mode: 'cloud' | 'branch'
@@ -9,9 +11,12 @@ type SyncStatus = {
   pending_operations?: number
   failed_operations?: number
   cloud_reachable?: boolean
+  financial_writes_blocked?: boolean
 }
 
 export function SyncStatusIndicator() {
+  const user = useAuthStore((state) => state.user)
+  const canViewDebug = canAccessRoute('/sync-debug', user)
   const query = useQuery({
     queryKey: ['sync-status'],
     queryFn: async () => (await api.get<SyncStatus>('/sync/status')).data,
@@ -44,20 +49,36 @@ export function SyncStatusIndicator() {
     ? new Date(status.last_successful_sync).toLocaleString('ar-EG')
     : 'لا توجد مزامنة ناجحة بعد'
 
+  const dot = (
+    <>
+      {isBlinking && (
+        <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${dotColor}`} />
+      )}
+      <span className={`relative inline-flex h-3 w-3 rounded-full ${dotColor}`} />
+    </>
+  )
+
   return (
     <div className="group relative flex items-center" tabIndex={0}>
-      <Link
-        to="/sync-debug"
-        className="relative flex h-3 w-3 cursor-pointer"
-        aria-label={status.status}
-      >
-        {isBlinking && (
-          <span
-            className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 ${dotColor}`}
-          />
-        )}
-        <span className={`relative inline-flex h-3 w-3 rounded-full ${dotColor}`} />
-      </Link>
+      {canViewDebug ? (
+        <Link to="/sync-debug" className="relative flex h-3 w-3" aria-label={status.status}>
+          {dot}
+        </Link>
+      ) : (
+        <span className="relative flex h-3 w-3" role="img" aria-label={status.status}>
+          {dot}
+        </span>
+      )}
+
+      <span role="status" className="ms-2 text-xs">
+        {status.financial_writes_blocked
+          ? 'الكتابة المالية متوقفة'
+          : (status.failed_operations ?? 0) > 0
+            ? 'عمليات محفوظة في الفرع تحتاج مراجعة'
+            : (status.pending_operations ?? 0) > 0
+              ? 'محفوظة في الفرع، بانتظار الاعتماد'
+              : ''}
+      </span>
 
       <div className="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-64 rounded-xl border border-outline-variant bg-surface-container-lowest p-3 text-xs shadow-lg group-hover:block group-focus-within:block">
         <div className="mb-1.5 flex items-center gap-2">

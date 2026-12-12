@@ -2,33 +2,19 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
-import type { Administration, Department, PaginatedResponse } from '../api/types'
+import type { Administration, PaginatedResponse } from '../api/types'
 import { AsyncState } from '../components/AsyncState'
-import { ChartCard } from '../components/ChartCard'
-import { CollapsibleSection } from '../components/CollapsibleSection'
 import { DataTable } from '../components/DataTable'
-import { DistributeStockModal } from '../components/DistributeStockModal'
-import { AddStockForm } from '../components/AddStockForm'
 import { FilterBar } from '../components/FilterBar'
 import { Icon } from '../components/Icon'
-import { InsightBanner } from '../components/InsightBanner'
-import { KpiCard } from '../components/KpiCard'
 import { Modal } from '../components/Modal'
 import { PageHeader } from '../components/PageHeader'
 import { Pagination } from '../components/Pagination'
 import { StatusBadge } from '../components/StatusBadge'
 import { ToastBanner } from '../components/ToastBanner'
-import { BarChartPanel } from '../components/charts/BarChartPanel'
-import { DonutChartPanel } from '../components/charts/DonutChartPanel'
-import {
-  computeDepartmentBarData,
-  computeDepartmentDonutData,
-  computeDepartmentInsights,
-  computeDepartmentKpis,
-  filterDepartments,
-} from '../lib/pageStats'
+import { filterDepartments } from '../lib/pageStats'
 
-type Panel = 'create' | 'edit' | 'addStock' | 'delete' | null
+type Panel = 'create' | 'edit' | 'delete' | null
 
 const emptyForm = { name_ar: '', address: '', phone: '', is_active: true }
 const PER_PAGE = 10
@@ -39,12 +25,9 @@ export function DepartmentsPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [panel, setPanel] = useState<Panel>(null)
-  const [distributeOpen, setDistributeOpen] = useState(false)
   const [successToast, setSuccessToast] = useState('')
   const [editId, setEditId] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Administration | null>(null)
-  const [deleteBranchesToo, setDeleteBranchesToo] = useState(false)
-  const [clearCentralInventoryToo, setClearCentralInventoryToo] = useState(false)
   const [form, setForm] = useState(emptyForm)
 
   const allQuery = useQuery({
@@ -57,25 +40,6 @@ export function DepartmentsPage() {
     },
   })
 
-  const deleteInfoQuery = useQuery({
-    queryKey: ['administrations', 'delete-modal', deleteTarget?.id],
-    queryFn: async () => {
-      const { data } = await api.get<Administration>(`/administrations/${deleteTarget!.id}`)
-      return data
-    },
-    enabled: panel === 'delete' && deleteTarget != null,
-  })
-
-  const deleteBlockers = deleteInfoQuery.data?.deletion_blockers
-  const deleteBranchCount = deleteBlockers?.branch_count ?? 0
-  const centralInventoryClearable = deleteBlockers?.central_inventory_clearable ?? 0
-  const centralInventoryLocked = deleteBlockers?.central_inventory_locked ?? 0
-  const requiresBranchDelete = deleteBranchCount > 0
-  const requiresCentralInventoryClear = centralInventoryClearable > 0
-  const canConfirmDelete = !deleteInfoQuery.isLoading
-    && (!requiresBranchDelete || deleteBranchesToo)
-    && (!requiresCentralInventoryClear || clearCentralInventoryToo)
-
   const filtered = useMemo(
     () => filterDepartments(allQuery.data ?? [], search, statusFilter),
     [allQuery.data, search, statusFilter],
@@ -87,15 +51,7 @@ export function DepartmentsPage() {
   }, [filtered, page])
 
   const lastPage = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
-  const kpis = useMemo(() => computeDepartmentKpis(filtered), [filtered])
-  const barData = useMemo(() => computeDepartmentBarData(filtered), [filtered])
-  const donutData = useMemo(() => computeDepartmentDonutData(filtered), [filtered])
-  const insights = useMemo(() => computeDepartmentInsights(filtered), [filtered])
   const hasFilters = Boolean(search || statusFilter)
-
-  const analyticsSummary = hasFilters
-    ? `${filtered.length} نتيجة`
-    : '4 مؤشرات'
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['administrations'] })
@@ -110,8 +66,6 @@ export function DepartmentsPage() {
     setPanel(null)
     setEditId(null)
     setDeleteTarget(null)
-    setDeleteBranchesToo(false)
-    setClearCentralInventoryToo(false)
     setForm(emptyForm)
   }
 
@@ -133,26 +87,13 @@ export function DepartmentsPage() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: async ({
-      id,
-      deleteBranches,
-      clearCentralInventory,
-    }: {
-      id: number
-      deleteBranches: boolean
-      clearCentralInventory: boolean
-    }) => {
-      await api.delete(`/administrations/${id}`, {
-        params: {
-          delete_branches: deleteBranches ? 1 : 0,
-          clear_central_inventory: clearCentralInventory ? 1 : 0,
-        },
-      })
+    mutationFn: async (id: number) => {
+      await api.delete(`/administrations/${id}`)
     },
     onSuccess: () => {
       invalidate()
       closePanel()
-      setSuccessToast('تم حذف الإدارة')
+      setSuccessToast('تمت أرشفة الإدارة')
     },
   })
 
@@ -180,80 +121,20 @@ export function DepartmentsPage() {
         title="الإدارات"
         subtitle="إدارة المخزون المركزي وتوزيعه على الفروع"
         actions={
-          <>
-            <button
-              type="button"
-              onClick={() => { setPanel('create'); setForm(emptyForm); setEditId(null) }}
-              className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary"
-            >
-              <Icon name="add" size={18} />
-              إضافة إدارة
-            </button>
-            <button
-              type="button"
-              onClick={() => setPanel('addStock')}
-              className="flex items-center gap-xs rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm text-sm"
-            >
-              <Icon name="inventory_2" size={18} />
-              إضافة كمية
-            </button>
-            <button
-              type="button"
-              onClick={() => setDistributeOpen(true)}
-              className="flex items-center gap-xs rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm text-sm"
-            >
-              <Icon name="swap_horiz" size={18} />
-              توزيع على فرع
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => { setPanel('create'); setForm(emptyForm); setEditId(null) }}
+            className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary"
+          >
+            <Icon name="add" size={18} />
+            إضافة إدارة
+          </button>
         }
       />
 
       {successToast && (
         <ToastBanner message={successToast} onDismiss={() => setSuccessToast('')} />
       )}
-
-      <CollapsibleSection
-        title="التحليلات والرسوم البيانية"
-        summary={analyticsSummary}
-        isLoading={allQuery.isLoading}
-      >
-        {!allQuery.isLoading && allQuery.data && (
-          <>
-            <div className="mb-md grid grid-cols-1 gap-md sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard label="إدارات نشطة" value={kpis.activeCount} icon="domain" />
-              <KpiCard label="إجمالي المخزون" value={kpis.totalStock} icon="inventory_2" />
-              <KpiCard label="إجمالي المعلق" value={kpis.totalPending} icon="pending" />
-              <KpiCard label="إجمالي الموزّع" value={kpis.totalDistributed} icon="local_shipping" />
-            </div>
-
-            <div className="mb-md grid grid-cols-1 gap-md lg:grid-cols-2">
-              <ChartCard title="مخزون كل إدارة" subtitle="إجمالي / معلق / موزّع">
-                <BarChartPanel
-                  data={barData}
-                  xKey="name"
-                  series={[
-                    { key: 'quantity', label: 'إجمالي', color: 'var(--color-chart-1)' },
-                    { key: 'pending', label: 'معلق', color: 'var(--color-chart-3)' },
-                    { key: 'distributed', label: 'موزّع', color: 'var(--color-chart-2)' },
-                  ]}
-                />
-              </ChartCard>
-              <ChartCard title="نسبة التوزيع" subtitle="موزّع مقابل معلق">
-                <DonutChartPanel data={donutData} />
-              </ChartCard>
-            </div>
-
-            {insights.length > 0 && (
-              <div className="space-y-md">
-                {insights.map((insight) => (
-                  <InsightBanner key={insight.message} message={insight.message} variant={insight.variant} />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </CollapsibleSection>
 
       <FilterBar
         search={search}
@@ -307,13 +188,11 @@ export function DepartmentsPage() {
                     type="button"
                     onClick={() => {
                       setDeleteTarget(row as Administration)
-                      setDeleteBranchesToo(false)
-                      setClearCentralInventoryToo(false)
                       setPanel('delete')
                     }}
                     className="text-sm text-error hover:underline"
                   >
-                    حذف
+                    أرشفة
                   </button>
                 </div>
               ),
@@ -380,80 +259,21 @@ export function DepartmentsPage() {
         </form>
       </Modal>
 
-      <Modal open={panel === 'addStock'} onClose={closePanel} title="إضافة كمية للإدارة">
-        <AddStockForm
-          departments={(allQuery.data ?? []) as Department[]}
-          submitLabel="إضافة للإدارة"
-          showCancel
-          onCancel={closePanel}
-          onSuccess={() => {
-            invalidate()
-            closePanel()
-            setSuccessToast('تمت إضافة الكمية للإدارة')
-          }}
-        />
-      </Modal>
-
-      <DistributeStockModal
-        open={distributeOpen}
-        onClose={() => setDistributeOpen(false)}
-        departments={(allQuery.data ?? []) as Department[]}
-        onSuccess={() => setSuccessToast('تم التوزيع على الفرع')}
-      />
-
-      <Modal open={panel === 'delete'} onClose={closePanel} title="تأكيد الحذف" size="sm">
+      <Modal open={panel === 'delete'} onClose={closePanel} title="تأكيد الأرشفة" size="sm">
         <p className="mb-md text-sm text-on-surface-variant">
-          هل تريد حذف إدارة &quot;{deleteTarget?.name_ar || deleteTarget?.name}&quot;؟ لا يمكن التراجع.
+          ستُعطّل إدارة &quot;{deleteTarget?.name_ar || deleteTarget?.name}&quot; وفروعها ومخازنها، مع الاحتفاظ بالمخزون والسجلات.
         </p>
-        {deleteInfoQuery.isLoading && (
-          <p className="mb-md text-sm text-on-surface-variant">جاري التحقق من المتطلبات...</p>
-        )}
-        {requiresBranchDelete && (
-          <label className="mb-md flex items-start gap-xs text-sm">
-            <input
-              type="checkbox"
-              checked={deleteBranchesToo}
-              onChange={(e) => setDeleteBranchesToo(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              حذف {deleteBranchCount} {deleteBranchCount === 1 ? 'فرع مرتبط' : 'فروع مرتبطة'} بهذه الإدارة
-            </span>
-          </label>
-        )}
-        {requiresCentralInventoryClear && (
-          <label className="mb-md flex items-start gap-xs text-sm">
-            <input
-              type="checkbox"
-              checked={clearCentralInventoryToo}
-              onChange={(e) => setClearCentralInventoryToo(e.target.checked)}
-              className="mt-0.5"
-            />
-            <span>
-              حذف {centralInventoryClearable} {centralInventoryClearable === 1 ? 'وحدة' : 'وحدات'} من المخزون المركزي
-            </span>
-          </label>
-        )}
-        {centralInventoryLocked > 0 && (
-          <p className="mb-md text-sm text-error">
-            لا يمكن الحذف: يوجد {centralInventoryLocked} {centralInventoryLocked === 1 ? 'وحدة' : 'وحدات'} مباعة أو قيد النقل في المخزون المركزي.
-          </p>
-        )}
         {deleteMutation.isError && (
-          <p className="mb-sm text-sm text-error">{getErrorMessage(deleteMutation.error)}</p>
+          <p role="alert" className="mb-sm text-sm text-error">{getErrorMessage(deleteMutation.error)}</p>
         )}
         <div className="flex gap-sm">
           <button
             type="button"
-            disabled={deleteMutation.isPending || !canConfirmDelete || centralInventoryLocked > 0}
-            onClick={() => deleteTarget && deleteMutation.mutate({
-              id: deleteTarget.id,
-              deleteBranches: deleteBranchesToo,
-              clearCentralInventory: clearCentralInventoryToo,
-            })}
+            disabled={deleteMutation.isPending || !deleteTarget}
+            onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
             className="rounded-lg bg-error px-md py-2 text-sm font-bold text-on-primary disabled:opacity-50"
           >
-            {deleteMutation.isPending ? 'جاري الحذف...' : 'حذف'}
+            {deleteMutation.isPending ? 'جارٍ الأرشفة...' : 'أرشفة'}
           </button>
           <button type="button" onClick={closePanel} className="rounded-lg border px-md py-2 text-sm">إلغاء</button>
         </div>

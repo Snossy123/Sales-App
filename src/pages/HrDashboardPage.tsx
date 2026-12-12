@@ -17,7 +17,7 @@ export function HrDashboardPage() {
     queryFn: async () => {
       const params = mergeScopedListParams(user, {
         per_page: 100,
-        include: 'branch,department',
+        include: 'branch,section',
       })
 
       const { data } = await api.get<PaginatedResponse<Employee>>('/employees', {
@@ -58,7 +58,7 @@ export function HrDashboardPage() {
               key: 'department',
               header: 'القسم',
               render: (row) =>
-                row.department?.name_ar || row.department?.name || '—',
+                row.section?.name_ar || row.section?.name || '—',
             },
             {
               key: 'salary',

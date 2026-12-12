@@ -76,7 +76,7 @@ const emptyEmployeeForm = {
   hrm_job_id: '' as number | '',
   salary: '',
   branch_id: '' as number | '',
-  department_id: '' as number | '',
+  section_id: '' as number | '',
   status: 'active',
 }
 
@@ -116,7 +116,7 @@ export function HrmEmployeesPage() {
     queryKey: ['employees'],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<Employee>>('/employees', {
-        params: { per_page: 100, include: 'branch,department,job,user' },
+        params: { per_page: 100, include: 'branch,section,job,user' },
       })
       return data.data
     },
@@ -136,7 +136,7 @@ export function HrmEmployeesPage() {
     queryFn: async () => {
       const params: Record<string, string | number> = { per_page: 100 }
       if (employeeForm.branch_id) params['filter[branch_id]'] = Number(employeeForm.branch_id)
-      const { data } = await api.get<PaginatedResponse<Department>>('/departments', { params })
+      const { data } = await api.get<PaginatedResponse<Department>>('/sections', { params })
       return data.data
     },
     enabled: modalOpen && Boolean(employeeForm.branch_id),
@@ -145,7 +145,7 @@ export function HrmEmployeesPage() {
   const jobsQuery = useQuery({
     queryKey: ['hrm', 'jobs', 'hrm-employees'],
     queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<HrmJob>>('/hrm/jobs', {
+      const { data } = await api.get<PaginatedResponse<HrmJob>>('/hrm/jobs/options', {
         params: { per_page: 100, 'filter[status]': 'active' },
       })
       return data.data
@@ -189,7 +189,7 @@ export function HrmEmployeesPage() {
     queryFn: async () => {
       const params: Record<string, string | number> = { per_page: 100 }
       if (userForm.branch_id) params['filter[branch_id]'] = Number(userForm.branch_id)
-      const { data } = await api.get<PaginatedResponse<Section>>('/departments', { params })
+      const { data } = await api.get<PaginatedResponse<Section>>('/sections', { params })
       return data.data
     },
     enabled: modalOpen && isCreateMode && createEntryType === 'user' && Boolean(userForm.branch_id),
@@ -220,7 +220,7 @@ export function HrmEmployeesPage() {
         hrm_job_id: employeeForm.hrm_job_id ? Number(employeeForm.hrm_job_id) : null,
         salary: employeeForm.salary ? Number(employeeForm.salary) : undefined,
         branch_id: employeeForm.branch_id ? Number(employeeForm.branch_id) : undefined,
-        department_id: employeeForm.department_id ? Number(employeeForm.department_id) : undefined,
+        section_id: employeeForm.section_id ? Number(employeeForm.section_id) : undefined,
         status: employeeForm.status,
       }
       if (editId) {
@@ -283,7 +283,7 @@ export function HrmEmployeesPage() {
     setEmployeeForm((current) => ({
       ...current,
       branch_id: branchId,
-      department_id: '',
+      section_id: '',
     }))
   }
 
@@ -302,7 +302,7 @@ export function HrmEmployeesPage() {
       linked_user_id: userId,
       name: user?.name ?? (userId ? current.name : ''),
       branch_id: user?.branch_id ?? current.branch_id,
-      department_id: user?.section_id ?? current.department_id,
+      section_id: user?.section_id ?? current.section_id,
     }))
   }
 
@@ -318,7 +318,7 @@ export function HrmEmployeesPage() {
       hrm_job_id: emp.hrm_job_id ?? '',
       salary: emp.salary != null ? String(emp.salary) : '',
       branch_id: emp.branch_id ?? '',
-      department_id: emp.department_id ?? '',
+      section_id: emp.section_id ?? '',
       status: emp.status,
     })
   }
@@ -418,8 +418,8 @@ export function HrmEmployeesPage() {
         {(branchesQuery.data ?? []).map((b) => <option key={b.id} value={b.id}>{b.name_ar ?? b.name}</option>)}
       </select>
       <select
-        value={employeeForm.department_id}
-        onChange={(e) => setEmployeeForm({ ...employeeForm, department_id: e.target.value ? Number(e.target.value) : '' })}
+        value={employeeForm.section_id}
+        onChange={(e) => setEmployeeForm({ ...employeeForm, section_id: e.target.value ? Number(e.target.value) : '' })}
         disabled={!employeeForm.branch_id}
         className={inputClass}
       >

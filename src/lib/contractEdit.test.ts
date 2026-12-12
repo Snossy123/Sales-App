@@ -49,9 +49,9 @@ describe('contractEdit', () => {
     expect(canEditContract(user(), invoice('pending'))).toBe(false)
   })
 
-  it('allows pending and rejected for admin demo roles without the permission', () => {
-    expect(canEditContract(user({ demo_role: 'admin' }), invoice('pending'))).toBe(true)
-    expect(canEditContract(user({ demo_role: 'super_admin' }), invoice('rejected'))).toBe(true)
+  it('requires the edit grant for scoped managers and allows system admins', () => {
+    expect(canEditContract(user({ demo_role: 'admin' }), invoice('pending'))).toBe(false)
+    expect(canEditContract(user({ roles: [{ id: 1, name: 'Admin' }] }), invoice('rejected'))).toBe(true)
   })
 
   it('requires edit-after-review once the invoice is approved', () => {
@@ -59,7 +59,7 @@ describe('contractEdit', () => {
     const after = user({ permissions: ['review.edit_after_review'] })
     expect(canEditContract(beforeOnly, invoice('approved'))).toBe(false)
     expect(canEditContract(after, invoice('approved'))).toBe(true)
-    expect(canEditContract(user({ demo_role: 'admin' }), invoice('approved'))).toBe(true)
+    expect(canEditContract(user({ demo_role: 'admin' }), invoice('approved'))).toBe(false)
   })
 
   it('denies unknown review statuses', () => {
@@ -69,7 +69,7 @@ describe('contractEdit', () => {
   })
 
   it('shows cash-to-installment only for editable cash contracts', () => {
-    const admin = user({ demo_role: 'admin' })
+    const admin = user({ roles: [{ id: 1, name: 'Admin' }] })
     expect(canConvertCashToInstallment(admin, invoice('pending'))).toBe(true)
     expect(canConvertCashToInstallment(admin, invoice('pending', { payment_term: 'installment' }))).toBe(
       false,

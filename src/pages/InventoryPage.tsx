@@ -96,7 +96,7 @@ export function InventoryPage() {
     queryKey: ['inventory', 'overview', deptFilter],
     queryFn: async () => {
       const params: Record<string, string | number> = { per_page: 100 }
-      if (deptFilter) params['filter[department_id]'] = Number(deptFilter)
+      if (deptFilter) params['filter[administration_id]'] = Number(deptFilter)
       const { data } = await api.get<PaginatedResponse<InventoryOverviewRow>>('/inventory/overview', {
         params,
       })
@@ -310,18 +310,18 @@ export function InventoryPage() {
         <DataTable<InventoryOverviewRow & Record<string, unknown>>
           data={paginated as (InventoryOverviewRow & Record<string, unknown>)[]}
           keyExtractor={(row) =>
-            row.row_type === 'department_pending'
-              ? `pending-${row.department_id}`
+            row.row_type === 'administration_pending'
+              ? `pending-${row.administration_id}`
               : `branch-${row.branch_id}`
           }
           emptyMessage={hasFilters ? 'لا توجد نتائج مطابقة للفلاتر' : 'لا توجد بيانات'}
           columns={[
-            { key: 'department_name_ar', header: 'الإدارة' },
+            { key: 'administration_name_ar', header: 'الإدارة' },
             {
               key: 'branch_name_ar',
               header: 'الفرع',
               render: (row) =>
-                row.row_type === 'department_pending' ? (
+                row.row_type === 'administration_pending' ? (
                   <span className="font-medium text-tertiary">— (معلق)</span>
                 ) : (
                   (row.branch_name_ar as string) || '—'
@@ -337,8 +337,8 @@ export function InventoryPage() {
               key: 'actions',
               header: 'إجراءات',
               render: (row) => {
-                if (row.row_type === 'department_pending') {
-                  const deptId = row.department_id as number
+                if (row.row_type === 'administration_pending') {
+                  const deptId = row.administration_id as number
                   return (
                     <div className="flex flex-wrap gap-sm">
                       {canDistribute && (
@@ -360,7 +360,7 @@ export function InventoryPage() {
                   )
                 }
                 if (row.row_type === 'branch') {
-                  const deptId = row.department_id as number
+                  const deptId = row.administration_id as number
                   const branchId = row.branch_id as number
                   const available = row.available as number
                   return (

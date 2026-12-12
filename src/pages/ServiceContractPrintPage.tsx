@@ -21,11 +21,7 @@ export function ServiceContractPrintPage() {
   const query = useQuery({
     queryKey: ['sales-invoice', 'service-contract-print', invoiceId],
     queryFn: async () => {
-      const { data } = await api.get<SalesInvoice>(`/sales-invoices/${invoiceId}`, {
-        params: {
-          include: 'customer,branch,technician,lines.service,lines.technician,lines.productUnit,installmentPlan.items,installmentPlans.items,paymentTransactions',
-        },
-      })
+      const { data } = await api.get<SalesInvoice>(`/sales-invoices/${invoiceId}/print-data`)
       return data
     },
     enabled: Number.isFinite(invoiceId) && invoiceId > 0,

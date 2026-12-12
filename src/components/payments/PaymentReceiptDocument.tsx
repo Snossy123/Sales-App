@@ -100,7 +100,16 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
           <dt>الفاتورة</dt>
           <dd dir="ltr">{payment.sales_invoice?.invoice_number ?? '—'}</dd>
         </div>
-        {installmentNumber != null ? (
+        {payment.active_installment_allocations?.length ? (
+          <div className="pr-row">
+            <dt>توزيع المبلغ على الأقساط</dt>
+            <dd>{payment.active_installment_allocations.map((allocation) => (
+              <div key={allocation.id}>
+                #{allocation.installment_item?.sequence ?? '—'} · {(Number(allocation.principal) + Number(allocation.late_fee)).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+              </div>
+            ))}</dd>
+          </div>
+        ) : installmentNumber != null ? (
           <div className="pr-row">
             <dt>القسط</dt>
             <dd>#{installmentNumber}</dd>

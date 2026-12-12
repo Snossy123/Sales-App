@@ -40,7 +40,7 @@ function deptName(d: Department) {
 export function computeDepartmentKpis(departments: Department[]): DepartmentKpis {
   return departments.reduce(
     (acc, d) => {
-      const stock = d.department_stock
+      const stock = d.administration_stock
       if (d.is_active !== false) acc.activeCount++
       acc.totalStock += stock?.quantity ?? 0
       acc.totalPending += stock?.pending ?? 0
@@ -54,9 +54,9 @@ export function computeDepartmentKpis(departments: Department[]): DepartmentKpis
 export function computeDepartmentBarData(departments: Department[]) {
   return departments.map((d) => ({
     name: deptName(d),
-    quantity: d.department_stock?.quantity ?? 0,
-    pending: d.department_stock?.pending ?? 0,
-    distributed: d.department_stock?.distributed ?? 0,
+    quantity: d.administration_stock?.quantity ?? 0,
+    pending: d.administration_stock?.pending ?? 0,
+    distributed: d.administration_stock?.distributed ?? 0,
   }))
 }
 
@@ -71,33 +71,33 @@ export function computeDepartmentDonutData(departments: Department[]): DonutSlic
 export function computeDepartmentInsights(departments: Department[]): PageInsight[] {
   const insights: PageInsight[] = []
   const withPending = departments
-    .filter((d) => (d.department_stock?.pending ?? 0) > 0)
-    .sort((a, b) => (b.department_stock?.pending ?? 0) - (a.department_stock?.pending ?? 0))
+    .filter((d) => (d.administration_stock?.pending ?? 0) > 0)
+    .sort((a, b) => (b.administration_stock?.pending ?? 0) - (a.administration_stock?.pending ?? 0))
 
   if (withPending.length > 0) {
     const top = withPending[0]
     insights.push({
-      message: `أعلى مخزون معلق: ${deptName(top)} — ${top.department_stock?.pending ?? 0} وحدة بانتظار التوزيع`,
+      message: `أعلى مخزون معلق: ${deptName(top)} — ${top.administration_stock?.pending ?? 0} وحدة بانتظار التوزيع`,
       variant: 'warning',
     })
   }
 
   const lowDist = departments
     .filter((d) => {
-      const qty = d.department_stock?.quantity ?? 0
-      const dist = d.department_stock?.distributed ?? 0
+      const qty = d.administration_stock?.quantity ?? 0
+      const dist = d.administration_stock?.distributed ?? 0
       return qty > 0 && dist / qty < 0.5
     })
     .sort((a, b) => {
-      const ratioA = (a.department_stock?.distributed ?? 0) / (a.department_stock?.quantity ?? 1)
-      const ratioB = (b.department_stock?.distributed ?? 0) / (b.department_stock?.quantity ?? 1)
+      const ratioA = (a.administration_stock?.distributed ?? 0) / (a.administration_stock?.quantity ?? 1)
+      const ratioB = (b.administration_stock?.distributed ?? 0) / (b.administration_stock?.quantity ?? 1)
       return ratioA - ratioB
     })
 
-  if (lowDist.length > 0 && (lowDist[0].department_stock?.pending ?? 0) > 0) {
+  if (lowDist.length > 0 && (lowDist[0].administration_stock?.pending ?? 0) > 0) {
     const d = lowDist[0]
     const pct = Math.round(
-      ((d.department_stock?.distributed ?? 0) / (d.department_stock?.quantity ?? 1)) * 100,
+      ((d.administration_stock?.distributed ?? 0) / (d.administration_stock?.quantity ?? 1)) * 100,
     )
     insights.push({
       message: `نسبة توزيع منخفضة في ${deptName(d)} — ${pct}% فقط من المخزون موزّع`,
@@ -129,7 +129,7 @@ export function filterDepartments(
 export function computeBranchKpis(branches: Branch[]): BranchKpis {
   const active = branches.filter((b) => b.is_active !== false).length
   const deptIds = new Set(
-    branches.map((b) => b.administration_id ?? b.department_id).filter(Boolean),
+    branches.map((b) => b.administration_id).filter(Boolean),
   )
   return {
     total: branches.length,
@@ -204,14 +204,14 @@ export function filterBranches(
 
 export function inventoryRowAvailable(row: InventoryOverviewRow): number {
   if (typeof row.available === 'number') return row.available
-  if (row.row_type === 'department_pending') return row.quantity
+  if (row.row_type === 'administration_pending') return row.quantity
   return Math.max(0, row.quantity - row.reserved)
 }
 
 export function computeInventoryKpis(rows: InventoryOverviewRow[]): InventoryKpis {
   return rows.reduce(
     (acc, r) => {
-      if (r.row_type === 'department_pending') {
+      if (r.row_type === 'administration_pending') {
         acc.totalPending += inventoryRowAvailable(r)
       } else {
         acc.totalAvailable += inventoryRowAvailable(r)
@@ -234,8 +234,8 @@ export function computeInventoryBranchStackData(rows: InventoryOverviewRow[]) {
 export function computeInventoryDeptDonutData(rows: InventoryOverviewRow[]): DonutSlice[] {
   const byDept = new Map<string, number>()
   for (const r of rows) {
-    if (r.row_type === 'department_pending') continue
-    const name = r.department_name_ar
+    if (r.row_type === 'administration_pending') continue
+    const name = r.administration_name_ar
     byDept.set(name, (byDept.get(name) ?? 0) + inventoryRowAvailable(r))
   }
   return Array.from(byDept.entries()).map(([label, value], i) => ({
@@ -249,9 +249,9 @@ export function computeInventoryInsights(rows: InventoryOverviewRow[]): PageInsi
   const insights: PageInsight[] = []
   const branchRows = rows.filter((r) => r.row_type === 'branch')
 
-  if (rows.some((r) => r.row_type === 'department_pending')) {
+  if (rows.some((r) => r.row_type === 'administration_pending')) {
     const pending = rows
-      .filter((r) => r.row_type === 'department_pending')
+      .filter((r) => r.row_type === 'administration_pending')
       .reduce((s, r) => s + inventoryRowAvailable(r), 0)
     insights.push({
       message: `يوجد ${pending} وحدة معلقة بانتظار التوزيع على الفروع`,
@@ -280,11 +280,11 @@ export function filterInventoryRows(
 ): InventoryOverviewRow[] {
   const q = branchSearch.trim().toLowerCase()
   return rows.filter((r) => {
-    if (rowType === 'pending' && r.row_type !== 'department_pending') return false
+    if (rowType === 'pending' && r.row_type !== 'administration_pending') return false
     if (rowType === 'branch' && r.row_type !== 'branch') return false
     if (!q) return true
-    if (r.row_type === 'department_pending') {
-      return r.department_name_ar.toLowerCase().includes(q)
+    if (r.row_type === 'administration_pending') {
+      return r.administration_name_ar.toLowerCase().includes(q)
     }
     return (r.branch_name_ar ?? '').toLowerCase().includes(q)
   })
@@ -293,8 +293,8 @@ export function filterInventoryRows(
 export function computeDashboardStockBarData(departments: Department[]) {
   return departments.map((d) => ({
     name: deptName(d),
-    quantity: d.department_stock?.quantity ?? 0,
-    pending: d.department_stock?.pending ?? 0,
+    quantity: d.administration_stock?.quantity ?? 0,
+    pending: d.administration_stock?.pending ?? 0,
   }))
 }
 
@@ -302,10 +302,10 @@ export function computeDashboardStockBarFromOverview(rows: InventoryOverviewRow[
   const byDept = new Map<string, { quantity: number; pending: number }>()
 
   for (const row of rows) {
-    const name = row.department_name_ar || '—'
+    const name = row.administration_name_ar || '—'
     const current = byDept.get(name) ?? { quantity: 0, pending: 0 }
 
-    if (row.row_type === 'department_pending') {
+    if (row.row_type === 'administration_pending') {
       current.pending += row.quantity
       current.quantity += row.quantity
     } else {
@@ -343,14 +343,6 @@ export function computeDashboardInsights(
     })
   }
 
-  if (stats.overdue_installments > 0) {
-    insights.push({
-      message: `يوجد ${stats.overdue_installments} عقد متأخر يحتاج متابعة`,
-      variant: 'warning',
-      to: '/installments',
-    })
-  }
-
   if (showReviews && (stats.pending_reviews ?? 0) > 0) {
     insights.push({
       message: `${stats.pending_reviews} تعاقد بانتظار المراجعة`,
@@ -359,7 +351,7 @@ export function computeDashboardInsights(
     })
   }
 
-  if (insights.length === 0) {
+  if (insights.length === 0 && stats.overdue_installments === 0) {
     insights.push({
       message: 'الأداء مستقر — لا توجد تنبيهات عاجلة',
       variant: 'success',

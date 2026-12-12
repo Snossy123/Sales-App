@@ -161,6 +161,16 @@ export function AccessoryDetailsStep({ draft, onPatch }: AccessoryDetailsStepPro
               >
                 <div className="font-bold">{pkg.name_ar}</div>
                 <div className="text-on-surface-variant">{formatMoney(Number(pkg.sell_price))}</div>
+                {(pkg.items ?? []).length > 0 ? (
+                  <div className="mt-1 text-xs text-on-surface-variant">
+                    {(pkg.items ?? [])
+                      .map(
+                        (item) =>
+                          `${item.product_model?.name_ar || item.product_model_id}×${item.quantity}`,
+                      )
+                      .join(' · ')}
+                  </div>
+                ) : null}
               </button>
             ))}
           </div>

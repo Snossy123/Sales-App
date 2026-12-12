@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
-import type { Customer, Distributor, DistributorCommissionLedgerEntry, SalesInvoice } from '../api/types'
+import type { Customer, Distributor, DistributorCommissionLedgerEntry, Employee, SalesInvoice } from '../api/types'
 import { AsyncState } from '../components/AsyncState'
 import { DataTable } from '../components/DataTable'
 import { Icon } from '../components/Icon'
@@ -36,6 +36,7 @@ type EditForm = {
   address: string
   type: 'center' | 'free'
   customer_id: number | null
+  installation_technician_id: number | null
   status: 'active' | 'inactive'
   agreed_amount: string
 }
@@ -48,6 +49,7 @@ function toEditForm(distributor: Distributor): EditForm {
     address: distributor.address ?? '',
     type: distributor.type ?? 'free',
     customer_id: distributor.customer_id ?? null,
+    installation_technician_id: distributor.installation_technician_id ?? null,
     status: distributor.status === 'inactive' ? 'inactive' : 'active',
     agreed_amount:
       distributor.agreed_amount != null && Number(distributor.agreed_amount) !== 0
@@ -86,6 +88,7 @@ export function DistributorDetailPage() {
   const branchId = useAuthStore((s) => s.branchId)
   const user = useAuthStore((s) => s.user)
   const canEdit = ['super_admin', 'admin', 'sales'].includes(getUserRole(user))
+  const canLinkTechnician = user?.roles?.some((role) => ['Admin', 'SuperAdmin'].includes(role.name)) ?? false
   const [showEdit, setShowEdit] = useState(false)
   const [form, setForm] = useState<EditForm | null>(null)
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
@@ -139,8 +142,10 @@ export function DistributorDetailPage() {
 
   const updateMutation = useMutation({
     mutationFn: async (payload: EditForm) => {
+      const { installation_technician_id, ...fields } = payload
       const { data } = await api.patch<Distributor>(`/distributors/${id}`, {
-        ...payload,
+        ...fields,
+        ...(canLinkTechnician && installation_technician_id !== (query.data?.installation_technician_id ?? null) ? { installation_technician_id } : {}),
         name: payload.name_ar.trim(),
         agreed_amount: payload.agreed_amount ? Number(payload.agreed_amount) : 0,
       })
@@ -151,6 +156,17 @@ export function DistributorDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['distributors'] })
       setShowEdit(false)
     },
+  })
+
+  const techniciansQuery = useQuery({
+    queryKey: ['employees', 'installation-commission'],
+    queryFn: async () => {
+      const { data } = await api.get<ApiPaginated<Employee>>('/employees', {
+        params: { per_page: 200, 'filter[status]': 'active' },
+      })
+      return data.data ?? []
+    },
+    enabled: canLinkTechnician && showEdit,
   })
 
   useEffect(() => {
@@ -453,6 +469,20 @@ export function DistributorDetailPage() {
                       className={inputClass}
                     />
                   </label>
+                  {canLinkTechnician && (
+                    <label className="col-span-12 block text-sm sm:col-span-6">
+                      <span className="mb-xs block text-on-surface-variant">الفني المرتبط بعمولة التركيب</span>
+                      <select className={inputClass} value={form.installation_technician_id ?? ''} disabled={techniciansQuery.isPending || techniciansQuery.isError}
+                        onChange={(event) => setForm({ ...form, installation_technician_id: event.target.value ? Number(event.target.value) : null })}>
+                        <option value="">بدون فني مرتبط</option>
+                        {form.installation_technician_id && !techniciansQuery.data?.some((employee) => employee.id === form.installation_technician_id) && (
+                          <option value={form.installation_technician_id}>الفني المرتبط حالياً #{form.installation_technician_id}</option>
+                        )}
+                        {techniciansQuery.data?.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
+                      </select>
+                      {techniciansQuery.isError && <span role="alert" className="text-error">تعذّر تحميل قائمة الفنيين.</span>}
+                    </label>
+                  )}
                 </div>
 
                 {updateMutation.isError && (

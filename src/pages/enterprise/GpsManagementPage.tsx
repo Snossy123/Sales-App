@@ -1,114 +1,38 @@
-import { useMemo } from 'react'
 import { Navigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { api } from '../../api/client'
-import type { Administration, Branch, InventoryOverviewRow, PaginatedResponse } from '../../api/types'
-import { AsyncState } from '../../components/AsyncState'
 import { Icon } from '../../components/Icon'
-import { GpsKpiRow } from '../../components/enterprise/GpsKpiRow'
-import { DeviceHealthCards } from '../../components/enterprise/DeviceHealthCards'
-import { GpsDeviceTable } from '../../components/enterprise/GpsDeviceTable'
+import { DepartmentDashboardView } from '../../components/enterprise/DepartmentDashboardView'
 import { useAuthStore } from '../../stores/authStore'
-import { getUserAdministrationId, isDepartmentAdmin } from '../../lib/access'
-import { buildDepartmentDashboard } from '../../lib/departmentDashboard'
+import { getUserAdministrationId, isAnyAdmin, isSuperAdmin } from '../../lib/access'
+import { useContextStore } from '../../stores/contextStore'
 
 export function GpsManagementPage() {
   const user = useAuthStore((s) => s.user)
-  const administrationId = getUserAdministrationId(user)
+  const departmentId = useAuthStore((s) => s.departmentId)
+  const departments = useContextStore((s) => s.departments)
+  const departmentsLoading = useContextStore((s) => s.departmentsLoading)
+  const administrationId = isSuperAdmin(user)
+    ? departments.find(({ id }) => id === departmentId)?.id ?? departments[0]?.id
+    : getUserAdministrationId(user)
 
-  if (!user || !isDepartmentAdmin(user)) {
+  if (!user || !isAnyAdmin(user)) {
     return <Navigate to="/" replace />
   }
 
   if (!administrationId) {
-    return <Navigate to="/" replace />
+    if (isSuperAdmin(user) && departmentsLoading) return null
+    return <Navigate to={isSuperAdmin(user) ? '/departments' : '/'} replace />
   }
 
-  const administrationQuery = useQuery({
-    queryKey: ['administrations', administrationId],
-    queryFn: async () => {
-      const { data } = await api.get<Administration>(`/administrations/${administrationId}`)
-      return data
-    },
-  })
-
-  const branchesQuery = useQuery({
-    queryKey: ['branches', 'administration', administrationId],
-    queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<Branch>>('/branches', {
-        params: {
-          per_page: 100,
-          'filter[administration_id]': administrationId,
-        },
-      })
-      return data.data
-    },
-  })
-
-  const inventoryQuery = useQuery({
-    queryKey: ['inventory', 'overview', administrationId],
-    queryFn: async () => {
-      const { data } = await api.get<{ data: InventoryOverviewRow[] }>('/inventory/overview', {
-        params: { per_page: 100, 'filter[department_id]': administrationId },
-      })
-      return data.data
-    },
-  })
-
-  const administration = administrationQuery.data
-  const branches = branchesQuery.data ?? []
-  const inventoryRows = inventoryQuery.data ?? []
-
-  const dashboard = useMemo(() => {
-    if (!administration) return null
-    return buildDepartmentDashboard(administration, branches, inventoryRows)
-  }, [administration, branches, inventoryRows])
-
-  const adminName = administration?.name_ar || administration?.name || '...'
-  const isLoading = administrationQuery.isLoading || branchesQuery.isLoading || inventoryQuery.isLoading
-  const isError = administrationQuery.isError || branchesQuery.isError || inventoryQuery.isError
-  const error = administrationQuery.error ?? branchesQuery.error ?? inventoryQuery.error
-
   return (
-    <AsyncState isLoading={isLoading} isError={isError} error={error}>
-      {administration && dashboard && (
-        <div className="space-y-xl">
-          <div className="flex flex-wrap items-center gap-xs text-on-surface-variant">
-            <span className="font-body-sm text-body-sm">الإدارة</span>
-            <Icon name="chevron_right" size={14} className="rotate-180" />
-            <span className="font-body-sm text-body-sm font-bold text-on-surface">لوحة الإدارة</span>
-          </div>
-
-          <section>
-            <div>
-              <h2 className="font-headline-md text-on-surface">
-                لوحة الإدارة — {adminName}
-              </h2>
-              <div className="mt-sm flex flex-wrap items-center gap-md">
-                  <span className="rounded border border-outline-variant bg-surface-container-high px-sm py-1 font-label-md text-primary">
-                    {administration.code}
-                  </span>
-                  {administration.is_active != null && (
-                    <span
-                      className={`rounded-full px-sm py-0.5 font-label-sm ${
-                        administration.is_active ? 'bg-[#EAF6ED] text-[#34A853]' : 'bg-error-container text-error'
-                      }`}
-                    >
-                      {administration.is_active ? 'نشطة' : 'موقوفة'}
-                    </span>
-                  )}
-                <span className="font-body-sm text-on-surface-variant">
-                  · {branches.length} فرع
-                </span>
-              </div>
-            </div>
-          </section>
-
-          <GpsKpiRow kpis={dashboard.kpis} />
-          <DeviceHealthCards cards={dashboard.healthCards} />
-          <GpsDeviceTable rows={dashboard.deviceRows} totalCount={dashboard.totalDevices} />
+    <DepartmentDashboardView
+      administrationId={administrationId}
+      renderBreadcrumb={() => (
+        <div className="flex flex-wrap items-center gap-xs text-on-surface-variant">
+          <span className="font-body-sm text-body-sm">الإدارة</span>
+          <Icon name="chevron_right" size={14} className="rotate-180" />
+          <span className="font-body-sm text-body-sm font-bold text-on-surface">لوحة الإدارة</span>
         </div>
       )}
-    </AsyncState>
+    />
   )
 }

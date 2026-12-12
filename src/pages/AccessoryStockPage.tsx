@@ -164,7 +164,7 @@ export function AccessoryStockPage() {
     mutationFn: async () => {
       if (!activeTab) throw new Error('لا توجد صلاحية لهذا الإجراء')
       const payload = {
-        department_id: Number(departmentId),
+        administration_id: Number(departmentId),
         quantity: Math.max(1, Number(quantity) || 1),
         ...(targetKind === 'package'
           ? { accessory_package_id: Number(packageId) }

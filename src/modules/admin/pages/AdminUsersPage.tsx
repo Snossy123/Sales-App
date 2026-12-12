@@ -25,6 +25,7 @@ const emptyForm = {
   email: '',
   password: '',
   create_employee: false,
+  disabled: false,
   administration_id: '' as number | '',
   branch_id: '' as number | '',
   branch_ids: [] as number[],
@@ -91,7 +92,7 @@ export function AdminUsersPage() {
     queryFn: async () => {
       const params: Record<string, string | number> = { per_page: 100 }
       if (branchFilter) params['filter[branch_id]'] = Number(branchFilter)
-      const { data } = await api.get<PaginatedResponse<Section>>('/departments', { params })
+      const { data } = await api.get<PaginatedResponse<Section>>('/sections', { params })
       return data.data
     },
     enabled: Boolean(branchFilter),
@@ -113,7 +114,7 @@ export function AdminUsersPage() {
     queryFn: async () => {
       const params: Record<string, string | number> = { per_page: 100 }
       if (form.branch_id) params['filter[branch_id]'] = Number(form.branch_id)
-      const { data } = await api.get<PaginatedResponse<Section>>('/departments', { params })
+      const { data } = await api.get<PaginatedResponse<Section>>('/sections', { params })
       return data.data
     },
     enabled: (panelOpen || editId !== null) && Boolean(form.branch_id),
@@ -141,7 +142,7 @@ export function AdminUsersPage() {
         ...(form.password ? { password: form.password } : {}),
       }
       if (editId) {
-        const { data } = await api.put<AdminUser>(`/admin/users/${editId}`, payload)
+        const { data } = await api.put<AdminUser>(`/admin/users/${editId}`, { ...payload, disabled: form.disabled })
         return data
       }
       const { data } = await api.post<AdminUser>('/admin/users', { ...payload, password: form.password, create_employee: form.create_employee })
@@ -166,7 +167,8 @@ export function AdminUsersPage() {
       email: user.email,
       password: '',
       create_employee: false,
-      administration_id: user.administration_id ?? user.department_id ?? '',
+      disabled: Boolean(user.disabled_at),
+      administration_id: user.administration_id ?? '',
       branch_id: user.branch_id ?? '',
       branch_ids: user.branches?.map((branch) => branch.id) ?? user.allowed_branch_ids ?? [],
       section_id: user.section_id ?? '',
@@ -241,7 +243,13 @@ export function AdminUsersPage() {
     <>
       <input placeholder="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required className={inputClass} />
       <input type="email" placeholder="البريد" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required className={inputClass} dir="ltr" />
-      <input type="password" placeholder={editId ? 'كلمة مرور جديدة (اختياري)' : 'كلمة المرور'} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!editId} className={inputClass} dir="ltr" />
+      <input type="password" autoComplete="new-password" minLength={8} maxLength={128} placeholder={editId ? 'كلمة مرور جديدة (اختياري)' : 'كلمة المرور'} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!editId} className={inputClass} dir="ltr" />
+      {editId && editId !== user?.id && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={form.disabled} onChange={(e) => setForm({ ...form, disabled: e.target.checked })} />
+          إيقاف الدخول وإلغاء الجلسات الحالية
+        </label>
+      )}
       <select
         value={form.administration_id}
         onChange={(e) => setForm({

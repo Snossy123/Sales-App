@@ -99,8 +99,8 @@ export function MyProfilePage() {
                 <div>
                   <dt className="text-sm text-on-surface-variant">القسم</dt>
                   <dd>
-                    {employeeQuery.data.department?.name_ar ??
-                      employeeQuery.data.department?.name ??
+                    {employeeQuery.data.section?.name_ar ??
+                      employeeQuery.data.section?.name ??
                       '—'}
                   </dd>
                 </div>

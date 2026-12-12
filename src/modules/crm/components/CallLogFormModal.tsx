@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import axios from 'axios'
 import { api, getErrorMessage } from '../../../api/client'
+import { CALL_RECORDING_ACCEPT, CALL_RECORDING_LIMIT_LABEL, validateCallRecording } from '../lib/callRecording'
 import type {
   CallStatementForm,
   CrmCallLog,
@@ -220,6 +221,11 @@ export function CallLogFormModal({
 
   const createMutation = useMutation({
     mutationFn: async () => {
+      validateCallRecording(createAudioFile)
+      if (!form.customer_id && !form.referral_lead_id && !lockedCaseId && !caseId) {
+        throw new Error('اختر عميلاً أو ترشيحاً أو حالة عقد.')
+      }
+
       if (createWithTask) {
         if (!canCreateTaskFromStatement(form.statement_form)) {
           throw new Error('حدد المطلوب التالي في الإفادة لإنشاء مهمة')
@@ -316,7 +322,7 @@ export function CallLogFormModal({
         className="space-y-3"
       >
         {formError ? (
-          <p className="rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-sm text-error">{formError}</p>
+          <p role="alert" className="rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-sm text-error">{formError}</p>
         ) : null}
         {lockedCustomerId ? (
           <div className="rounded-xl border border-outline-variant bg-surface-container-low px-3 py-2.5 text-sm">
@@ -485,10 +491,10 @@ export function CallLogFormModal({
                 </select>
               </div>
               <div>
-                <label className={labelClass}>ملف صوتي</label>
+                <label className={labelClass}>ملف صوتي ({CALL_RECORDING_LIMIT_LABEL})</label>
                 <input
                   type="file"
-                  accept="audio/*"
+                  accept={CALL_RECORDING_ACCEPT}
                   onChange={(e) => setCreateAudioFile(e.target.files?.[0] ?? null)}
                   className="block w-full cursor-pointer rounded-lg border border-dashed border-outline-variant bg-surface-container-low px-2 py-2 text-xs text-on-surface-variant file:me-2 file:rounded-md file:border-0 file:bg-primary/10 file:px-2 file:py-1 file:text-xs file:font-semibold file:text-primary"
                 />
@@ -528,10 +534,10 @@ export function CallLogFormModal({
         )}
         {lockedEvaluationId ? (
           <div>
-            <label className={labelClass}>ملف صوتي</label>
+            <label className={labelClass}>ملف صوتي ({CALL_RECORDING_LIMIT_LABEL})</label>
             <input
               type="file"
-              accept="audio/*"
+              accept={CALL_RECORDING_ACCEPT}
               onChange={(e) => setCreateAudioFile(e.target.files?.[0] ?? null)}
               className="block w-full cursor-pointer rounded-lg border border-dashed border-outline-variant bg-surface-container-low px-2 py-2 text-xs text-on-surface-variant file:me-2 file:rounded-md file:border-0 file:bg-primary/10 file:px-2 file:py-1 file:text-xs file:font-semibold file:text-primary"
             />

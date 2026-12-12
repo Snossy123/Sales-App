@@ -188,7 +188,7 @@ export const entityCrudRegistry: Record<EntityCrudKey, EntityCrudConfig> = {
     editMode: 'modal',
   },
   sections: {
-    resource: 'departments',
+    resource: 'sections',
     listPath: '/sections',
     label: (row) => (row as { name_ar?: string; name?: string }).name_ar || (row as { name?: string }).name || `#${row.id}`,
     permissions: { create: [...adminRoles], edit: [...adminRoles], delete: [...adminRoles] },

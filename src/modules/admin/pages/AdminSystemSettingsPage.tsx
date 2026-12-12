@@ -901,7 +901,7 @@ export function AdminSystemSettingsPage() {
                     <SettingsField label="الحد الأدنى لطول كلمة المرور">
                       <NumericInput
                         type="number"
-                        min={6}
+                        min={8}
                         max={128}
                         value={form.security.password_min_length ?? 8}
                         onChange={(e) =>

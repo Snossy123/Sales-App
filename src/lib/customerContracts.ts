@@ -218,7 +218,7 @@ export interface ContractLedger {
 }
 
 function isConfirmedPayment(payment: PaymentTransaction): boolean {
-  return payment.status !== 'refunded' && payment.status !== 'void'
+  return payment.status !== 'refunded' && payment.status !== 'void' && payment.status !== 'voided'
 }
 
 /** Confirmed money comes only from payment transactions. Schedule paid amounts that no transaction covers stay legacy. */
@@ -228,11 +228,22 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
   const confirmedPayments = (invoice.payment_transactions ?? []).filter(isConfirmedPayment)
 
   const appliedByItem = new Map<number, number>()
+  const allocatedReceipts = new Set(confirmedPayments.filter((payment) => !payment.refund_of_id && payment.active_installment_allocations?.length).map((payment) => payment.id))
   let downApplied = 0
   let unallocated = 0
 
   for (const payment of confirmedPayments) {
     const amount = Number(payment.amount ?? 0)
+    if (payment.refund_of_id && allocatedReceipts.has(payment.refund_of_id)) continue
+    if (payment.active_installment_allocations?.length) {
+      if (!payment.refund_of_id) {
+        for (const allocation of payment.active_installment_allocations) {
+          const id = allocation.installment_item_id
+          appliedByItem.set(id, (appliedByItem.get(id) ?? 0) + Number(allocation.principal))
+        }
+      }
+      continue
+    }
     if (payment.installment_item_id != null) {
       const itemId = payment.installment_item_id
       appliedByItem.set(itemId, (appliedByItem.get(itemId) ?? 0) + amount)

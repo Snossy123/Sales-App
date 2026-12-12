@@ -23,7 +23,7 @@ export function OwnershipTransferContractPrintPage() {
   const query = useQuery({
     queryKey: ['sales-invoice', 'ownership-transfer-contract-print', invoiceId],
     queryFn: async () => {
-      const { data } = await api.get<SalesInvoice>(`/sales-invoices/${invoiceId}`)
+      const { data } = await api.get<SalesInvoice>(`/sales-invoices/${invoiceId}/print-data`)
       return data
     },
     enabled: Number.isFinite(invoiceId) && invoiceId > 0,

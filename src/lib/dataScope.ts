@@ -40,7 +40,7 @@ export function isOrgWideDataScope(user: AuthUser | null): boolean {
 /** null = unrestricted (organization scope) */
 export function getScopedDepartmentId(user: AuthUser | null): number | null {
   if (!user || isOrgWideDataScope(user)) return null
-  return user.administration_id ?? user.department_id ?? null
+  return user.administration_id ?? null
 }
 
 /** null = not locked to a single branch (organization, administration, or branches scope) */
@@ -71,16 +71,16 @@ export function canPickAdministration(user: AuthUser | null): boolean {
 
 export function getScopedBranchIds(
   user: AuthUser | null,
-  branches: Pick<Branch, 'id' | 'administration_id' | 'department_id'>[],
+  branches: Pick<Branch, 'id' | 'administration_id'>[],
 ): number[] | null {
   const scope = getUserDataScope(user)
   if (scope === 'organization') return null
 
   if (scope === 'administration') {
-    const administrationId = user?.administration_id ?? user?.department_id
+    const administrationId = user?.administration_id
     if (administrationId == null) return []
     return branches
-      .filter((branch) => (branch.administration_id ?? branch.department_id) === administrationId)
+      .filter((branch) => (branch.administration_id) === administrationId)
       .map((branch) => branch.id)
   }
 
@@ -88,10 +88,10 @@ export function getScopedBranchIds(
     const allowed = user?.allowed_branch_ids ?? user?.branches?.map((branch) => branch.id) ?? []
     if (allowed.length > 0) return allowed
 
-    const administrationId = user?.administration_id ?? user?.department_id
+    const administrationId = user?.administration_id
     if (administrationId == null) return []
     return branches
-      .filter((branch) => (branch.administration_id ?? branch.department_id) === administrationId)
+      .filter((branch) => (branch.administration_id) === administrationId)
       .map((branch) => branch.id)
   }
 
@@ -106,7 +106,7 @@ export function getScopedBranchIds(
 export function isBranchInDataScope(
   user: AuthUser | null,
   branchId?: number | null,
-  branches: Pick<Branch, 'id' | 'administration_id' | 'department_id'>[] = [],
+  branches: Pick<Branch, 'id' | 'administration_id'>[] = [],
 ): boolean {
   const scopedBranchIds = getScopedBranchIds(user, branches)
   if (scopedBranchIds == null) return true
@@ -128,10 +128,10 @@ export function getResolvedAdministrationId(user: AuthUser | null): number | nul
 
   const branch = user?.branch
   if (branch) {
-    return branch.administration_id ?? branch.department_id ?? null
+    return branch.administration_id ?? null
   }
 
-  return user?.administration_id ?? user?.department_id ?? null
+  return user?.administration_id ?? null
 }
 
 export function getListAdministrationFilter(user: AuthUser | null): Record<string, number> {

@@ -9,8 +9,18 @@ export const dashboardTour: TourConfig = {
       target: '[data-tour="dashboard-quick-actions"]',
       title: { ar: 'إجراءات سريعة', en: 'Quick actions' },
       content: {
-        ar: 'اختصارات للمهام الأكثر استخداماً: بيع جديد، عملاء، مراجعة فواتير، وتحصيل أقساط.',
-        en: 'Shortcuts to your most common tasks: new sale, customers, invoice review, and installment collection.',
+        ar: 'اختصارات للمهام الأكثر استخداماً: بيع جديد، عميل جديد، مراجعة التعاقدات، وتحصيل الأقساط.',
+        en: 'Shortcuts to your most common tasks: new sale, new customer, contract review, and installment collection.',
+      },
+      placement: 'bottom',
+    },
+    {
+      id: 'period-filter',
+      target: '[data-tour="dashboard-period-filter"]',
+      title: { ar: 'الفترة ونطاق العرض', en: 'Period & display scope' },
+      content: {
+        ar: 'اختر الفترة الزمنية للإحصائيات وآخر العقود، وحدد نطاق عرض اللوحة (كل الفروع أو فرع محدد) بشكل مستقل عن فرع العمل.',
+        en: 'Select the reporting period for metrics and recent contracts, and filter the dashboard display scope independently from your active work branch.',
       },
       placement: 'bottom',
     },
@@ -19,8 +29,8 @@ export const dashboardTour: TourConfig = {
       target: '[data-tour="dashboard-kpis"]',
       title: { ar: 'مؤشرات الأداء', en: 'Key metrics' },
       content: {
-        ar: 'تابع ملخص المبيعات والعقود والمخزون والعملاء من هذه البطاقات.',
-        en: 'Track sales, contracts, inventory, and customer counts from these KPI cards.',
+        ar: 'تابع ملخص المخزون والمبيعات والعقود والعملاء فور فتح الصفحة.',
+        en: 'Track inventory, sales, contracts, and customer counts right above the fold.',
       },
       placement: 'bottom',
     },
@@ -29,8 +39,8 @@ export const dashboardTour: TourConfig = {
       target: '[data-tour="dashboard-overdue"]',
       title: { ar: 'العقود المتأخرة', en: 'Overdue contracts' },
       content: {
-        ar: 'تنبيه فوري للعقود المتأخرة مع إمكانية الانتقال مباشرة لصفحة التحصيل.',
-        en: 'Instant alert for overdue contracts with a direct link to collection.',
+        ar: 'افتح القائمة لعرض العقود المتأخرة مرتبة من الأقدم استحقاقاً مع زر تحصيل سريع لكل عقد أو الانتقال لصفحة التحصيل.',
+        en: 'Expand to view overdue contracts ordered earliest-due first, with a quick collect button per contract or a link to the collection page.',
       },
       placement: 'top',
       roles: ['super_admin', 'admin', 'collector'],

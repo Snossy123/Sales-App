@@ -54,9 +54,9 @@ export function ServiceFormPage() {
   })
 
   const templatesQuery = useQuery({
-    queryKey: ['contract-templates'],
+    queryKey: ['contract-template-options'],
     queryFn: async () => {
-      const { data } = await api.get<ContractTemplate[]>('/contract-templates')
+      const { data } = await api.get<ContractTemplate[]>('/contract-templates/options')
       return data
     },
   })

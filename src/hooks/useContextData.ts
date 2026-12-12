@@ -78,8 +78,24 @@ export function useContextData() {
         if (departmentId !== scopedDepartmentId) {
           setDepartmentId(scopedDepartmentId)
         }
-      } else if (!departmentId && departmentsQuery.data[0]) {
-        setDepartmentId(departmentsQuery.data[0].id)
+      } else if (!departmentId) {
+        if (organizationWide) {
+          if (branchesQuery.isLoading) return
+          const preferredBranchId = getActiveBranchId(user, branchId)
+          const activeBranch =
+            preferredBranchId != null
+              ? branchesQuery.data?.find((branch) => branch.id === preferredBranchId)
+              : undefined
+          const matchedAdminId =
+            activeBranch?.administration_id ??
+            departmentsQuery.data[0]?.id ??
+            null
+          if (matchedAdminId != null) {
+            useAuthStore.setState({ departmentId: matchedAdminId })
+          }
+        } else if (departmentsQuery.data[0]) {
+          useAuthStore.setState({ departmentId: departmentsQuery.data[0].id })
+        }
       }
     }
   }, [
@@ -87,6 +103,11 @@ export function useContextData() {
     departmentsQuery.isLoading,
     departmentId,
     scopedDepartmentId,
+    organizationWide,
+    branchesQuery.data,
+    branchesQuery.isLoading,
+    branchId,
+    user,
     setDepartmentId,
     setDepartments,
     setDepartmentsLoading,

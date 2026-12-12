@@ -61,7 +61,7 @@ export const navEntries: NavEntry[] = [
         { to: '/departments', icon: 'corporate_fare', label: 'الإدارات', end: true, roles: ['super_admin'] },
         { to: '/branches', icon: 'store', label: 'كل الفروع', roles: ['super_admin'] },
         { to: '/sections', icon: 'account_tree', label: 'الأقسام', roles: ['super_admin'] },
-        { to: '/gps/management', icon: 'dashboard', label: 'لوحة الإدارة', roles: ['admin'] },
+        { to: '/gps/management', icon: 'dashboard', label: 'لوحة الإدارة', roles: ['super_admin', 'admin'] },
         { to: '/branches', icon: 'store', label: 'فروع الإدارة', roles: ['admin'] },
         { to: '/sections', icon: 'account_tree', label: 'الأقسام', roles: ['admin'] },
         { to: '/daily-reports', icon: 'summarize', label: 'البيان اليومي', roles: ['super_admin', 'admin', 'sales', 'reviewer', 'collector'] },
@@ -282,9 +282,9 @@ const routeRoles: Record<string, DemoRole[]> = {
   '/': ['super_admin', 'admin', 'sales', 'reviewer', 'collector'],
   '/departments': ['super_admin'],
   '/branches': ['super_admin', 'admin'],
-  '/sync-debug': ['super_admin', 'admin', 'sales', 'reviewer', 'collector'],
+  '/sync-debug': ['super_admin', 'admin'],
   '/sections': ['super_admin', 'admin'],
-  '/gps/management': ['admin'],
+  '/gps/management': ['super_admin', 'admin'],
   '/inventory': ['super_admin', 'admin', 'sales'],
   '/inventory/movements': ['super_admin', 'admin', 'sales'],
   '/inventory/add': ['super_admin', 'admin'],
@@ -389,6 +389,14 @@ function resolveEnabledModules(
     : user?.organization?.enabled_modules
 }
 
+function usesStrictPermissions(path: string): boolean {
+  return /^\/(?:hrm|services|contract-templates)(?:\/|$)/.test(path)
+    || path === '/sync-debug'
+    || path === '/admin/settings'
+    || /^\/invoices\/(?:mine$|[^/]+\/(?:edit|contract-print|ownership-transfer-contract|service-contract)(?:\/|$))/.test(path)
+    || path === '/invoices'
+}
+
 function canSeeNavItem(
   item: NavItem,
   user: AuthUser | null,
@@ -402,8 +410,8 @@ function canSeeNavItem(
   const hiddenPage = crmPageForPath(item.to)
   if (hiddenPage && !isCrmPageEnabled(hiddenPage, visibility)) return false
 
-  if (item.to === '/admin/settings') {
-    return isSuperAdmin(user)
+  if (usesStrictPermissions(item.to) || item.to === '/departments' || item.to === '/gps/management') {
+    return canAccessRoute(item.to, user, visibility)
   }
 
   const role = getUserRole(user)
@@ -444,7 +452,7 @@ export function canAccessRoute(
   visibility?: CrmPageVisibilityContext | null,
 ): boolean {
   const role = getUserRole(user)
-  const normalized = path.replace(/\/$/, '') || '/'
+  const normalized = path.toLowerCase().replace(/\/+$/, '') || '/'
 
   const enabledModules = resolveEnabledModules(user, visibility)
   if (!isPathModuleEnabled(normalized, enabledModules)) return false
@@ -452,8 +460,19 @@ export function canAccessRoute(
   const hiddenPage = crmPageForPath(normalized)
   if (hiddenPage && !isCrmPageEnabled(hiddenPage, visibility)) return false
 
-  if (normalized === '/admin/settings') {
-    return isSuperAdmin(user)
+  const isSystemAdmin = user?.roles?.some(({ name }) => name === 'Admin') === true
+  if (normalized === '/admin/settings') return isSystemAdmin
+  if (normalized === '/departments' || normalized === '/gps/management') {
+    return Boolean(user) && routeRoles[normalized].includes(role)
+  }
+
+  if (usesStrictPermissions(normalized)) {
+    if (!user) return false
+    if (normalized === '/sync-debug' && (
+      !routeRoles['/sync-debug'].includes(role)
+      || !user.roles?.some(({ name }) => ['Admin', 'AdministrationManager', 'BranchManager'].includes(name))
+    )) return false
+    return isSystemAdmin || userCanAccessByPermissions(user.permissions, resolveRoutePermissions(normalized)) === true
   }
 
   const deptDetailMatch = normalized.match(/^\/departments\/(\d+)$/)
@@ -490,28 +509,12 @@ export function canAccessRoute(
     return routeRoles['/distributors']?.includes(role) ?? false
   }
 
-  if (normalized.startsWith('/services/')) {
-    return routeRoles['/services']?.includes(role) ?? false
-  }
-
-  if (normalized.startsWith('/contract-templates/')) {
-    return routeRoles['/contract-templates']?.includes(role) ?? false
-  }
-
   if (normalized.match(/^\/payments\/\d+\/receipt$/)) {
     return routeRoles['/payments']?.includes(role) ?? false
   }
 
   if (normalized.match(/^\/daily-reports\/\d+\/print$/)) {
     return routeRoles['/daily-reports']?.includes(role) ?? false
-  }
-
-  if (
-    normalized.match(/^\/invoices\/\d+\/contract-print$/) ||
-    normalized.match(/^\/invoices\/\d+\/ownership-transfer-contract$/) ||
-    normalized.match(/^\/invoices\/\d+\/service-contract(?:\/\d+)?$/)
-  ) {
-    return Boolean(user)
   }
 
   if (normalized.match(/^\/invoices\/review\/\d+$/)) {
@@ -522,15 +525,6 @@ export function canAccessRoute(
   if (normalized === '/invoices/review') {
     if (routeRoles['/invoices/review']?.includes(role)) return true
     return userHasPermission(user, 'review.view_queue') || userHasReviewAccess(user)
-  }
-
-  if (normalized === '/invoices' || normalized === '/invoices/mine') {
-    if (routeRoles[normalized]?.includes(role) || routeRoles['/invoices']?.includes(role)) return true
-    return (
-      userHasPermission(user, 'review.view_contracts') ||
-      userHasPermission(user, 'sales.invoices.view') ||
-      userHasReviewAccess(user)
-    )
   }
 
   if (normalized === '/review/evaluation-queue') {
@@ -564,14 +558,6 @@ export function canAccessRoute(
     if (allowed?.includes(role)) return true
     const accountingPerms = resolveRoutePermissions(normalized)
     return userCanAccessByPermissions(user?.permissions, accountingPerms) === true
-  }
-
-  if (normalized.startsWith('/hrm')) {
-    const hrmRoute = normalized === '/hrm' ? '/hrm' : (normalized.match(/^\/hrm\/[^/]+/)?.[0] ?? '/hrm')
-    const allowed = routeRoles[hrmRoute] ?? routeRoles['/hrm']
-    if (allowed?.includes(role)) return true
-    const hrmPerms = resolveRoutePermissions(normalized)
-    return userCanAccessByPermissions(user?.permissions, hrmPerms) === true
   }
 
   if (normalized.startsWith('/admin')) {
@@ -645,10 +631,10 @@ export function getDefaultRoute(
   if (role === 'collector') return '/installments'
   if (role === 'call_center') return '/call-center/collections'
   if (role === 'crm') return isModuleEnabled('crm', modules) ? CRM_DEFAULT_ROUTE : fallback
-  if (role === 'hr_manager') return isModuleEnabled('hrm', modules) ? '/hrm' : fallback
+  if (role === 'hr_manager') return canAccessRoute('/hrm', user, { enabledModules: modules }) ? '/hrm' : fallback
   if (role === 'accountant') return isModuleEnabled('accounting', modules) ? '/accounting' : fallback
   if (role === 'support') return '/support/my-tasks'
-  if (role === 'admin') return isModuleEnabled('crm', modules) ? '/crm/ceo' : fallback
+  if (role === 'admin') return canAccessRoute('/crm/ceo', user, { enabledModules: modules }) ? '/crm/ceo' : fallback
   if (role === 'sales') return '/sales/mission'
   return '/'
 }

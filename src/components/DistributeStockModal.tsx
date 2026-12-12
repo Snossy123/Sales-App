@@ -43,8 +43,8 @@ export function DistributeStockModal({
 
   const distributeMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await api.post('/department-stock/distribute', {
-        department_id: distDeptId || initialDepartmentId,
+      const { data } = await api.post('/administration-stock/distribute', {
+        administration_id: distDeptId || initialDepartmentId,
         branch_id: distBranchId,
         quantity: distQty,
       })
@@ -85,7 +85,7 @@ export function DistributeStockModal({
           <option value="">الإدارة</option>
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
-              {d.name_ar || d.name} (معلق: {d.department_stock?.pending ?? 0})
+              {d.name_ar || d.name} (معلق: {d.administration_stock?.pending ?? 0})
             </option>
           ))}
         </select>

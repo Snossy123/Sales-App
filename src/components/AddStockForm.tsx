@@ -42,8 +42,8 @@ export function AddStockForm({
 
   const addStockMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await api.post<Department>('/department-stock/add', {
-        department_id: departmentId,
+      const { data } = await api.post<Department>('/administration-stock/add', {
+        administration_id: departmentId,
         quantity,
       })
       return data
@@ -81,7 +81,7 @@ export function AddStockForm({
           {departments.map((d) => (
             <option key={d.id} value={d.id}>
               {d.name_ar || d.name}
-              {d.department_stock != null ? ` (معلق: ${d.department_stock.pending})` : ''}
+              {d.administration_stock != null ? ` (معلق: ${d.administration_stock.pending})` : ''}
             </option>
           ))}
         </select>

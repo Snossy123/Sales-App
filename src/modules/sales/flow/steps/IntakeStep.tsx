@@ -1,5 +1,5 @@
 import { AppDatePicker } from '../../../../components/AppDatePicker'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../../api/client'
 import type {
@@ -301,6 +301,7 @@ function SourceColumn({
   onPatch: (partial: Partial<PosFlowDraft>) => void
 }) {
   const warehouseId = useAuthStore((s) => s.warehouseId)
+  const contextBranchId = useAuthStore((s) => s.branchId)
   const debouncedDistributorSearch = useDebouncedValue(draft.distributorSearch, 300)
   const debouncedSalesRepSearch = useDebouncedValue(draft.salesRepSearch, 300)
 
@@ -328,6 +329,24 @@ function SourceColumn({
     },
     enabled,
   })
+
+  useEffect(() => {
+    if (
+      enabled &&
+      draft.transactionSource === 'branch' &&
+      !draft.selectedBranch &&
+      contextBranchId &&
+      branchesQuery.data
+    ) {
+      const branch = branchesQuery.data.find((b) => b.id === contextBranchId)
+      if (branch) {
+        onPatch({
+          selectedBranch: branch,
+          branchSearch: branch.name_ar || branch.name || '',
+        })
+      }
+    }
+  }, [enabled, draft.transactionSource, draft.selectedBranch, contextBranchId, branchesQuery.data, onPatch])
 
   const filteredBranches = (branchesQuery.data ?? []).filter((branch) => {
     const q = draft.branchSearch.trim().toLowerCase()

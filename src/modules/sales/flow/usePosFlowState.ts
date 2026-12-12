@@ -28,6 +28,7 @@ export function usePosFlowState() {
     ...saved,
     step: normalizePosFlowStep(saved?.step),
     action: normalizePosFlowAction(saved?.action),
+    collectionScope: saved?.collectionScope === 'service' ? 'service' : 'contract',
   }))
 
   const snapshot = useMemo(() => draft, [draft])
@@ -60,6 +61,13 @@ export function usePosFlowState() {
       distributorSearch: resolved.distributorSearch,
       salesRepSearch: resolved.salesRepSearch,
       selectedCustomerDevice: null,
+      serviceManualDevice: false,
+      serviceSerial: '',
+      serviceSim: '',
+      serviceUsername: '',
+      newServiceUsername: '',
+      newSoftwareSerial: '',
+      newProgrammingSim: '',
       renewalManualDevice: false,
       renewalSerial: '',
       renewalPhysicalSerial: '',
@@ -68,8 +76,12 @@ export function usePosFlowState() {
       sourceRenewalCandidate: null,
       sourceTransferInvoice: null,
       sourceTransferDevice: null,
+      transferSubscriptionUpgradeAmount: 0,
       feeLines: [],
       distributorBalanceAmount: 0,
+      checkoutPaymentMethod: 'cash',
+      checkoutAccountId: '',
+      checkoutSenderNumber: '',
     }))
   }, [])
 
@@ -80,6 +92,13 @@ export function usePosFlowState() {
       customerConfirmed: false,
       customerSearch: '',
       selectedCustomerDevice: null,
+      serviceManualDevice: false,
+      serviceSerial: '',
+      serviceSim: '',
+      serviceUsername: '',
+      newServiceUsername: '',
+      newSoftwareSerial: '',
+      newProgrammingSim: '',
       renewalManualDevice: false,
       renewalSerial: '',
       renewalPhysicalSerial: '',
@@ -88,7 +107,12 @@ export function usePosFlowState() {
       sourceRenewalCandidate: null,
       sourceTransferInvoice: null,
       sourceTransferDevice: null,
+      transferSubscriptionUpgradeAmount: 0,
       feeLines: [],
+      distributorBalanceAmount: 0,
+      checkoutPaymentMethod: 'cash',
+      checkoutAccountId: '',
+      checkoutSenderNumber: '',
     }))
   }, [])
 
@@ -102,6 +126,7 @@ export function usePosFlowState() {
       branchSearch: source === 'branch' ? prev.branchSearch : '',
       distributorSearch: source === 'distributor' ? prev.distributorSearch : '',
       salesRepSearch: source === 'sales' ? prev.salesRepSearch : '',
+      deviceLines: prev.deviceLines.map((line) => ({ ...line, technician: null })),
     }))
   }, [])
 

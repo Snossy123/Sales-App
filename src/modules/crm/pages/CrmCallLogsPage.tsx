@@ -1,3 +1,5 @@
+import { CallRecordingPlayer } from '../../../components/CallRecordingPlayer'
+import { CALL_RECORDING_ACCEPT, CALL_RECORDING_LIMIT_LABEL, validateCallRecording } from '../lib/callRecording'
 import { AppDateTimePicker } from '../../../components/AppDateTimePicker'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -406,6 +408,7 @@ export function CrmCallLogsPage() {
   const updateMutation = useMutation({
     mutationFn: async () => {
       if (!editCall) throw new Error('no call')
+      validateCallRecording(editAudioFile)
       const { data } = await api.patch<CrmCallLog>(`/crm/call-logs/${editCall.id}`, {
         mobile_number: form.mobile_number || null,
         mobile_name: form.mobile_name || null,
@@ -796,7 +799,7 @@ export function CrmCallLogsPage() {
         {editCall && (
           <div className="space-y-sm">
             {editCall.audio_url && (
-              <audio controls src={editCall.audio_url} className="w-full" />
+              <CallRecordingPlayer path={editCall.audio_url} className="w-full" />
             )}
             <ContactPickerSection {...contactPickerProps} />
             <div>
@@ -860,10 +863,10 @@ export function CrmCallLogsPage() {
               </button>
             )}
             <div>
-              <label className="mb-1 block text-sm">إرفاق ملف صوتي للمكالمة</label>
+              <label className="mb-1 block text-sm">إرفاق ملف صوتي للمكالمة ({CALL_RECORDING_LIMIT_LABEL})</label>
               <input
                 type="file"
-                accept="audio/*"
+                accept={CALL_RECORDING_ACCEPT}
                 onChange={(e) => setEditAudioFile(e.target.files?.[0] ?? null)}
                 className="w-full text-sm"
               />

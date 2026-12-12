@@ -36,13 +36,19 @@ interface HistoryEntry {
   bot?: BotMessage
 }
 
-export function ChatbotWidget() {
+interface ChatbotWidgetProps {
+  placement?: 'header' | 'floating'
+}
+
+export function ChatbotWidget({ placement = 'header' }: ChatbotWidgetProps) {
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const [open, setOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const isHeader = placement === 'header'
 
   const chatMutation = useMutation({
     mutationFn: async (text: string) => {
@@ -79,6 +85,29 @@ export function ChatbotWidget() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [history, chatMutation.isPending])
+
+  useEffect(() => {
+    if (!open) return
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
 
   const send = (text?: string) => {
     const trimmed = (text ?? message).trim()
@@ -129,12 +158,38 @@ export function ChatbotWidget() {
   }
 
   return (
-    <div className="fixed bottom-20 left-4 z-30 flex flex-col items-start gap-3 md:bottom-6">
+    <div
+      ref={containerRef}
+      className={
+        isHeader
+          ? 'relative'
+          : 'fixed bottom-20 left-4 z-30 flex flex-col items-start gap-3 md:bottom-6'
+      }
+    >
+      {isHeader && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors hover:bg-surface-container ${
+            open ? 'bg-surface-container text-primary' : 'text-primary'
+          }`}
+          title="المساعد الذكي والأسئلة الشائعة"
+          aria-label="المساعد"
+          aria-expanded={open}
+        >
+          <Icon name={open ? 'close' : 'support_agent'} size={22} className="no-flip" />
+        </button>
+      )}
+
       {open && (
         <div
           role="dialog"
           aria-label="مساعد الأسئلة الشائعة"
-          className="flex h-[min(70vh,480px)] w-[min(calc(100vw-3rem),380px)] flex-col overflow-hidden rounded-2xl border border-outline-variant/80 bg-surface-container-lowest shadow-2xl"
+          className={`flex h-[min(70vh,480px)] flex-col overflow-hidden rounded-2xl border border-outline-variant/80 bg-surface-container-lowest shadow-2xl ${
+            isHeader
+              ? 'fixed top-16 left-4 z-50 w-[min(calc(100vw-2rem),380px)]'
+              : 'w-[min(calc(100vw-3rem),380px)]'
+          }`}
         >
           <div className="flex items-center gap-sm border-b border-outline-variant bg-primary px-md py-3 text-on-primary">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-on-primary/15">
@@ -257,17 +312,19 @@ export function ChatbotWidget() {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={`flex h-14 w-14 items-center justify-center rounded-full bg-primary text-on-primary shadow-lg transition hover:bg-primary/90 hover:shadow-xl ${
-          open ? 'ring-2 ring-primary/30 ring-offset-2 ring-offset-surface-container-lowest' : ''
-        }`}
-        aria-label={open ? 'إغلاق المساعد' : 'فتح المساعد'}
-        aria-expanded={open}
-      >
-        <Icon name={open ? 'close' : 'support_agent'} size={open ? 24 : 28} />
-      </button>
+      {!isHeader && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className={`flex h-14 w-14 items-center justify-center rounded-full bg-primary text-on-primary shadow-lg transition hover:bg-primary/90 hover:shadow-xl ${
+            open ? 'ring-2 ring-primary/30 ring-offset-2 ring-offset-surface-container-lowest' : ''
+          }`}
+          aria-label={open ? 'إغلاق المساعد' : 'فتح المساعد'}
+          aria-expanded={open}
+        >
+          <Icon name={open ? 'close' : 'support_agent'} size={open ? 24 : 28} />
+        </button>
+      )}
     </div>
   )
 }

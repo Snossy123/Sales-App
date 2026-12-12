@@ -107,7 +107,6 @@ type WizardDraft = {
   disposition: 'good' | 'faulty'
   employeeId: number | ''
   scheduledAt: string
-  customerReceivedRefund: boolean
   refundVia: 'cash' | 'account'
   refundAccountId: number | ''
 }
@@ -125,7 +124,6 @@ function applyWizardDraft(
     setDisposition: (value: 'good' | 'faulty') => void
     setEmployeeId: (value: number | '') => void
     setScheduledAt: (value: string) => void
-    setCustomerReceivedRefund: (value: boolean) => void
     setRefundVia: (value: 'cash' | 'account') => void
     setRefundAccountId: (value: number | '') => void
   },
@@ -140,7 +138,6 @@ function applyWizardDraft(
   setters.setDisposition(draft.disposition)
   setters.setEmployeeId(draft.employeeId)
   setters.setScheduledAt(draft.scheduledAt)
-  setters.setCustomerReceivedRefund(draft.customerReceivedRefund)
   setters.setRefundVia(draft.refundVia)
   setters.setRefundAccountId(draft.refundAccountId)
 }
@@ -164,7 +161,7 @@ export function ContractProblemWizard({
   const [disposition, setDisposition] = useState<'good' | 'faulty'>('faulty')
   const [employeeId, setEmployeeId] = useState<number | ''>('')
   const [scheduledAt, setScheduledAt] = useState('')
-  const [customerReceivedRefund, setCustomerReceivedRefund] = useState(false)
+  const [refundReference, setRefundReference] = useState('')
   const [refundVia, setRefundVia] = useState<'cash' | 'account'>('cash')
   const [refundAccountId, setRefundAccountId] = useState<number | ''>('')
   const [unitSearch, setUnitSearch] = useState('')
@@ -189,7 +186,6 @@ export function ContractProblemWizard({
         setDisposition,
         setEmployeeId,
         setScheduledAt,
-        setCustomerReceivedRefund,
         setRefundVia,
         setRefundAccountId,
       })
@@ -203,7 +199,7 @@ export function ContractProblemWizard({
     setDisposition('faulty')
     setEmployeeId('')
     setScheduledAt('')
-    setCustomerReceivedRefund(false)
+    setRefundReference('')
     setRefundVia('cash')
     setRefundAccountId('')
     if (initialCaseType) {
@@ -227,7 +223,6 @@ export function ContractProblemWizard({
       disposition,
       employeeId,
       scheduledAt,
-      customerReceivedRefund,
       refundVia,
       refundAccountId,
     }),
@@ -242,7 +237,6 @@ export function ContractProblemWizard({
       disposition,
       employeeId,
       scheduledAt,
-      customerReceivedRefund,
       refundVia,
       refundAccountId,
     ],
@@ -426,8 +420,9 @@ export function ContractProblemWizard({
         notes: notes.trim() || undefined,
       }
       const downAmount = Number(cancelPreviewQuery.data?.down_payment_amount ?? 0)
+      payload.expected_refund_amount = downAmount
       if (downAmount > 0) {
-        payload.customer_received_refund = customerReceivedRefund
+        payload.refund_reference = refundReference.trim()
         if (refundVia === 'cash') {
           payload.refund_method = 'cash'
         } else {
@@ -441,14 +436,19 @@ export function ContractProblemWizard({
       return data
     },
     onSuccess: finishWizard,
+    onError: () => {
+      setRefundReference('')
+      void cancelPreviewQuery.refetch()
+    },
   })
 
   if (!open) return null
 
   const downPaymentAmount = Number(cancelPreviewQuery.data?.down_payment_amount ?? 0)
   const canCompleteCancel =
-    downPaymentAmount <= 0 ||
-    (customerReceivedRefund && (refundVia === 'cash' || Boolean(refundAccountId)))
+    cancelPreviewQuery.isSuccess && cancelPreviewQuery.data?.allowed === true &&
+    (downPaymentAmount <= 0 ||
+      (Boolean(refundReference.trim()) && (refundVia === 'cash' || Boolean(refundAccountId))))
 
   const pending =
     openCaseMutation.isPending ||
@@ -525,7 +525,7 @@ export function ContractProblemWizard({
                 className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
               />
             </div>
-            {error && <p className="text-sm text-error">{getErrorMessage(error)}</p>}
+            {error && <p role="alert" className="text-sm text-error">{getErrorMessage(error)}</p>}
             <div className="flex justify-between gap-sm">
               <button
                 type="button"
@@ -889,21 +889,16 @@ export function ContractProblemWizard({
                         ))}
                       </select>
                     )}
-                    <label className="flex items-start gap-2 text-sm">
+                    <label className="block text-sm">
+                      <span>{refundVia === 'cash' ? 'رقم إيصال تسليم المبلغ للعميل' : 'مرجع التحويل المنفّذ'}</span>
                       <input
-                        type="checkbox"
-                        className="mt-1"
-                        checked={customerReceivedRefund}
-                        onChange={(e) => setCustomerReceivedRefund(e.target.checked)}
+                        type="text"
+                        required
+                        maxLength={120}
+                        className="mt-1 block w-full rounded-lg border border-outline-variant px-sm py-2"
+                        value={refundReference}
+                        onChange={(e) => setRefundReference(e.target.value)}
                       />
-                      <span>
-                        أؤكد أن العميل استلم مبلغ المقدم{' '}
-                        {downPaymentAmount.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م عبر{' '}
-                        {refundVia === 'cash'
-                          ? 'نقدي'
-                          : (accountsQuery.data ?? []).find((a) => a.id === refundAccountId)?.beneficiary_name ??
-                            'الحساب المختار'}
-                      </span>
                     </label>
                   </div>
                 ) : (
@@ -922,7 +917,7 @@ export function ContractProblemWizard({
                 onClick={() => completeCancelMutation.mutate()}
                 className="rounded-lg bg-error px-md py-sm text-sm font-medium text-on-error disabled:opacity-50"
               >
-                {pending ? 'جاري الإلغاء…' : 'إكمال إلغاء التعاقد'}
+                {pending ? 'جاري الإلغاء…' : downPaymentAmount > 0 ? 'تسجيل الصرف وإكمال الإلغاء' : 'إكمال إلغاء التعاقد'}
               </button>
             </div>
           </div>

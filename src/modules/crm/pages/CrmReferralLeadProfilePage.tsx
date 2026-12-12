@@ -1,3 +1,4 @@
+import { CallRecordingPlayer } from '../../../components/CallRecordingPlayer'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -297,9 +298,7 @@ function TimelineRow({
           {event.body ? ` — ${event.body}` : ''}
         </span>
         {event.type === 'call' && typeof event.meta?.audio_url === 'string' && (
-          <audio controls preload="none" className="mt-1.5 h-10 w-full max-w-md" src={event.meta.audio_url}>
-            <track kind="captions" />
-          </audio>
+          <CallRecordingPlayer path={event.meta.audio_url} className="mt-1.5 h-10 w-full max-w-md" />
         )}
         {event.type === 'task' && event.meta?.task_id != null && (
           <Link

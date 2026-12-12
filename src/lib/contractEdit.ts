@@ -1,5 +1,5 @@
 import type { AuthUser, SalesInvoice } from '../api/types'
-import { getUserRole, userHasPermission } from './access'
+import { userHasPermission } from './access'
 import { getUserDataScope, isBranchInDataScope } from './dataScope'
 
 export const EDIT_BEFORE_REVIEW_PERMISSION = 'sales.invoices.edit_before_review'
@@ -34,8 +34,7 @@ export function canEditContract(user: AuthUser | null, invoice?: SalesInvoice | 
   if (!canOperateContract(user, invoice) || !invoice) return false
 
   const status = invoice.review_status
-  const role = getUserRole(user)
-  const isAdmin = role === 'super_admin' || role === 'admin'
+  const isAdmin = user?.roles?.some(({ name }) => name === 'Admin') === true
 
   if (status === 'pending' || status === 'rejected') {
     return isAdmin || userHasPermission(user, EDIT_BEFORE_REVIEW_PERMISSION)

@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../../api/client'
-import type { Employee, PaginatedResponse, Service } from '../../../../api/types'
+import type { Employee, GpsProduct, PaginatedResponse, Service } from '../../../../api/types'
 import type { ApiPaginated } from '../../../../lib/sales'
 import {
   createDeviceLine,
@@ -13,7 +13,10 @@ import {
   applyContractDeviceIdentity,
   identityFromCustomerDevice,
 } from '../../../../components/services/CustomerContractDevicePicker'
+import { ownershipTransferLifetimeUpgradeAmount } from '../../../../lib/gpsProductPricing'
+import { eligibleTechnicians } from '../../../../lib/posTechnicians'
 import { useOrgSettingsStore } from '../../../../stores/orgSettingsStore'
+import { findOwnershipTransferServices } from '../posFlowHelpers'
 import type { PosFlowDraft } from '../posFlowTypes'
 
 interface OwnershipTransferDetailsStepProps {
@@ -31,13 +34,21 @@ export function OwnershipTransferDetailsStep({
   const minDownPercent = salesSettings?.min_down_payment_percent ?? 10
   const maxInstallmentCount = salesSettings?.max_installment_months ?? 24
 
+  const productQuery = useQuery({
+    queryKey: ['gps-product'],
+    queryFn: async () => {
+      const { data } = await api.get<GpsProduct>('/gps-product')
+      return data
+    },
+  })
+
   const employeesQuery = useQuery({
     queryKey: ['employees', 'pos-flow-transfer'],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<Employee>>('/employees', {
-        params: { per_page: 100, 'filter[status]': 'active' },
+        params: { per_page: 100, 'filter[status]': 'active', include: 'section,job' },
       })
-      return data.data
+      return eligibleTechnicians(data.data)
     },
   })
 
@@ -57,6 +68,7 @@ export function OwnershipTransferDetailsStep({
               minDownPercent,
             }),
             serialNumber: sourceLine?.serial_number ?? '',
+            physicalSerial: sourceLine?.physical_serial ?? '',
             simNumber: sourceLine?.sim_number ?? '',
             username: sourceLine?.username || sourceLine?.serial_number || '',
             paymentTerm: 'cash',
@@ -68,6 +80,11 @@ export function OwnershipTransferDetailsStep({
             chassisNumber: sourceLine?.chassis_number ?? '',
             engineNumber: sourceLine?.engine_number ?? '',
             renewalType: sourceLine?.renewal_type ?? 'annual',
+            subscriptionRenewalDate:
+              sourceLine?.subscription_renewal_date ||
+              draft.sourceTransferInvoice.subscription_renewal_date ||
+              draft.sourceTransferInvoice.invoice_date ||
+              '',
           },
         ],
       })
@@ -103,24 +120,12 @@ export function OwnershipTransferDetailsStep({
   })
 
   const allServices = servicesQuery.data?.data ?? []
-  const ownershipTransferService = allServices.find(
-    (s) =>
-      s.category === 'ownership_transfer' ||
-      s.code === 'SRV-OWN' ||
-      (s.name_ar || s.name).includes('نقل ملكية'),
-  )
-  const uninstallService = allServices.find(
-    (s) =>
-      s.category === 'uninstall' ||
-      s.code === 'SRV-FK' ||
-      (s.name_ar || s.name).includes('فك'),
-  )
-  const installationService = allServices.find(
-    (s) =>
-      s.category === 'installation' ||
-      s.code === 'SRV-TRK' ||
-      (s.name_ar || s.name).includes('تركيب'),
-  )
+  const {
+    ownership: ownershipTransferService,
+    uninstall: uninstallService,
+    installation: installationService,
+    subscriptionLifetime: subscriptionLifetimeService,
+  } = findOwnershipTransferServices(allServices)
 
   const ownershipFee = Number(
     ownershipTransferService?.cash_price ?? ownershipTransferService?.default_price ?? 200,
@@ -132,20 +137,98 @@ export function OwnershipTransferDetailsStep({
     installationService?.cash_price ?? installationService?.default_price ?? 500,
   )
 
-  // Persist resolved fee amounts into draft so flowTotals can compute correct totals
+  const sourceTransferRenewalType = useMemo((): 'annual' | 'permanent' => {
+    if (draft.sourceTransferInvoice) {
+      const sourceLine = draft.sourceTransferInvoice.lines?.find(
+        (line) =>
+          line.line_type === 'device' ||
+          Boolean(line.serial_number || line.sim_number || line.product_unit_id),
+      )
+      if (sourceLine?.renewal_type === 'annual' || sourceLine?.renewal_type === 'permanent') {
+        return sourceLine.renewal_type
+      }
+      if (
+        draft.sourceTransferInvoice.renewal_type === 'annual' ||
+        draft.sourceTransferInvoice.renewal_type === 'permanent'
+      ) {
+        return draft.sourceTransferInvoice.renewal_type
+      }
+    }
+    if (
+      draft.sourceTransferDevice?.renewal_type === 'annual' ||
+      draft.sourceTransferDevice?.renewal_type === 'permanent'
+    ) {
+      return draft.sourceTransferDevice.renewal_type
+    }
+    return 'annual'
+  }, [draft.sourceTransferInvoice, draft.sourceTransferDevice])
+
+  const targetRenewalType = draft.deviceLines[0]?.renewalType ?? 'annual'
+  const subscriptionUpgradeAmount = useMemo(
+    () =>
+      ownershipTransferLifetimeUpgradeAmount(
+        productQuery.data,
+        sourceTransferRenewalType,
+        targetRenewalType,
+      ),
+    [productQuery.data, sourceTransferRenewalType, targetRenewalType],
+  )
+
+  const transferServicesTotal =
+    ownershipFee +
+    subscriptionUpgradeAmount +
+    (draft.transferIncludeDisassemblyAndAssembly ? uninstallFee + installationFee : 0)
+
+  // Persist resolved fee amounts into draft so flowTotals & checkout use exact values
   useEffect(() => {
-    onPatch({
-      transferOwnershipFeeAmount: ownershipFee,
-      transferUninstallFeeAmount: uninstallFee,
-      transferInstallationFeeAmount: installationFee,
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ownershipFee, uninstallFee, installationFee])
+    if (
+      draft.transferOwnershipFeeAmount !== ownershipFee ||
+      draft.transferUninstallFeeAmount !== uninstallFee ||
+      draft.transferInstallationFeeAmount !== installationFee ||
+      (draft.transferSubscriptionUpgradeAmount ?? 0) !== subscriptionUpgradeAmount
+    ) {
+      onPatch({
+        transferOwnershipFeeAmount: ownershipFee,
+        transferUninstallFeeAmount: uninstallFee,
+        transferInstallationFeeAmount: installationFee,
+        transferSubscriptionUpgradeAmount: subscriptionUpgradeAmount,
+      })
+    }
+  }, [
+    ownershipFee,
+    uninstallFee,
+    installationFee,
+    subscriptionUpgradeAmount,
+    draft.transferOwnershipFeeAmount,
+    draft.transferUninstallFeeAmount,
+    draft.transferInstallationFeeAmount,
+    draft.transferSubscriptionUpgradeAmount,
+    onPatch,
+  ])
+
+  useEffect(() => {
+    if (!servicesQuery.isSuccess || servicesQuery.isFetching) return
+    if ((draft.transferDownPayment ?? 0) > transferServicesTotal) {
+      onPatch({ transferDownPayment: transferServicesTotal })
+    }
+  }, [
+    servicesQuery.isSuccess,
+    servicesQuery.isFetching,
+    draft.transferDownPayment,
+    transferServicesTotal,
+    onPatch,
+  ])
 
   const line = draft.deviceLines[0]
 
   return (
     <div className="pos-form pos-flow-fields space-y-md">
+      <p className="rounded-lg border border-primary/25 bg-primary/5 px-md py-sm text-sm text-on-surface-variant">
+        العميل المختار (<strong className="text-on-surface">{draft.selectedCustomer?.name}</strong>) هو{' '}
+        <strong className="text-on-surface">المالك الجديد</strong>. سيتم نقل التعاقد والأقساط المتبقية
+        إليه فور تأكيد التعاقد، حتى عندما تكون مراجعة الفواتير مفعّلة.
+      </p>
+
       <PosOwnershipTransferSection
         selectedSourceInvoice={draft.sourceTransferInvoice}
         onSourceInvoiceChange={(sourceTransferInvoice) =>
@@ -179,6 +262,10 @@ export function OwnershipTransferDetailsStep({
         ownershipServiceName={ownershipTransferService?.name_ar || ownershipTransferService?.name}
         uninstallServiceName={uninstallService?.name_ar || uninstallService?.name}
         installationServiceName={installationService?.name_ar || installationService?.name}
+        subscriptionUpgradeAmount={subscriptionUpgradeAmount}
+        subscriptionUpgradeServiceName={
+          subscriptionLifetimeService?.name_ar || subscriptionLifetimeService?.name
+        }
       />
 
       {line ? (
@@ -196,6 +283,7 @@ export function OwnershipTransferDetailsStep({
           employeesLoading={employeesQuery.isLoading}
           showErrors={showErrors}
           hidePaymentSection
+          ownershipLifetimeUpgradeInFees={subscriptionUpgradeAmount}
           embedded
         />
       ) : null}

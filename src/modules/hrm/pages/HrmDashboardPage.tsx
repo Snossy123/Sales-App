@@ -15,6 +15,7 @@ import { usePageTour } from '../../../hooks/usePageTour'
 import { getListScopeQueryKey, mergeScopedListParams } from '../../../lib/dataScope'
 import { CHART_COLORS, formatArNumber } from '../../../lib/chartColors'
 import { useAuthStore } from '../../../stores/authStore'
+import { canAccessRoute } from '../../../lib/permissions'
 import { HrmStatCard } from '../components/dashboard/HrmStatCard'
 import { AttendanceRing } from '../components/dashboard/AttendanceRing'
 import { UpcomingLeavesList } from '../components/dashboard/UpcomingLeavesList'
@@ -67,7 +68,7 @@ async function fetchDashboard(user: AuthUser | null): Promise<DashboardResult> {
 
     const params = mergeScopedListParams(user, {
       per_page: 100,
-      include: 'branch,department',
+      include: 'branch,section',
     })
 
     const { data } = await api.get<PaginatedResponse<Employee>>('/employees', { params })
@@ -76,6 +77,7 @@ async function fetchDashboard(user: AuthUser | null): Promise<DashboardResult> {
 }
 
 function DashboardHero() {
+  const user = useAuthStore((state) => state.user)
   return (
     <div className="relative mb-md overflow-hidden rounded-2xl bg-gradient-to-l from-primary to-primary-container p-lg text-on-primary shadow-md">
       <div className="pointer-events-none absolute -left-10 -top-16 h-48 w-48 rounded-full bg-on-primary/10 blur-2xl" />
@@ -87,7 +89,7 @@ function DashboardHero() {
           <p className="mt-xs text-sm opacity-90">لوحة متابعة الموظفين والحضور والإجازات</p>
         </div>
         <div className="flex flex-wrap items-center gap-xs">
-          {QUICK_ACTIONS.map((action) => (
+          {QUICK_ACTIONS.filter(({ to }) => canAccessRoute(to, user)).map((action) => (
             <Link
               key={action.to}
               to={action.to}
@@ -240,7 +242,7 @@ function EmployeesFallbackView({ employees }: { employees: Employee[] }) {
           {
             key: 'department',
             header: 'القسم',
-            render: (row) => row.department?.name_ar || row.department?.name || '—',
+            render: (row) => row.section?.name_ar || row.section?.name || '—',
           },
           {
             key: 'salary',

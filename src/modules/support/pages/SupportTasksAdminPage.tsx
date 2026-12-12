@@ -27,6 +27,8 @@ export function SupportTasksAdminPage() {
   const [employeeFilter, setEmployeeFilter] = useState<number | ''>('')
   const [completeTask, setCompleteTask] = useState<SupportTask | null>(null)
   const [issueNotice, setIssueNotice] = useState('')
+  const [commissionTask, setCommissionTask] = useState<SupportTask | null>(null)
+  const [commissionReason, setCommissionReason] = useState('')
 
   const queryKey = ['support-tasks', 'admin', statusFilter, employeeFilter] as const
 
@@ -46,6 +48,18 @@ export function SupportTasksAdminPage() {
   })
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['support-tasks', 'admin'] })
+
+  const commissionMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
+      api.post(`/support/tasks/${id}/reverse-installation-commission`, { reason }),
+    onSuccess: () => {
+      setCommissionTask(null)
+      setCommissionReason('')
+      setIssueNotice('تم تسجيل عكس عمولة التركيب.')
+      void invalidate()
+      void queryClient.invalidateQueries({ queryKey: ['installments'] })
+    },
+  })
 
   const assignMutation = useMutation({
     mutationFn: ({ id, employeeId }: { id: number; employeeId: number }) =>
@@ -119,7 +133,26 @@ export function SupportTasksAdminPage() {
         </select>
       </div>
 
-      {issueNotice && <p className="mb-sm text-sm text-secondary">{issueNotice}</p>}
+      {issueNotice && <p role="status" className="mb-sm text-sm text-secondary">{issueNotice}</p>}
+
+      {commissionTask && (
+        <form className="mb-md flex flex-col gap-sm rounded-lg border border-outline-variant p-sm" onSubmit={(event) => {
+          event.preventDefault()
+          if (commissionReason.trim()) commissionMutation.mutate({ id: commissionTask.id, reason: commissionReason.trim() })
+        }}>
+          <label className="flex flex-col gap-2 text-sm">
+            سبب عكس عمولة تركيب العقد {commissionTask.invoice_number ?? '—'}
+            <input className="rounded border border-outline-variant px-sm py-2" required maxLength={255} value={commissionReason} onChange={(event) => setCommissionReason(event.target.value)} />
+          </label>
+          {commissionMutation.error && <p role="alert" className="text-sm text-error">{getErrorMessage(commissionMutation.error)}</p>}
+          <div className="flex gap-sm">
+            <button type="submit" disabled={commissionMutation.isPending || !commissionReason.trim()} className="rounded bg-error px-sm py-2 text-sm text-on-error disabled:opacity-50">
+              {commissionMutation.isPending ? 'جارٍ تسجيل العكس…' : 'تأكيد عكس العمولة'}
+            </button>
+            <button type="button" disabled={commissionMutation.isPending} onClick={() => setCommissionTask(null)} className="rounded border border-outline-variant px-sm py-2 text-sm">إغلاق</button>
+          </div>
+        </form>
+      )}
 
       {mutationError && <p className="mb-sm text-sm text-error">{getErrorMessage(mutationError)}</p>}
 
@@ -168,6 +201,13 @@ export function SupportTasksAdminPage() {
               key: 'actions',
               header: 'تغيير الحالة',
               render: (row) => {
+                if (row.has_active_installation_commission) {
+                  return <button type="button" className="rounded-lg border border-outline-variant px-sm py-1.5 text-sm" onClick={() => {
+                    commissionMutation.reset()
+                    setCommissionReason('')
+                    setCommissionTask(row)
+                  }}>عكس عمولة التركيب</button>
+                }
                 const next = SUPPORT_STATUS_TRANSITIONS[row.status]
                 if (next.length === 0) return <span className="text-on-surface-variant">—</span>
                 return (

@@ -37,6 +37,11 @@ function formatPaymentMethod(value?: string | null): string {
 }
 
 function installmentLabel(payment: PaymentTransaction): string | number {
+  if (payment.active_installment_allocations?.length) {
+    return payment.active_installment_allocations.map((allocation) =>
+      `${allocation.installment_item?.sequence ?? '—'} (${formatContractMoney(Number(allocation.principal) + Number(allocation.late_fee))})`,
+    ).join('، ')
+  }
   const item = payment.installment_item
   return item?.installment_number ?? item?.sequence ?? '—'
 }
@@ -49,7 +54,7 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
     queryKey: ['payment-transactions', 'contract', invoice.id],
     queryFn: async () => {
       const { data } = await api.get<{ data: PaymentTransaction[] }>('/payment-transactions', {
-        params: { sales_invoice_id: invoice.id, per_page: 100, status: 'active' },
+        params: { sales_invoice_id: invoice.id, per_page: 100 },
       })
       return data.data ?? []
     },
@@ -63,14 +68,14 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
   const ledger = useMemo(() => reconcileContractLedger(ledgerSource), [ledgerSource])
 
   const payments = useMemo(() => {
-    return ledger.confirmedPayments
-      .slice()
+    return (ledgerSource.payment_transactions ?? [])
+      .filter((payment) => payment.status !== 'void' && payment.status !== 'voided')
       .sort((a, b) => {
         const dateA = a.paid_at ? new Date(a.paid_at).getTime() : 0
         const dateB = b.paid_at ? new Date(b.paid_at).getTime() : 0
         return dateB - dateA
       })
-  }, [ledger.confirmedPayments])
+  }, [ledgerSource.payment_transactions])
 
   const legacyCredits = ledger.legacyCredits
 
@@ -117,7 +122,7 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
             {
               key: 'notes',
               header: 'ملاحظات',
-              render: (row) => row.notes?.trim() || '—',
+              render: (row) => [row.notes?.trim(), row.refund_of_id && row.reference ? `مرجع الصرف ${row.reference}` : null].filter(Boolean).join(' · ') || '—',
             },
           ]}
         />

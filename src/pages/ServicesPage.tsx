@@ -23,7 +23,7 @@ export function ServicesPage() {
   const user = useAuthStore((s) => s.user)
   const canAdd = userCanCrud(user, 'services', 'add')
   const canManage = userCanCrud(user, 'services', 'edit') || userCanCrud(user, 'services', 'delete')
-  const canManageTemplates = userCanPerform(user, 'settings.manage')
+  const canManageTemplates = userCanPerform(user, 'contract_templates.view')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)

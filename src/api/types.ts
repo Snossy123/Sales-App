@@ -22,8 +22,7 @@ export interface Administration {
   is_active?: boolean
   settings?: (AdministrationCollectionSettings &
     AdministrationCrmPageSettings & { messaging?: AdministrationMessagingSettings | null }) | null
-  department_stock?: DepartmentStock
-  deletion_blockers?: AdministrationDeletionBlockers
+  administration_stock?: DepartmentStock
 }
 
 export interface AdministrationMessagingSettings {
@@ -53,14 +52,7 @@ export interface AdministrationCollectionSettings {
   waive_late_fee_on_close?: boolean | null
 }
 
-export interface AdministrationDeletionBlockers {
-  branch_count: number
-  central_inventory_total: number
-  central_inventory_clearable: number
-  central_inventory_locked: number
-}
-
-/** Branch-level organizational unit (قسم) — maps to backend `departments` table. */
+/** Branch-level organizational unit (قسم). */
 export interface Section {
   id: number
   branch_id?: number | null
@@ -79,14 +71,23 @@ export interface Department {
   phone?: string | null
   is_active?: boolean
   settings?: (AdministrationCollectionSettings & AdministrationCrmPageSettings) | null
-  department_stock?: DepartmentStock
+  administration_stock?: DepartmentStock
+}
+
+export interface DepartmentStockBreakdown {
+  available: number
+  sold: number
+  reserved: number
+  in_custody: number
+  other: number
 }
 
 export interface DepartmentStock {
-  department_id: number
+  administration_id: number
   quantity: number
   pending: number
   distributed?: number
+  breakdown?: DepartmentStockBreakdown
 }
 
 export interface StockReceipt {
@@ -150,9 +151,9 @@ export interface DeviceMovement {
 }
 
 export interface InventoryOverviewRow {
-  row_type: 'department_pending' | 'branch'
-  department_id: number
-  department_name_ar: string
+  row_type: 'administration_pending' | 'branch'
+  administration_id: number
+  administration_name_ar: string
   branch_id?: number
   branch_name_ar?: string
   quantity: number
@@ -165,8 +166,6 @@ export interface InventoryOverviewRow {
 export interface Branch {
   id: number
   administration_id?: number
-  /** @deprecated Use administration_id */
-  department_id?: number
   name: string
   name_ar?: string | null
   code: string
@@ -219,6 +218,7 @@ export type SupportTaskStatus =
   | 'cancelled'
 
 export interface SupportTask {
+  has_active_installation_commission?: boolean
   id: number
   sales_invoice_id: number
   sales_invoice_line_id?: number | null
@@ -329,8 +329,6 @@ export interface AuthUser {
   email: string
   organization_id: number
   administration_id?: number | null
-  /** @deprecated Use administration_id */
-  department_id?: number | null
   branch_id?: number | null
   section_id?: number | null
   administration?: Administration | null
@@ -381,16 +379,25 @@ export interface DashboardSalesBySource {
   count: number
 }
 
+export interface DashboardOverdueMeta {
+  current_page: number
+  per_page: number
+  total: number
+  last_page: number
+}
+
 export interface DashboardMonthSummary {
   month: string
   label: string
   sales: number
   invoices_count: number
   collections: number
+  collection_rate?: number | null
 }
 
 export interface DashboardStats {
   period?: string
+  administration_id?: number | null
   branch_id?: number | null
   sales_today: number
   invoices_today: number
@@ -402,6 +409,7 @@ export interface DashboardStats {
   outstanding_balance: number
   recent_invoices?: DashboardInvoiceSummary[]
   overdue_installments_list?: DashboardInstallmentSummary[]
+  overdue_installments_meta?: DashboardOverdueMeta | null
   pending_review_invoices?: DashboardInvoiceSummary[]
   previous_period?: DashboardPreviousPeriod | null
   sales_by_payment_term?: DashboardSalesByPaymentTerm[]
@@ -430,15 +438,17 @@ export interface DashboardInstallmentSummary {
   installment_number?: number
   installment_count?: number
   days_overdue?: number
+  customer_id?: number | null
+  branch_id?: number | null
   customer_name?: string
   customer_phone?: string
   invoice_number?: string
   sales_invoice_id?: number
   sales_invoice?: {
-    id: number
+    id?: number
     invoice_number?: string
-    customer?: { id: number; name: string; phone?: string }
-  }
+    customer?: { id?: number; name?: string; phone?: string } | null
+  } | null
 }
 
 export interface GpsProduct {
@@ -704,6 +714,7 @@ export interface OwnershipTransfer {
 }
 
 export interface Distributor {
+  installation_technician_id?: number | null
   id: number
   branch_id: number
   code: string
@@ -1036,6 +1047,15 @@ export interface PaymentTransaction {
   id: number
   transaction_number?: string
   installment_item_id?: number | null
+  refund_of_id?: number | null
+  reference?: string | null
+  active_installment_allocations?: {
+    id: number
+    installment_item_id: number
+    principal: string | number
+    late_fee: string | number
+    installment_item?: { sequence?: number; due_date?: string }
+  }[]
   amount?: string | number
   paid_at?: string | null
   status?: string
@@ -1074,6 +1094,7 @@ export interface SalesInvoiceLine {
   unit_price: string | number
   discount?: string | number
   line_total?: string | number
+  promotion_discount_amount?: string | number
   payment_term?: 'cash' | 'installment' | null
   cash_schedule?: 'immediate' | 'month_1' | 'month_2' | 'month_3' | 'custom' | null
   cash_due_date?: string | null
@@ -1137,6 +1158,8 @@ export interface DailyReportMovement {
 
 export interface DailyBranchReport {
   id: number
+  locked_at?: string | null
+  locked_by?: number | null
   branch_id: number
   report_date: string
   total_amount: number | string
@@ -1293,10 +1316,10 @@ export interface Employee {
   status: string
   profile_photo_url?: string | null
   branch_id?: number | null
-  department_id?: number | null
+  section_id?: number | null
   user_id?: number | null
   branch?: Branch
-  department?: { id: number; name: string; name_ar?: string }
+  section?: { id: number; name: string; name_ar?: string }
   job?: HrmJob
   user?: { id: number; name: string; email?: string }
 }
@@ -1324,6 +1347,7 @@ export interface SalesRep {
 
 export interface CheckoutPayload {
   action_branch_id?: number
+  ownership_correction_reason?: string
   payment_method?: string
   collection_payment_account_id?: number
   sender_transfer_number?: string
@@ -2521,6 +2545,7 @@ export interface HrmPayrollGroup {
 }
 
 export interface AdminUser extends AuthUser {
+  disabled_at?: string | null
   administration_id?: number | null
   branch_id?: number | null
   section_id?: number | null

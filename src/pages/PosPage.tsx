@@ -257,6 +257,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   const [sourceTransferDevice, setSourceTransferDevice] = useState<CustomerContractDevice | null>(
     () => deviceDraft?.sourceTransferDevice ?? null,
   )
+  const [ownershipCorrectionReason, setOwnershipCorrectionReason] = useState('')
   const [sourceRenewalCandidate, setSourceRenewalCandidate] =
     useState<SubscriptionRenewalCandidate | null>(() => deviceDraft?.sourceRenewalCandidate ?? null)
   const [selectedCustomerDevice, setSelectedCustomerDevice] = useState<CustomerContractDevice | null>(
@@ -714,7 +715,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   const resolvedAdministrationId = useMemo(() => {
     const administrationFromBranch = (branch: Branch | null | undefined): number | '' => {
       if (!branch) return ''
-      return branch.administration_id ?? branch.department_id ?? ''
+      return branch.administration_id ?? ''
     }
     const branchFromId = (id: number | '' | undefined): Branch | null => {
       if (!id) return null
@@ -879,7 +880,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       }
       if (resolvedAdministrationId) params['filter[administration_id]'] = resolvedAdministrationId
       const { data } = await api.get<PaginatedResponse<Employee>>('/employees', {
-        params: { ...params, include: 'department,job' },
+        params: { ...params, include: 'section,job' },
       })
       return eligibleTechnicians(data.data)
     },
@@ -1386,7 +1387,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     selectedCustomer?.distributor_profile ?? customerDistributorQuery.data ?? null
   const distributorBalanceAvailable = Number(customerDistributorProfile?.commission_balance ?? 0)
 
-  const needsCheckoutPayment = paidAtCheckout - distributorBalanceAmount > 0.009
+  const needsCheckoutPayment = !isEditMode && paidAtCheckout - distributorBalanceAmount > 0.009
   const checkoutPaymentError = checkoutPayment.paymentError(needsCheckoutPayment)
 
   const hasTransferSource = Boolean(sourceTransferInvoice || sourceTransferDevice)
@@ -1937,7 +1938,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       payload.promotion_id = Number(selectedPromotionId)
     }
 
-    if (distributorBalanceAmount > 0) {
+    if (!isEditMode && distributorBalanceAmount > 0) {
       payload.distributor_balance_amount = distributorBalanceAmount
     }
 
@@ -1946,6 +1947,9 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
         sourceTransferInvoice?.id ?? sourceTransferDevice?.sales_invoice_id ?? undefined
       if (sourceSalesInvoiceId) {
         payload.source_sales_invoice_id = sourceSalesInvoiceId
+      }
+      if (isEditMode && ownershipCorrectionReason.trim()) {
+        payload.ownership_correction_reason = ownershipCorrectionReason.trim()
       }
     }
 
@@ -2216,8 +2220,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       {contractKind === 'ownership_transfer' && (
         <p className="mb-md rounded-lg border border-primary/25 bg-primary/5 px-md py-sm text-sm text-on-surface-variant">
           العميل المختار أدناه هو <strong className="text-on-surface">المالك الجديد</strong>. سيتم
-          نقل التعاقد والأقساط المتبقية إليه فور اعتماد عقد نقل الملكية (أو مباشرة إن كانت
-          المراجعة معطّلة).
+          نقل التعاقد والأقساط المتبقية إليه فور تأكيد التعاقد، حتى عندما تكون مراجعة الفواتير مفعّلة.
         </p>
       )}
       {contractKind === 'subscription_renewal' && (
@@ -2254,6 +2257,18 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                 onSourceDeviceChange={setSourceTransferDevice}
                 submitAttempted={submitAttempted}
               />
+            )}
+            {isEditMode && contractKind === 'ownership_transfer' && (
+              <label className="flex flex-col gap-2 text-sm">
+                <span>سبب تصحيح نقل الملكية عند تغيير المالك أو الجهاز أو العقد الأصلي</span>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={ownershipCorrectionReason}
+                  onChange={(event) => setOwnershipCorrectionReason(event.target.value)}
+                  className="rounded-lg border border-outline-variant px-sm py-2"
+                />
+              </label>
             )}
             {isEditMode && canChangeActionBranch && (
               <label className="flex flex-col gap-2">
@@ -2535,7 +2550,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                   {lastInvoice.contract_kind === 'ownership_transfer' ? (
                     <p className="mt-sm rounded-lg border border-primary/30 bg-primary/5 p-sm text-on-surface-variant">
                       {lastInvoice.review_status !== 'approved'
-                        ? 'بعد اعتماد عقد نقل الملكية من المراجعة ينتقل التعاقد الأصلي والأقساط المتبقية للمالك الجديد فوراً.'
+                        ? 'تم نقل التعاقد الأصلي والأقساط المتبقية إلى المالك الجديد فور تأكيد التعاقد، حتى مع بقاء الفاتورة قيد المراجعة.'
                         : 'تم نقل التعاقد الأصلي والأقساط المتبقية إلى المالك الجديد.'}
                     </p>
                   ) : null}
@@ -2544,7 +2559,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                       <>
                         <Link
                           to={ownershipTransferContractPrintPath(lastInvoice.id)}
-                          className="inline-flex items-center gap-1 font-bold text-primary hover:لدىline"
+                          className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
                         >
                           <Icon name="print" size={18} />
                           طباعة عقد {contractKindLabel('ownership_transfer')}
@@ -2552,7 +2567,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                         {lastInvoice.review_status !== 'approved' ? (
                           <Link
                             to={`/invoices/review/${lastInvoice.id}`}
-                            className="inline-flex items-center gap-1 font-bold text-primary hover:لدىline"
+                            className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
                           >
                             <Icon name="fact_check" size={18} />
                             مراجعة واعتماد نقل الملكية
@@ -2572,7 +2587,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                                 lineId: line.id,
                                 autoPrint: false,
                               })}
-                              className="inline-flex items-center gap-1 font-bold text-primary hover:لدىline"
+                              className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
                             >
                               <Icon name="print" size={18} />
                               طباعة عقد {typeLabel} — جهاز {index + 1}

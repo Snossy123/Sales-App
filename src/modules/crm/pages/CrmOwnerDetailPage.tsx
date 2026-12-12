@@ -194,7 +194,6 @@ export function CrmOwnerDetailPage() {
 
   const administrationId =
     selectedEmployee?.branch?.administration_id ??
-    selectedEmployee?.branch?.department_id ??
     contextDepartmentId
 
   const pageVisibility = useMemo(

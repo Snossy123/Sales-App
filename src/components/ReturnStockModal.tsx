@@ -46,8 +46,8 @@ export function ReturnStockModal({
 
   const returnMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await api.post('/department-stock/return', {
-        department_id: returnDeptId || initialDepartmentId,
+      const { data } = await api.post('/administration-stock/return', {
+        administration_id: returnDeptId || initialDepartmentId,
         branch_id: returnBranchId || initialBranchId,
         quantity: returnQty,
       })

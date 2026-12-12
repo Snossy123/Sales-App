@@ -1,3 +1,4 @@
+import { CallRecordingPlayer } from '../../../components/CallRecordingPlayer'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -234,7 +235,7 @@ export function EvaluationRecordPage() {
                       {request.call_log.duration != null ? ` · ${request.call_log.duration} ث` : ''}
                     </p>
                     {request.call_log.audio_url && (
-                      <audio controls src={request.call_log.audio_url} className="w-full max-w-md" />
+                      <CallRecordingPlayer path={`/review/evaluation-requests/${request.id}/call-audio`} className="w-full max-w-md" />
                     )}
                   </div>
                 ) : (

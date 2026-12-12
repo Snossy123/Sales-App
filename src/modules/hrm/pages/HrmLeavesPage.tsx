@@ -110,11 +110,11 @@ export function HrmLeavesPage() {
 
   const selectedEmployee = (employeesQuery.data ?? []).find((e) => e.id === Number(form.employee_id))
   const overlappingLeaves = (query.data ?? []).filter((leave) => {
-    if (!selectedEmployee?.department_id || !form.start_date || !form.end_date) return false
+    if (!selectedEmployee?.section_id || !form.start_date || !form.end_date) return false
     if (leave.employee_id === selectedEmployee.id) return false
     if (leave.status === 'rejected') return false
     const emp = leave.employee as Employee | undefined
-    if (!emp || emp.department_id !== selectedEmployee.department_id) return false
+    if (!emp || emp.section_id !== selectedEmployee.section_id) return false
 
     const lStart = String(leave.start_date).slice(0, 10)
     const lEnd = String(leave.end_date).slice(0, 10)
@@ -173,7 +173,7 @@ export function HrmLeavesPage() {
                 const hasDeptOverlap = rows.some((other) => {
                   if (other.id === row.id || other.status === 'rejected') return false
                   const otherEmp = other.employee as Employee | undefined
-                  if (!emp?.department_id || otherEmp?.department_id !== emp.department_id) return false
+                  if (!emp?.section_id || otherEmp?.section_id !== emp.section_id) return false
                   const oStart = String(other.start_date).slice(0, 10)
                   const oEnd = String(other.end_date).slice(0, 10)
                   return rStart <= oEnd && rEnd >= oStart

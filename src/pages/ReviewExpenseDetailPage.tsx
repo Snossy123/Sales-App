@@ -18,6 +18,8 @@ interface ExpenseDetail extends EditableExpenseRequest {
   expense_type: string
   amount: number
   status: string
+  paid_at?: string | null
+  cash_returned_at?: string | null
   notes?: string
   branch?: { name?: string }
   employee?: { name?: string }
@@ -89,6 +91,17 @@ export function ReviewExpenseDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['review-expenses'] })
       queryClient.invalidateQueries({ queryKey: ['review-expense', id] })
       if (canViewList) navigate('/review/expenses')
+    },
+  })
+
+  const cashReturnMutation = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<ExpenseDetail>(`/review/expenses/${id}/confirm-cash-return`)
+      return data
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['review-expense', id] })
+      void queryClient.invalidateQueries({ queryKey: ['daily-branch-reports'] })
     },
   })
 
@@ -209,6 +222,14 @@ export function ReviewExpenseDetailPage() {
                   رفض
                 </button>
               </div>
+            )}
+            {expense.status === 'rejected' && expense.paid_at && canApprove && (
+              expense.cash_returned_at ? <p className="text-sm text-secondary">تم تأكيد رد المبلغ للخزينة</p> :
+                <button type="button" disabled={cashReturnMutation.isPending}
+                  onClick={() => { if (window.confirm('هل استلمت الخزينة كامل مبلغ المصروف؟')) cashReturnMutation.mutate() }}
+                  className="rounded-lg border border-primary px-4 py-2 text-sm text-primary disabled:opacity-50">
+                  تأكيد رد المبلغ للخزينة
+                </button>
             )}
             {error && <p className="text-sm text-error">{getErrorMessage(error)}</p>}
           </div>

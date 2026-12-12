@@ -1,6 +1,6 @@
-import { Link } from 'react-router-dom'
-import { useMemo, useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router-dom'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import axios from 'axios'
 import { api } from '../api/client'
 import type { DashboardInstallmentSummary, DashboardStats, GpsProduct, PaginatedResponse, Branch } from '../api/types'
@@ -9,6 +9,8 @@ import { DataTable, type Column } from '../components/DataTable'
 import {
   DashboardPeriodFilter,
   invoicesLabelForPeriod,
+  recentInvoicesEmptyForPeriod,
+  recentInvoicesTitleForPeriod,
   salesLabelForPeriod,
   type DashboardPeriod,
 } from '../components/DashboardPeriodFilter'
@@ -16,14 +18,17 @@ import { Icon } from '../components/Icon'
 import { InsightBanner } from '../components/InsightBanner'
 import { KpiCard } from '../components/KpiCard'
 import { PageHeader } from '../components/PageHeader'
+import { Pagination } from '../components/Pagination'
 import { StartTourButton } from '../components/tour/StartTourButton'
 import { StatusBadge } from '../components/StatusBadge'
 import { usePageTour } from '../hooks/usePageTour'
+import { saveInstallmentCollectionFocus } from '../lib/installmentCollectionFocus'
 import { computeDashboardInsights } from '../lib/pageStats'
-import { getUserRole } from '../lib/permissions'
-import { canPickBranch, getScopedBranchIds } from '../lib/dataScope'
+import { canAccessRoute, getUserRole } from '../lib/permissions'
+import { canPickAdministration, canPickBranch, getScopedBranchIds } from '../lib/dataScope'
 import { formatCalendarYmd } from '../lib/format'
 import { formatMoney } from '../lib/theme'
+import { useContextStore } from '../stores/contextStore'
 import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { useAuthStore } from '../stores/authStore'
 
@@ -52,20 +57,37 @@ function SectionTitle({ children }: { children: ReactNode }) {
 
 export function DashboardPage() {
   usePageTour('dashboard')
+  const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const general = useOrgSettingsStore((s) => s.general)
   const currency = general?.currency ?? 'EGP'
   const locale = general?.default_locale === 'en' ? 'en-US' : 'ar-EG'
   const role = getUserRole(user)
   const showReviews = role === 'super_admin' || role === 'admin' || role === 'reviewer'
+  const canAccessInstallments = canAccessRoute('/installments', user)
   const userCanPickBranch = canPickBranch(user)
-  const fmtMoney = (value: number) => formatMoney(value, currency, locale)
-  const fmtDate = (value: string) => formatCalendarYmd(value)
+  const userCanPickAdministration = canPickAdministration(user)
+  const departments = useContextStore((s) => s.departments)
+  const fmtMoney = useCallback((value: number) => formatMoney(value, currency, locale), [currency, locale])
+  const fmtDate = useCallback((value: string) => formatCalendarYmd(value), [])
   const visibleActions = quickActions.filter((a) => a.roles.includes(role))
 
-  const [period, setPeriod] = useState<DashboardPeriod>('day')
+  const [period, setPeriod] = useState<DashboardPeriod>('month')
+  const [administrationFilter, setAdministrationFilter] = useState<number | ''>('')
   const [branchFilter, setBranchFilter] = useState<number | ''>('')
-  const [overdueOpen, setOverdueOpen] = useState(true)
+  const [overduePage, setOverduePage] = useState(1)
+  const [overdueOpen, setOverdueOpen] = useState(false)
+
+  const handleAdministrationChange = (nextAdmin: number | '') => {
+    setAdministrationFilter(nextAdmin)
+    setBranchFilter('')
+    setOverduePage(1)
+  }
+
+  const handleBranchChange = (nextBranch: number | '') => {
+    setBranchFilter(nextBranch)
+    setOverduePage(1)
+  }
 
   const branchesQuery = useQuery({
     queryKey: ['branches', 'dashboard-filter', user?.id],
@@ -81,20 +103,33 @@ export function DashboardPage() {
   const branchOptions = useMemo(() => {
     const branches = branchesQuery.data ?? []
     const scopedIds = getScopedBranchIds(user, branches)
-    if (!scopedIds) return branches
-    return branches.filter((branch) => scopedIds.includes(branch.id))
-  }, [branchesQuery.data, user])
+    const scopedBranches = scopedIds
+      ? branches.filter((branch) => scopedIds.includes(branch.id))
+      : branches
+    if (administrationFilter !== '') {
+      return scopedBranches.filter(
+        (branch) => (branch.administration_id) === administrationFilter,
+      )
+    }
+    return scopedBranches
+  }, [branchesQuery.data, user, administrationFilter])
 
   const showBranchFilter = branchOptions.length > 1 || userCanPickBranch
 
   const query = useQuery({
-    queryKey: ['dashboard', period, branchFilter],
+    queryKey: ['dashboard', period, administrationFilter, branchFilter, overduePage],
     queryFn: async () => {
-      const params: Record<string, string | number> = { period }
+      const params: Record<string, string | number> = {
+        period,
+        overdue_page: overduePage,
+        overdue_per_page: 10,
+      }
+      if (administrationFilter !== '') params.administration_id = administrationFilter
       if (branchFilter !== '') params.branch_id = branchFilter
       const { data } = await api.get<DashboardStats>('/dashboard', { params })
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const gpsProductQuery = useQuery({
@@ -129,7 +164,9 @@ export function DashboardPage() {
   )
 
   const overdueList = query.data?.overdue_installments_list ?? []
-  const hasOverdue = (query.data?.overdue_installments ?? 0) > 0
+  const overdueMeta = query.data?.overdue_installments_meta ?? null
+  const overdueTotal = overdueMeta?.total ?? query.data?.overdue_installments ?? 0
+  const hasOverdue = (query.data?.overdue_installments ?? 0) > 0 || overdueTotal > 0
 
   const overdueColumns = useMemo(
     () =>
@@ -137,21 +174,27 @@ export function DashboardPage() {
         {
           key: 'customer_name',
           header: 'العميل',
+          className: 'text-start font-medium',
           render: (row: Record<string, unknown>) => {
-            const inv = row.sales_invoice as { customer?: { name?: string } } | undefined
+            const inv = row.sales_invoice as { customer?: { name?: string } | null } | null | undefined
             return String(row.customer_name ?? inv?.customer?.name ?? '—')
           },
         },
         {
           key: 'invoice_number',
           header: 'رقم العقد',
+          className: 'text-start whitespace-nowrap',
           render: (row: Record<string, unknown>) => {
-            const inv = row.sales_invoice as { id?: number; invoice_number?: string } | undefined
+            const inv = row.sales_invoice as { id?: number; invoice_number?: string } | null | undefined
             const invoiceId = Number(row.sales_invoice_id ?? inv?.id ?? 0)
             const num = String(row.invoice_number ?? inv?.invoice_number ?? (invoiceId ? `#${invoiceId}` : '—'))
             if (invoiceId) {
               return (
-                <Link to={`/contracts/${invoiceId}`} dir="ltr" className="text-primary hover:underline">
+                <Link
+                  to={`/contracts/${invoiceId}`}
+                  dir="ltr"
+                  className="inline-block font-mono text-xs font-semibold text-primary hover:underline"
+                >
                   {num}
                 </Link>
               )
@@ -162,6 +205,7 @@ export function DashboardPage() {
         {
           key: 'remaining',
           header: 'المتبقي',
+          className: 'text-start whitespace-nowrap tabular-nums font-medium',
           render: (row: Record<string, unknown>) => {
             const remaining =
               row.remaining ?? Number(row.amount) - Number(row.paid_amount ?? 0)
@@ -171,25 +215,81 @@ export function DashboardPage() {
         {
           key: 'status',
           header: 'الحالة',
+          className: 'text-center whitespace-nowrap',
           render: () => <StatusBadge status="overdue" />,
         },
         {
           key: 'due_date',
           header: 'تاريخ الاستحقاق',
-          render: (row: Record<string, unknown>) => fmtDate(String(row.due_date)),
+          className: 'text-start whitespace-nowrap tabular-nums',
+          render: (row: Record<string, unknown>) => (
+            <span dir="ltr" className="inline-block">
+              {fmtDate(String(row.due_date))}
+            </span>
+          ),
         },
         {
           key: 'days_overdue',
           header: 'أيام من الاستحقاق',
+          className: 'text-start whitespace-nowrap tabular-nums',
           render: (row: Record<string, unknown>) => {
             const days = daysOverdueFromRow(row as unknown as DashboardInstallmentSummary)
             return (
-              <span className="font-medium tabular-nums text-error">{days} يوم</span>
+              <span className="font-semibold text-error">{days} يوم</span>
+            )
+          },
+        },
+        {
+          key: 'action',
+          header: 'إجراء',
+          className: 'text-center whitespace-nowrap',
+          render: (row: Record<string, unknown>) => {
+            const inv = row.sales_invoice as
+              | { id?: number; invoice_number?: string; customer?: { id?: number; name?: string } | null }
+              | null
+              | undefined
+            const invoiceId = Number(row.sales_invoice_id ?? inv?.id ?? 0)
+            const customerName = String(row.customer_name ?? inv?.customer?.name ?? '').trim()
+            const invoiceNumber = String(row.invoice_number ?? inv?.invoice_number ?? '').trim()
+            const customerId = Number(row.customer_id ?? inv?.customer?.id ?? 0)
+            const rowBranchId = row.branch_id != null ? Number(row.branch_id) : null
+
+            if (!canAccessInstallments && !invoiceId) {
+              return <span className="text-on-surface-variant">—</span>
+            }
+
+            const handleCollect = () => {
+              if (canAccessInstallments) {
+                saveInstallmentCollectionFocus({
+                  customerId,
+                  selectedBranchId: branchFilter === '' ? (rowBranchId ?? null) : branchFilter,
+                  customerSearch: customerName || invoiceNumber,
+                  statusFilter: '',
+                  contractTierFilter: 'overdue',
+                  collectionStatusFilter: '',
+                  collectorFilter: [],
+                  sortByReminder: false,
+                })
+                navigate('/installments')
+              } else if (invoiceId) {
+                navigate(`/contracts/${invoiceId}`)
+              }
+            }
+
+            return (
+              <button
+                type="button"
+                onClick={handleCollect}
+                className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
+              >
+                <Icon name="payments" size={14} />
+                <span>تحصيل</span>
+              </button>
             )
           },
         },
       ] satisfies Column<Record<string, unknown>>[],
-    [fmtMoney, fmtDate],
+    [fmtMoney, fmtDate, canAccessInstallments, branchFilter, navigate],
   )
 
   const todayLabel = new Intl.DateTimeFormat('ar-EG', {
@@ -230,8 +330,12 @@ export function DashboardPage() {
       <DashboardPeriodFilter
         value={period}
         onChange={setPeriod}
+        administrationValue={administrationFilter}
+        onAdministrationChange={handleAdministrationChange}
+        administrations={departments}
+        showAdministrationFilter={userCanPickAdministration && departments.length > 0}
         branchValue={branchFilter}
-        onBranchChange={setBranchFilter}
+        onBranchChange={handleBranchChange}
         branches={branchOptions}
         showBranchFilter={showBranchFilter && branchOptions.length > 0}
       />
@@ -250,56 +354,6 @@ export function DashboardPage() {
                   />
                 ))}
               </div>
-            )}
-
-            {hasOverdue && (
-              <section
-                data-tour="dashboard-overdue"
-                className="mb-md overflow-hidden rounded-xl border border-error/30 bg-error/5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-sm p-md pb-0">
-                  <button
-                    type="button"
-                    onClick={() => setOverdueOpen((v) => !v)}
-                    className="flex flex-1 items-center gap-sm text-start"
-                  >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-error/15 text-error">
-                      <Icon name="warning" size={22} />
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-xs">
-                        <h2 className="text-base font-bold text-on-surface">العقود المتأخرة في السداد</h2>
-                        <Icon
-                          name="expand_more"
-                          size={22}
-                          className={`text-on-surface-variant transition-transform ${overdueOpen ? 'rotate-180' : ''}`}
-                        />
-                      </div>
-                      <p className="text-xs text-on-surface-variant">
-                        {query.data.overdue_installments} عقد تجاوز تاريخ الاستحقاق
-                      </p>
-                    </div>
-                  </button>
-                  <Link
-                    to="/installments"
-                    className="shrink-0 rounded-lg bg-error px-md py-sm text-sm font-bold text-on-error hover:opacity-90"
-                  >
-                    متابعة التحصيل
-                  </Link>
-                </div>
-
-                {overdueOpen && (
-                  <div className="p-md pt-sm">
-                    <DataTable
-                      data={overdueList as unknown as Record<string, unknown>[]}
-                      keyExtractor={(row) => Number(row.id)}
-                      pageSize={10}
-                      columns={overdueColumns}
-                      emptyMessage="لا توجد عقود متأخرة"
-                    />
-                  </div>
-                )}
-              </section>
             )}
 
             <SectionTitle>المخزون والمبيعات</SectionTitle>
@@ -352,36 +406,122 @@ export function DashboardPage() {
               />
             </div>
 
+            {hasOverdue && (
+              <section
+                data-tour="dashboard-overdue"
+                className="mb-md overflow-hidden rounded-xl border border-error/30 bg-error/5"
+              >
+                <div className={`flex flex-wrap items-center justify-between gap-sm p-md ${overdueOpen ? 'pb-0' : ''}`}>
+                  <button
+                    type="button"
+                    onClick={() => setOverdueOpen((v) => !v)}
+                    aria-expanded={overdueOpen}
+                    className="flex flex-1 items-center gap-sm text-start"
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-error/15 text-error">
+                      <Icon name="warning" size={22} />
+                    </div>
+                    <div className="flex-1">
+                      <h2 className="text-base font-bold text-on-surface">العقود المتأخرة في السداد</h2>
+                      <p className="text-xs text-on-surface-variant">
+                        {overdueTotal} عقد تجاوز تاريخ الاستحقاق — مرتبة من الأقدم استحقاقاً
+                      </p>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-error/30 bg-surface-container-lowest px-sm py-1.5 text-xs font-semibold text-error">
+                      {overdueOpen ? 'إخفاء القائمة' : 'عرض القائمة'}
+                      <Icon
+                        name="expand_more"
+                        size={18}
+                        className={`transition-transform ${overdueOpen ? 'rotate-180' : ''}`}
+                      />
+                    </span>
+                  </button>
+                  <Link
+                    to="/installments"
+                    className="shrink-0 rounded-lg bg-error px-md py-sm text-sm font-bold text-on-error hover:opacity-90"
+                  >
+                    متابعة التحصيل
+                  </Link>
+                </div>
+
+                {overdueOpen && (
+                  <div className="p-md pt-sm">
+                    <DataTable
+                      data={overdueList as unknown as Record<string, unknown>[]}
+                      keyExtractor={(row) => Number(row.id)}
+                      columns={overdueColumns}
+                      emptyMessage="لا توجد عقود متأخرة"
+                    />
+                    <Pagination
+                      currentPage={overdueMeta?.current_page ?? overduePage}
+                      lastPage={overdueMeta?.last_page ?? Math.max(1, Math.ceil(overdueTotal / 10))}
+                      total={overdueTotal}
+                      onPageChange={setOverduePage}
+                    />
+                  </div>
+                )}
+              </section>
+            )}
+
             <div className="mb-md grid grid-cols-1 gap-md xl:grid-cols-2">
               {last3Months.length > 0 && (
                 <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
                   <h3 className="mb-xs text-sm font-bold text-on-surface">آخر 3 أشهر</h3>
-                  <p className="mb-sm text-xs text-on-surface-variant">مبيعات · تعاقدات · تحصيل</p>
+                  <p className="mb-sm text-xs text-on-surface-variant">مبيعات · تعاقدات · تحصيل · نسبة التحصيل</p>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-outline-variant text-xs text-on-surface-variant">
-                          <th className="px-xs py-sm text-start font-medium">الشهر</th>
-                          <th className="px-xs py-sm text-start font-medium">المبيعات</th>
-                          <th className="px-xs py-sm text-start font-medium">تعاقدات</th>
-                          <th className="px-xs py-sm text-start font-medium">تحصيل</th>
+                          <th className="px-xs py-sm text-start font-medium whitespace-nowrap">الشهر</th>
+                          <th className="px-xs py-sm text-start font-medium whitespace-nowrap">المبيعات</th>
+                          <th className="px-xs py-sm text-start font-medium whitespace-nowrap">تعاقدات</th>
+                          <th className="px-xs py-sm text-start font-medium whitespace-nowrap">تحصيل</th>
+                          <th className="px-xs py-sm text-center font-medium whitespace-nowrap">نسبة التحصيل</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {last3Months.map((row) => (
-                          <tr key={row.month} className="border-b border-outline-variant/60 last:border-0">
-                            <td className="px-xs py-sm font-medium text-on-surface">{row.label}</td>
-                            <td className="px-xs py-sm tabular-nums text-on-surface">
-                              {fmtMoney(row.sales)}
-                            </td>
-                            <td className="px-xs py-sm tabular-nums text-on-surface">
-                              {row.invoices_count}
-                            </td>
-                            <td className="px-xs py-sm tabular-nums text-on-surface">
-                              {fmtMoney(row.collections)}
-                            </td>
-                          </tr>
-                        ))}
+                        {last3Months.map((row) => {
+                          const rate =
+                            row.collection_rate ??
+                            (row.sales > 0 ? Math.round((row.collections / row.sales) * 1000) / 10 : null)
+                          const rateBadgeClass =
+                            rate == null
+                              ? 'text-on-surface-variant'
+                              : rate >= 80
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : rate >= 50
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-red-100 text-red-800'
+
+                          return (
+                            <tr key={row.month} className="border-b border-outline-variant/60 last:border-0">
+                              <td className="px-xs py-sm text-start font-medium whitespace-nowrap text-on-surface">
+                                {row.label}
+                              </td>
+                              <td className="px-xs py-sm text-start whitespace-nowrap tabular-nums text-on-surface">
+                                {fmtMoney(row.sales)}
+                              </td>
+                              <td className="px-xs py-sm text-start whitespace-nowrap tabular-nums text-on-surface">
+                                {row.invoices_count}
+                              </td>
+                              <td className="px-xs py-sm text-start whitespace-nowrap tabular-nums text-on-surface">
+                                {fmtMoney(row.collections)}
+                              </td>
+                              <td className="px-xs py-sm text-center whitespace-nowrap tabular-nums">
+                                {rate == null ? (
+                                  <span className="text-on-surface-variant">—</span>
+                                ) : (
+                                  <span
+                                    dir="ltr"
+                                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${rateBadgeClass}`}
+                                  >
+                                    {`${rate}%`}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          )
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -425,7 +565,7 @@ export function DashboardPage() {
 
             <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
               <div className="mb-sm flex items-center justify-between">
-                <h3 className="text-sm font-bold text-on-surface">آخر العقود</h3>
+                <h3 className="text-sm font-bold text-on-surface">{recentInvoicesTitleForPeriod(period)}</h3>
                 <Link to="/invoices" className="text-xs font-medium text-primary hover:underline">
                   عرض الكل
                 </Link>
@@ -433,17 +573,21 @@ export function DashboardPage() {
               <DataTable<Record<string, unknown>>
                 data={(query.data.recent_invoices ?? []) as unknown as Record<string, unknown>[]}
                 keyExtractor={(row) => Number(row.id)}
-                pageSize={10}
                 columns={[
                   {
                     key: 'invoice_number',
                     header: 'العقد',
+                    className: 'text-start whitespace-nowrap',
                     render: (row) => {
                       const id = Number((row as { id?: number }).id)
                       const num = String((row as { invoice_number?: string }).invoice_number ?? (id ? `#${id}` : '—'))
                       if (id) {
                         return (
-                          <Link to={`/contracts/${id}`} dir="ltr" className="text-primary hover:underline">
+                          <Link
+                            to={`/contracts/${id}`}
+                            dir="ltr"
+                            className="inline-block font-mono text-xs font-semibold text-primary hover:underline"
+                          >
                             {num}
                           </Link>
                         )
@@ -454,21 +598,24 @@ export function DashboardPage() {
                   {
                     key: 'customer',
                     header: 'العميل',
+                    className: 'text-start font-medium',
                     render: (row) =>
                       (row.customer as { name?: string } | undefined)?.name ?? '—',
                   },
                   {
                     key: 'total',
                     header: 'الإجمالي',
+                    className: 'text-start whitespace-nowrap tabular-nums',
                     render: (row) => fmtMoney(Number(row.total)),
                   },
                   {
                     key: 'status',
                     header: 'الحالة',
+                    className: 'text-center whitespace-nowrap',
                     render: (row) => <StatusBadge status={String(row.status)} />,
                   },
                 ]}
-                emptyMessage="لا توجد عقود"
+                emptyMessage={recentInvoicesEmptyForPeriod(period)}
               />
             </div>
           </>

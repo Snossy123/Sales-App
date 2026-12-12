@@ -37,6 +37,13 @@ interface DataTableProps<T> {
   onVisibleRowsChange?: (rows: T[]) => void
 }
 
+function defaultTextAlignClass(className?: string): string {
+  if (className && /\btext-(?:start|end|left|right|center|justify)\b/.test(className)) {
+    return ''
+  }
+  return 'text-start'
+}
+
 export function DataTable<T extends object>({
   columns,
   data,
@@ -107,7 +114,7 @@ export function DataTable<T extends object>({
                 <th
                   key={col.key}
                   data-tour={col.headerDataTour}
-                  className={`bg-surface-container-low px-md py-md text-right text-xs font-bold text-on-surface-variant ${col.className ?? ''}`}
+                  className={`bg-surface-container-low px-md py-md align-middle ${defaultTextAlignClass(col.className)} text-xs font-bold text-on-surface-variant ${col.className ?? ''}`}
                 >
                   {col.sortable && onSort ? (
                     <button
@@ -139,7 +146,7 @@ export function DataTable<T extends object>({
                 {columns.map((col) => (
                   <td
                     key={col.key}
-                    className={`px-md py-md text-on-surface ${col.className ?? ''}`}
+                    className={`px-md py-md align-middle ${defaultTextAlignClass(col.className)} text-on-surface ${col.className ?? ''}`}
                   >
                     {col.render
                       ? col.render(row)

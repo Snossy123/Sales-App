@@ -74,10 +74,20 @@ export function isAnyAdmin(user: AuthUser | null): boolean {
 }
 
 /** Manager denylist keys — DemoRole admin must not bypass these on the client. */
-const STRICT_ACTION_PERMISSIONS = new Set(['payments.refund', 'roles.manage'])
+const STRICT_ACTION_PERMISSIONS = new Set([
+  'payments.refund',
+  'roles.manage',
+  'trash.force_delete',
+  'sales.invoices.delete',
+  'sales.invoices.edit_before_review',
+])
 
 /** In-page actions: super_admin always; admin unless the key is denylisted; others need the key. */
 export function userCanPerform(user: AuthUser | null, permission: string): boolean {
+  if (permission.startsWith('services.') || permission.startsWith('hrm.')
+    || permission === 'hr.employees.manage' || permission === 'contract_templates.view') {
+    return hasRole(user, 'Admin') || userHasPermission(user, permission)
+  }
   if (isSuperAdmin(user)) return true
   if (STRICT_ACTION_PERMISSIONS.has(permission) || permission.startsWith('inventory.branch.receive.') || permission.startsWith('inventory.branch.issue.')) {
     return userHasPermission(user, permission)
@@ -88,21 +98,18 @@ export function userCanPerform(user: AuthUser | null, permission: string): boole
 
 export type CrudAction = 'view' | 'add' | 'edit' | 'delete'
 
-/** Legacy `.manage` keys that still grant view/add/edit (not delete, except listed). */
-const CRUD_MANAGE_FALLBACKS: Record<string, { keys: string[]; includeDelete?: boolean }> = {
+/** Legacy `.manage` keys that still grant view/add/edit only (never delete). */
+const CRUD_MANAGE_FALLBACKS: Record<string, { keys: string[] }> = {
   customers: { keys: ['customers.manage'] },
   distributors: { keys: ['distributors.manage', 'customers.manage'] },
-  services: { keys: ['settings.manage'] },
-  collection_accounts: { keys: ['collection_accounts.manage'], includeDelete: true },
+  collection_accounts: { keys: ['collection_accounts.manage'] },
 }
 
 export function userCanCrud(user: AuthUser | null, resource: string, action: CrudAction): boolean {
   if (action === 'delete') {
+    if (resource === 'services') return userCanPerform(user, 'services.delete')
     if (isSuperAdmin(user)) return true
-    if (userHasPermission(user, `${resource}.delete`)) return true
-    const fallback = CRUD_MANAGE_FALLBACKS[resource]
-    if (!fallback?.includeDelete) return false
-    return fallback.keys.some((key) => userHasPermission(user, key))
+    return userHasPermission(user, `${resource}.delete`)
   }
 
   if (userCanPerform(user, `${resource}.${action}`)) return true
@@ -115,7 +122,7 @@ export function userCanCrud(user: AuthUser | null, resource: string, action: Cru
 
 /** null = unrestricted (super admin) */
 export function getUserAdministrationId(user: AuthUser | null): number | null {
-  return user?.administration_id ?? user?.department_id ?? null
+  return user?.administration_id ?? null
 }
 
 /** null = unrestricted (organization scope) */
@@ -136,13 +143,13 @@ export function canAccessDepartment(user: AuthUser | null, departmentId: number)
 
 export function canAccessBranch(
   user: AuthUser | null,
-  branch?: Pick<Branch, 'id' | 'administration_id' | 'department_id'> | null,
+  branch?: Pick<Branch, 'id' | 'administration_id'> | null,
 ): boolean {
   if (!user || !branch) return false
   const scope = getUserDataScope(user)
   if (scope === 'organization') return true
 
-  const adminId = branch.administration_id ?? branch.department_id
+  const adminId = branch.administration_id
   const userAdminId = getUserAdministrationId(user)
 
   if (scope === 'administration') {
@@ -165,11 +172,11 @@ export function canAccessBranch(
   return false
 }
 
-export function filterByDepartmentScope<T extends { department_id?: number | null; administration_id?: number | null }>(
+export function filterByDepartmentScope<T extends { administration_id?: number | null }>(
   user: AuthUser | null,
   items: T[],
 ): T[] {
   const scopeId = getScopedDepartmentId(user)
   if (scopeId == null) return items
-  return items.filter((item) => (item.administration_id ?? item.department_id) === scopeId)
+  return items.filter((item) => (item.administration_id) === scopeId)
 }

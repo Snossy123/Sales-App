@@ -10,6 +10,8 @@ import { Icon } from '../../../components/Icon'
 import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
 import { ToastBanner } from '../../../components/ToastBanner'
+import { userCanPerform } from '../../../lib/access'
+import { useAuthStore } from '../../../stores/authStore'
 
 interface DailyLedgerRow {
   employee_id: number
@@ -54,6 +56,9 @@ interface MonthlySummaryRow {
 const inputClass = 'w-full rounded-lg border border-outline-variant px-3 py-2 text-sm focus:outline-none focus:border-primary bg-surface-container-lowest text-right'
 
 export function HrmReportsPage() {
+  const user = useAuthStore((state) => state.user)
+  const canEditLedger = userCanPerform(user, 'hrm.reports.manage')
+  const canGeneratePayroll = userCanPerform(user, 'hrm.payroll.manage')
   const queryClient = useQueryClient()
   const [activeTab, setActiveTab] = useState<'daily' | 'monthly'>('daily')
   const [toast, setToast] = useState('')
@@ -465,7 +470,7 @@ export function HrmReportsPage() {
       header: 'ملاحظات',
       render: (row) => <span className="text-xs text-on-surface-variant max-w-[100px] truncate block text-right" title={row.notes || ''}>{row.notes || '—'}</span>,
     },
-    {
+    ...(canEditLedger ? [{
       key: 'employee_id',
       header: 'الإجراءات',
       render: (row) => (
@@ -477,7 +482,7 @@ export function HrmReportsPage() {
           <span>تسجيل / تعديل</span>
         </button>
       ),
-    },
+    } satisfies Column<DailyLedgerRow>] : []),
   ]
 
   // DataTable typed columns for Monthly Summary
@@ -716,7 +721,7 @@ export function HrmReportsPage() {
               <Icon name="print" size={16} />
               <span>طباعة التقرير</span>
             </button>
-            <button
+            {canGeneratePayroll && <button
               onClick={() => {
                 setPayrollForm({
                   name: `مسير رواتب الموظفين من ${startDate} إلى ${endDate}`,
@@ -729,7 +734,7 @@ export function HrmReportsPage() {
             >
               <Icon name="folder_shared" size={16} />
               <span>توليد مسير رواتب معتمد</span>
-            </button>
+            </button>}
           </div>
         )}
       </div>
@@ -836,7 +841,7 @@ export function HrmReportsPage() {
 
       {/* Modal 1: Edit Daily Attendance Ledger & Financials */}
       <Modal
-        open={editLedgerOpen}
+        open={canEditLedger && editLedgerOpen}
         onClose={() => setEditLedgerOpen(false)}
         title={`تسجيل اليومية والحركات المالية لـ: ${ledgerForm.employee_name}`}
       >
@@ -994,7 +999,7 @@ export function HrmReportsPage() {
 
       {/* Modal 2: Generate Official Payroll Group */}
       <Modal
-        open={generatePayrollOpen}
+        open={canGeneratePayroll && generatePayrollOpen}
         onClose={() => setGeneratePayrollOpen(false)}
         title="توليد مسير رواتب معتمد"
       >

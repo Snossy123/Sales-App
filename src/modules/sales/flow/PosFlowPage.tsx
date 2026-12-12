@@ -1,12 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../../api/client'
 import type {
   AccessoryCheckoutPayload,
   CheckoutPayload,
   Customer,
-  PaginatedResponse,
-  ProductUnit,
+  GpsStock,
   Promotion,
   SalesInvoice,
   Service,
@@ -14,6 +13,7 @@ import type {
 import { MyContractsButton } from '../../../components/contracts/MyContractsButton'
 import { SalesPageShell } from '../../../components/SalesPageShell'
 import { UninstallDeviceHandoverModal } from '../../../components/UninstallDeviceHandoverModal'
+import { useCheckoutPayment } from '../../../hooks/useCheckoutPayment'
 import { useAuthStore } from '../../../stores/authStore'
 import { useOrgSettingsStore } from '../../../stores/orgSettingsStore'
 import { PosFlowStepper } from './PosFlowStepper'
@@ -28,6 +28,8 @@ import {
   detailsReady,
   flowTotals,
 } from './posFlowCheckout'
+import { fetchAllAvailableProductUnits, resolveFeeLineCategory } from './posFlowHelpers'
+import type { PosFlowSuccess } from './posFlowTypes'
 import { ActionStep } from './steps/ActionStep'
 import { CatalogDetailsStep } from './steps/CatalogDetailsStep'
 import { DeviceDetailsStep } from './steps/DeviceDetailsStep'
@@ -36,13 +38,13 @@ import { OwnershipTransferDetailsStep } from './steps/OwnershipTransferDetailsSt
 import { RenewalDetailsStep } from './steps/RenewalDetailsStep'
 import { ReviewStep } from './steps/ReviewStep'
 import { usePosFlowState } from './usePosFlowState'
-import type { PosFlowSuccess } from './posFlowTypes'
 
 export function PosFlowPage() {
   const queryClient = useQueryClient()
   const warehouseId = useAuthStore((s) => s.warehouseId)
   const contextBranchId = useAuthStore((s) => s.branchId)
   const salesSettings = useOrgSettingsStore((s) => s.sales)
+  const allowNegativeInventory = salesSettings?.allow_negative_inventory ?? false
   const enableInstallationFee = salesSettings?.enable_installation_fee ?? true
   const minDownPercent = salesSettings?.min_down_payment_percent ?? 10
   const maxInstallmentCount = salesSettings?.max_installment_months ?? 24
@@ -52,17 +54,58 @@ export function PosFlowPage() {
   const [success, setSuccess] = useState<PosFlowSuccess | null>(null)
   const [uninstallInvoice, setUninstallInvoice] = useState<SalesInvoice | null>(null)
 
+  const checkoutPayment = useCheckoutPayment(draft)
+  const {
+    checkoutPaymentMethod,
+    setCheckoutPaymentMethod,
+    checkoutAccountId,
+    setCheckoutAccountId,
+    checkoutSenderNumber,
+    setCheckoutSenderNumber,
+  } = checkoutPayment
+
+  // Sync checkout payment state into draft so Autosave/ProcedureDraft persists it
+  useEffect(() => {
+    if (
+      draft.checkoutPaymentMethod !== checkoutPaymentMethod ||
+      draft.checkoutAccountId !== checkoutAccountId ||
+      draft.checkoutSenderNumber !== checkoutSenderNumber
+    ) {
+      patch({
+        checkoutPaymentMethod,
+        checkoutAccountId,
+        checkoutSenderNumber,
+      })
+    }
+  }, [
+    checkoutPaymentMethod,
+    checkoutAccountId,
+    checkoutSenderNumber,
+    draft.checkoutPaymentMethod,
+    draft.checkoutAccountId,
+    draft.checkoutSenderNumber,
+    patch,
+  ])
+
+  const resetCheckoutPaymentState = () => {
+    setCheckoutPaymentMethod('cash')
+    setCheckoutAccountId('')
+    setCheckoutSenderNumber('')
+  }
+
   const unitsQuery = useQuery({
     queryKey: ['product-units', 'pos', warehouseId],
+    queryFn: () => fetchAllAvailableProductUnits(warehouseId!),
+    enabled: Boolean(warehouseId) && draft.action === 'new_device',
+  })
+
+  const stockQuery = useQuery({
+    queryKey: ['gps-stock', 'pos-flow', warehouseId],
     queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<ProductUnit>>('/product-units', {
-        params: {
-          per_page: 100,
-          'filter[warehouse_id]': warehouseId,
-          'filter[state]': 'available',
-        },
+      const { data } = await api.get<GpsStock>('/gps-stock', {
+        params: { 'filter[warehouse_id]': warehouseId },
       })
-      return data.data ?? []
+      return data
     },
     enabled: Boolean(warehouseId) && draft.action === 'new_device',
   })
@@ -73,8 +116,21 @@ export function PosFlowPage() {
       const { data } = await api.get<{ data: Promotion[] }>('/pricing/promotions/active')
       return data.data ?? []
     },
-    enabled: draft.step === 'review' && draft.action === 'new_device',
+    enabled: draft.action === 'new_device' || draft.action === 'renewal',
   })
+
+  const hasAutoSelectedPromotion = useRef(Boolean(draft.selectedPromotionId))
+  useEffect(() => {
+    if (draft.action !== 'new_device' && draft.action !== 'renewal') {
+      hasAutoSelectedPromotion.current = false
+      return
+    }
+    const promos = promotionsQuery.data ?? []
+    if (!hasAutoSelectedPromotion.current && promos.length > 0 && !draft.selectedPromotionId) {
+      hasAutoSelectedPromotion.current = true
+      patch({ selectedPromotionId: promos[0].id })
+    }
+  }, [draft.action, draft.selectedPromotionId, promotionsQuery.data, patch])
 
   const distributorQuery = useQuery({
     queryKey: ['customer', draft.selectedCustomer?.id, 'distributor-profile-pos'],
@@ -88,31 +144,53 @@ export function PosFlowPage() {
   })
 
   const servicesQuery = useQuery({
-    queryKey: ['services', 'pos-flow-transfer-checkout'],
+    queryKey: ['services', 'pos-flow'],
     queryFn: async () => {
       const { data } = await api.get<{ data: Service[] }>('/services', {
         params: { per_page: 100, 'filter[is_active]': '1' },
       })
       return data.data ?? []
     },
-    enabled: draft.action === 'ownership_transfer',
+    enabled: draft.action === 'ownership_transfer' || draft.action === 'catalog',
   })
 
+  const availableUnits =
+    draft.action === 'new_device' && warehouseId != null && !stockQuery.isLoading
+      ? (stockQuery.data?.available ?? unitsQuery.data?.length)
+      : undefined
+
   const totals = flowTotals(draft, enableInstallationFee)
+  const isAccessoryOnly = draft.action === 'catalog' && draft.feeLines.length === 0
+  const needsCheckoutPayment =
+    !isAccessoryOnly && totals.paidNow - draft.distributorBalanceAmount > 0.009
+  const checkoutPaymentError = checkoutPayment.paymentError(needsCheckoutPayment)
+
   const detailErrors = detailsReady(draft, {
     warehouseId: warehouseId ?? null,
     minDownPercent,
     maxInstallmentCount,
+    availableUnits,
+    allowNegativeInventory,
+    units: draft.action === 'new_device' ? unitsQuery.data : undefined,
+    catalogServices: servicesQuery.data,
   })
+  const reviewErrors = checkoutPaymentError
+    ? [...detailErrors, checkoutPaymentError]
+    : detailErrors
+
   const stepReady = canLeaveStep(draft, draft.step, {
     warehouseId: warehouseId ?? null,
     minDownPercent,
     maxInstallmentCount,
+    availableUnits,
+    allowNegativeInventory,
+    units: draft.action === 'new_device' ? unitsQuery.data : undefined,
+    catalogServices: servicesQuery.data,
   })
 
   const checkoutMutation = useMutation({
     mutationFn: async () => {
-      if (draft.action === 'catalog' && draft.feeLines.length === 0) {
+      if (isAccessoryOnly) {
         if (warehouseId == null) throw new Error('اختار مخزن من الشريط العلوي')
         const payload: AccessoryCheckoutPayload = buildAccessoryCheckout(draft, {
           contextBranchId,
@@ -122,51 +200,71 @@ export function PosFlowPage() {
         return data
       }
 
+      const payment = checkoutPayment.paymentPayload(needsCheckoutPayment)
       const payload: CheckoutPayload =
         draft.action === 'renewal'
-          ? buildRenewalCheckout(draft, { contextBranchId, maxInstallmentCount })
+          ? buildRenewalCheckout(draft, { contextBranchId, maxInstallmentCount, payment })
           : draft.action === 'ownership_transfer'
-              ? buildOwnershipTransferCheckout(draft, {
+            ? buildOwnershipTransferCheckout(draft, {
+                contextBranchId,
+                maxInstallmentCount,
+                services: servicesQuery.data,
+                payment,
+              })
+            : draft.action === 'catalog' && draft.accessoryCart.length === 0
+              ? buildServiceCheckout(draft, {
                   contextBranchId,
                   maxInstallmentCount,
-                  services: servicesQuery.data,
+                  total: totals.subtotal,
+                  catalogServices: servicesQuery.data,
+                  payment,
                 })
-              : draft.action === 'catalog' && draft.accessoryCart.length === 0
-                ? buildServiceCheckout(draft, {
+              : draft.action === 'catalog'
+                ? buildMixedCatalogCheckout(draft, {
                     contextBranchId,
+                    warehouseId: warehouseId ?? null,
                     maxInstallmentCount,
                     total: totals.subtotal,
+                    catalogServices: servicesQuery.data,
+                    payment,
                   })
-                : draft.action === 'catalog'
-                  ? buildMixedCatalogCheckout(draft, {
-                      contextBranchId,
-                      warehouseId: warehouseId ?? null,
-                      maxInstallmentCount,
-                      total: totals.subtotal,
-                    })
-                  : buildDeviceCheckout(draft, {
-                      contextBranchId,
-                      warehouseId: warehouseId ?? null,
-                      units: unitsQuery.data ?? [],
-                      maxInstallmentCount,
-                      enableInstallationFee,
-                    })
+                : buildDeviceCheckout(draft, {
+                    contextBranchId,
+                    warehouseId: warehouseId ?? null,
+                    units: unitsQuery.data ?? [],
+                    maxInstallmentCount,
+                    enableInstallationFee,
+                    payment,
+                  })
       const { data } = await api.post<SalesInvoice>('/sales-invoices/checkout', payload)
       return data
     },
     onSuccess: (invoice) => {
+      const customerId = draft.selectedCustomer?.id
       const message = `تم تسجيل العملية — فاتورة ${invoice.invoice_number ?? `#${invoice.id}`}`
       const hasUninstall =
         draft.action === 'catalog' &&
-        (draft.feeLines.some((item) => item.chipId === 'uninstall') ||
+        (draft.feeLines.some(
+          (item) => resolveFeeLineCategory(item, servicesQuery.data) === 'uninstall',
+        ) ||
           invoice.lines?.some((line) => line.service?.category === 'uninstall'))
       reset()
+      resetCheckoutPaymentState()
+      hasAutoSelectedPromotion.current = false
       setSuccess({ invoice, message })
       setSubmitAttempted(false)
       if (hasUninstall) setUninstallInvoice(invoice)
       queryClient.invalidateQueries({ queryKey: ['sales-invoices'] })
+      queryClient.invalidateQueries({ queryKey: ['sales-invoice'] })
+      queryClient.invalidateQueries({ queryKey: ['sales-invoices', 'renewal-candidates'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['gps-stock'] })
+      queryClient.invalidateQueries({ queryKey: ['product-units'] })
+      queryClient.invalidateQueries({ queryKey: ['installments'] })
       queryClient.invalidateQueries({ queryKey: ['accessories'] })
+      if (customerId) {
+        queryClient.invalidateQueries({ queryKey: ['customers', customerId, 'devices'] })
+      }
     },
   })
 
@@ -181,8 +279,20 @@ export function PosFlowPage() {
 
   const handleReset = () => {
     reset()
+    resetCheckoutPaymentState()
+    hasAutoSelectedPromotion.current = false
     setSuccess(null)
     setSubmitAttempted(false)
+  }
+
+  const handleConfirmCustomer = (customer: Customer) => {
+    confirmCustomer(customer)
+    resetCheckoutPaymentState()
+  }
+
+  const handleClearCustomer = () => {
+    clearCustomer()
+    resetCheckoutPaymentState()
   }
 
   const title = useMemo(() => {
@@ -204,8 +314,8 @@ export function PosFlowPage() {
           <IntakeStep
             draft={draft}
             onSearchChange={(customerSearch) => patch({ customerSearch, customerConfirmed: false })}
-            onConfirm={confirmCustomer}
-            onClear={clearCustomer}
+            onConfirm={handleConfirmCustomer}
+            onClear={handleClearCustomer}
             onSourceChange={changeSource}
             onPatch={patch}
           />
@@ -213,7 +323,8 @@ export function PosFlowPage() {
         {!success && draft.step === 'action' ? (
           <ActionStep
             value={draft.action}
-            onChange={(action) =>
+            onChange={(action) => {
+              hasAutoSelectedPromotion.current = false
               patch({
                 action,
                 deviceLines: action === draft.action ? draft.deviceLines : [],
@@ -221,10 +332,11 @@ export function PosFlowPage() {
                 accessoryCart: action === 'catalog' ? draft.accessoryCart : [],
                 sourceTransferInvoice: action === 'ownership_transfer' ? draft.sourceTransferInvoice : null,
                 sourceTransferDevice: action === 'ownership_transfer' ? draft.sourceTransferDevice : null,
+                selectedPromotionId: '',
                 quantity: action === draft.action ? draft.quantity : 1,
                 activeDeviceIndex: 0,
               })
-            }
+            }}
           />
         ) : null}
         {!success && draft.step === 'details' && draft.action === 'new_device' ? (
@@ -249,8 +361,12 @@ export function PosFlowPage() {
                 distributorQuery.data?.commission_balance ??
                 0,
             )}
+            checkoutPayment={checkoutPayment}
+            needsCheckoutPayment={needsCheckoutPayment}
+            checkoutPaymentError={checkoutPaymentError}
+            showErrors={submitAttempted}
             onPatch={patch}
-            errors={success ? [] : detailErrors}
+            errors={success ? [] : reviewErrors}
             checkoutError={
               checkoutMutation.isError ? getErrorMessage(checkoutMutation.error) : undefined
             }
@@ -258,7 +374,7 @@ export function PosFlowPage() {
             pending={checkoutMutation.isPending}
             onSubmit={() => {
               setSubmitAttempted(true)
-              if (detailErrors.length > 0) return
+              if (reviewErrors.length > 0) return
               checkoutMutation.mutate()
             }}
             onReset={handleReset}

@@ -73,8 +73,8 @@ export function InventoryReturnsPage() {
 
   const returnMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await api.post('/department-stock/return', {
-        department_id: departmentId,
+      const { data } = await api.post('/administration-stock/return', {
+        administration_id: departmentId,
         branch_id: branchId,
         quantity,
       })

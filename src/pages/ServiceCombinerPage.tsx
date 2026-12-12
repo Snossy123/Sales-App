@@ -1213,7 +1213,7 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
         ),
     )
 
-  const needsCheckoutPayment = paidNow - distributorBalanceAmount > 0.009
+  const needsCheckoutPayment = !isEditMode && paidNow - distributorBalanceAmount > 0.009
   const checkoutPaymentError = checkoutPayment.paymentError(needsCheckoutPayment)
 
   const canSubmit =
@@ -1374,7 +1374,7 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
       if (transactionSource === 'sales' && selectedSalesRep) {
         payload.sales_user_id = selectedSalesRep.id
       }
-      if (distributorBalanceAmount > 0) {
+      if (!isEditMode && distributorBalanceAmount > 0) {
         payload.distributor_balance_amount = distributorBalanceAmount
       }
 

@@ -31,6 +31,7 @@ import {
 import { getListScopeQueryKey, mergeScopedListParams } from '../lib/dataScope'
 import type { ContractProblemCaseType } from '../lib/contractCases'
 import { useAuthStore } from '../stores/authStore'
+import { userCanPerform } from '../lib/access'
 import { REVIEW_CONTRACT_KIND_OPTIONS } from '../lib/contractKinds'
 
 export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
@@ -45,7 +46,7 @@ export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
   const [deleteInvoice, setDeleteInvoice] = useState<SalesInvoice | null>(null)
   const [selection, setSelection] = useState<{ scope: string; ids: number[] }>({ scope: '', ids: [] })
   const [bulkDeleteIds, setBulkDeleteIds] = useState<number[] | null>(null)
-  const canDelete = Boolean(user?.roles?.some((role) => ['Admin', 'SuperAdmin'].includes(role.name)))
+  const canDelete = userCanPerform(user, 'sales.invoices.delete')
   const deleteMutation = useMutation({
     mutationFn: (id: number) => api.delete(`/sales-invoices/${id}`),
     onSuccess: async () => {

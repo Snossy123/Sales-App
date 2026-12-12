@@ -9,6 +9,7 @@ const navItems = [
   { to: '/portal', label: 'لوحة التحكم', icon: 'dashboard', end: true },
   { to: '/portal/invoices', label: 'الفواتير', icon: 'receipt_long' },
   { to: '/portal/ledger', label: 'كشف الحساب', icon: 'account_balance' },
+  { to: '/portal/order-requests', label: 'طلبات الشراء', icon: 'shopping_cart' },
 ]
 
 export function PortalLayout() {
