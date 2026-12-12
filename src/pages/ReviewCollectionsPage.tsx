@@ -433,25 +433,47 @@ export function ReviewCollectionsPage() {
             </div>
 
             <div className="flex-1 space-y-5 overflow-y-auto p-5">
-              <AsyncState isLoading={detailQuery.isLoading} isError={detailQuery.isError} error={detailQuery.error}>
+              <AsyncState
+                isLoading={detailQuery.isLoading}
+                isError={detailQuery.isError}
+                error={detailQuery.error}
+              >
                 {detailQuery.data && (
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-outline-variant bg-surface-container-low p-4">
                       <div>
-                        <p className="text-xs text-on-surface-variant">حالة المراجعة</p>
+                        <p className="text-xs text-on-surface-variant">
+                          حالة المراجعة
+                        </p>
+
                         <div className="mt-1">
                           <StatusBadge
-                            status={detailQuery.data.collection_review_status === 'reviewed' ? 'success' : 'warning'}
-                            label={detailQuery.data.collection_review_status === 'reviewed' ? 'تمت المراجعة' : 'بانتظار المراجعة'}
+                            status={
+                              detailQuery.data.collection_review_status === 'reviewed'
+                                ? 'success'
+                                : 'warning'
+                            }
+                            label={
+                              detailQuery.data.collection_review_status === 'reviewed'
+                                ? 'تمت المراجعة'
+                                : 'بانتظار المراجعة'
+                            }
                           />
                         </div>
                       </div>
+
                       {detailQuery.data.collection_reviewer?.name && (
                         <div>
-                          <p className="text-xs text-on-surface-variant">تمت المراجعة بواسطة</p>
-                          <p className="mt-1 text-sm font-medium">{detailQuery.data.collection_reviewer.name}</p>
+                          <p className="text-xs text-on-surface-variant">
+                            تمت المراجعة بواسطة
+                          </p>
+
+                          <p className="mt-1 text-sm font-medium">
+                            {detailQuery.data.collection_reviewer.name}
+                          </p>
                         </div>
                       )}
+
                       <Link
                         to={`/contracts/${detailQuery.data.id}`}
                         className="text-xs font-medium text-primary hover:underline"
@@ -460,89 +482,138 @@ export function ReviewCollectionsPage() {
                       </Link>
                     </div>
 
-                    {canConfirm && detailQuery.data.collection_review_status !== 'reviewed' && (
-                      <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
-                        <label htmlFor="review-confirm-notes" className="mb-1.5 block text-xs font-medium text-on-surface">
-                          ملاحظات المراجعة (اختياري)
-                        </label>
-                        <textarea
-                          id="review-confirm-notes"
-                          rows={2}
-                          value={confirmNotes}
-                          onChange={(e) => setConfirmNotes(e.target.value)}
-                          placeholder="أضف ملاحظة عند تأكيد المراجعة..."
-                          className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
-                        />
-                        {confirmMutation.isError && (
-                          <p className="mt-2 text-xs text-error">{getErrorMessage(confirmMutation.error)}</p>
-                        )}
-                        <div className="mt-3 flex justify-end">
-                          <button
-                            type="button"
-                            disabled={confirmMutation.isPending}
-                            onClick={() => confirmMutation.mutate({ id: detailQuery.data!.id, notes: confirmNotes })}
-                            className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-on-primary hover:opacity-90 disabled:opacity-50"
+                    {canConfirm &&
+                      detailQuery.data.collection_review_status !== 'reviewed' && (
+                        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
+                          <label
+                            htmlFor="review-confirm-notes"
+                            className="mb-1.5 block text-xs font-medium text-on-surface"
                           >
-                            {confirmMutation.isPending ? 'جاري التأكيد...' : 'تأكيد المراجعة'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                            ملاحظات المراجعة (اختياري)
+                          </label>
 
+                          <textarea
+                            id="review-confirm-notes"
+                            rows={2}
+                            value={confirmNotes}
+                            onChange={(e) => setConfirmNotes(e.target.value)}
+                            placeholder="أضف ملاحظة عند تأكيد المراجعة..."
+                            className="w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus:border-primary focus:outline-none"
+                          />
+
+                          {confirmMutation.isError && (
+                            <p className="mt-2 text-xs text-error">
+                              {getErrorMessage(confirmMutation.error)}
+                            </p>
+                          )}
+
+                          <div className="mt-3 flex justify-end">
+                            <button
+                              type="button"
+                              disabled={confirmMutation.isPending}
+                              onClick={() =>
+                                confirmMutation.mutate({
+                                  id: detailQuery.data!.id,
+                                  notes: confirmNotes,
+                                })
+                              }
+                              className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-on-primary hover:opacity-90 disabled:opacity-50"
+                            >
+                              {confirmMutation.isPending
+                                ? 'جاري التأكيد...'
+                                : 'تأكيد المراجعة'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                    {/* Payments */}
                     <div>
-                      <h3 className="mb-2 text-sm font-semibold text-on-surface">المدفوعات ({detailQuery.data.payment_transactions?.length ?? 0})</h3>
-                      {detailQuery.data.payment_transactions && detailQuery.data.payment_transactions.length > 0 ? (
+                      <h3 className="mb-2 text-sm font-semibold text-on-surface">
+                        المدفوعات ({detailQuery.data.payment_transactions?.length ?? 0})
+                      </h3>
+
+                      {detailQuery.data.payment_transactions &&
+                        detailQuery.data.payment_transactions.length > 0 ? (
                         <div className="space-y-2">
                           {detailQuery.data.payment_transactions.map((pt) => (
-                            <div key={pt.id} className="flex items-center justify-between rounded-lg border border-outline-variant p-3 text-sm">
+                            <div
+                              key={pt.id}
+                              className="flex items-center justify-between rounded-lg border border-outline-variant p-3 text-sm"
+                            >
                               <div>
-                                <div className="font-semibold tabular-nums">{formatMoney(pt.amount)}</div>
+                                <div className="font-semibold tabular-nums">
+                                  {formatMoney(pt.amount)}
+                                </div>
+
                                 <div className="text-xs text-on-surface-variant">
-                                  {pt.payment_method ? (paymentMethodLabels[pt.payment_method] ?? pt.payment_method) : '—'}
+                                  {pt.payment_method
+                                    ? paymentMethodLabels[pt.payment_method] ??
+                                    pt.payment_method
+                                    : '—'}
+
                                   {pt.user?.name ? ` · ${pt.user.name}` : ''}
                                 </div>
                               </div>
-                              <div className="text-xs text-on-surface-variant tabular-nums">{formatActivityTime(pt.paid_at)}</div>
+
+                              <div className="text-xs text-on-surface-variant tabular-nums">
+                                {formatActivityTime(pt.paid_at)}
+                              </div>
                             </div>
                           ))}
                         </div>
                       ) : (
-                        <p className="text-xs text-on-surface-variant">لا توجد مدفوعات مسجلة</p>
+                        <p className="text-xs text-on-surface-variant">
+                          لا توجد مدفوعات مسجلة
+                        </p>
                       )}
                     </div>
 
+                    {/* Collection Follow-up Logs */}
                     <div>
-                      <h3 className="mb-2 text-sm font-semibold text-on-surface">سجل المتابعات ({detailQuery.data.collection_follow_ups?.length ?? 0})</h3>
-                      {detailQuery.data.collection_follow_ups.map((log) => (
-                        <div
-                          key={log.id}
-                          className="rounded-lg border border-outline-variant p-3 text-sm"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-medium">
-                              {collectionStatusLabels[log.collection_status ?? '']
-                                ?? log.collection_status
-                                ?? 'متابعة'}
-                            </span>
+                      <h3 className="mb-2 text-sm font-semibold text-on-surface">
+                        سجل المتابعات ({detailQuery.data.collection_follow_ups?.length ?? 0})
+                      </h3>
 
-                            <span className="text-xs text-on-surface-variant tabular-nums">
-                              {formatActivityTime(log.created_at)}
-                            </span>
-                          </div>
+                      {detailQuery.data.collection_follow_ups &&
+                        detailQuery.data.collection_follow_ups.length > 0 ? (
+                        <div className="space-y-2">
+                          {detailQuery.data.collection_follow_ups.map((log) => (
+                            <div
+                              key={log.id}
+                              className="rounded-lg border border-outline-variant p-3 text-sm"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium">
+                                  {collectionStatusLabels[log.collection_status ?? ''] ??
+                                    log.collection_status ??
+                                    'متابعة'}
+                                </span>
 
-                          {log.notes && (
-                            <p className="mt-1 text-xs text-on-surface-variant">
-                              {log.notes}
-                            </p>
-                          )}
+                                <span className="text-xs text-on-surface-variant tabular-nums">
+                                  {formatActivityTime(log.created_at)}
+                                </span>
+                              </div>
 
-                          {log.user?.name && (
-                            <p className="mt-1 text-xs text-on-surface-variant">
-                              بواسطة: {log.user.name}
-                            </p>
-                          )}
+                              {log.notes?.trim() && (
+                                <p className="mt-2 whitespace-pre-wrap break-words text-xs text-on-surface-variant">
+                                  ملاحظات: {log.notes}
+                                </p>
+                              )}
+
+                              {log.user?.name && (
+                                <p className="mt-1 text-xs text-on-surface-variant">
+                                  بواسطة: {log.user.name}
+                                </p>
+                              )}
+                            </div>
+                          ))}
                         </div>
-                      ))}
+                      ) : (
+                        <p className="text-xs text-on-surface-variant">
+                          لا توجد متابعات مسجلة
+                        </p>
+                      )}
                     </div>
                   </>
                 )}
