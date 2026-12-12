@@ -513,22 +513,36 @@ export function ReviewCollectionsPage() {
 
                     <div>
                       <h3 className="mb-2 text-sm font-semibold text-on-surface">سجل المتابعات ({detailQuery.data.collection_follow_ups?.length ?? 0})</h3>
-                      {detailQuery.data.collection_follow_ups && detailQuery.data.collection_follow_ups.length > 0 ? (
-                        <div className="space-y-2">
-                          {detailQuery.data.collection_follow_ups.map((log) => (
-                            <div key={log.id} className="rounded-lg border border-outline-variant p-3 text-sm">
-                              <div className="flex items-center justify-between">
-                                <span className="font-medium">{log.collection_status ?? 'متابعة'}</span>
-                                <span className="text-xs text-on-surface-variant tabular-nums">{formatActivityTime(log.created_at)}</span>
-                              </div>
-                              {log.notes && <p className="mt-1 text-xs text-on-surface-variant">{collectionStatusLabels[log.notes]}</p>}
-                              {log.user?.name && <p className="mt-1 text-xs text-on-surface-variant">بواسطة: {log.user.name}</p>}
-                            </div>
-                          ))}
+                      {detailQuery.data.collection_follow_ups.map((log) => (
+                        <div
+                          key={log.id}
+                          className="rounded-lg border border-outline-variant p-3 text-sm"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-medium">
+                              {collectionStatusLabels[log.collection_status ?? '']
+                                ?? log.collection_status
+                                ?? 'متابعة'}
+                            </span>
+
+                            <span className="text-xs text-on-surface-variant tabular-nums">
+                              {formatActivityTime(log.created_at)}
+                            </span>
+                          </div>
+
+                          {log.notes && (
+                            <p className="mt-1 text-xs text-on-surface-variant">
+                              {log.notes}
+                            </p>
+                          )}
+
+                          {log.user?.name && (
+                            <p className="mt-1 text-xs text-on-surface-variant">
+                              بواسطة: {log.user.name}
+                            </p>
+                          )}
                         </div>
-                      ) : (
-                        <p className="text-xs text-on-surface-variant">لا توجد متابعات مسجلة</p>
-                      )}
+                      ))}
                     </div>
                   </>
                 )}
