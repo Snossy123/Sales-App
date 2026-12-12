@@ -1,4 +1,15 @@
-# Logs
+# Environment & local overrides
+.env
+.env.*.local
+*.local
+
+# Dependencies & build artifacts
+node_modules
+dist
+dist-ssr
+coverage/
+
+# Logs & temporary files
 logs
 *.log
 npm-debug.log*
@@ -6,21 +17,19 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+_tmp_*
 
-node_modules
-dist
-dist-ssr
-*.local
-
-# Editor directories and files
+# Editors, IDEs & OS
 .vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
-.env
+
+# Local dev & tooling
 .worktrees/
