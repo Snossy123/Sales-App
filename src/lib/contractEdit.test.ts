@@ -49,8 +49,8 @@ describe('contractEdit', () => {
     expect(canEditContract(user(), null)).toBe(false)
   })
 
-  it('allows pending and rejected when the user has edit-before-review', () => {
-    const editor = user({ permissions: ['sales.invoices.edit_before_review'] })
+  it('allows pending and rejected with the unified edit permission', () => {
+    const editor = user({ permissions: ['sales.invoices.edit'] })
     expect(canEditContract(editor, invoice('pending'))).toBe(true)
     expect(canEditContract(editor, invoice('rejected'))).toBe(true)
     expect(canEditContract(user(), invoice('pending'))).toBe(false)
@@ -61,17 +61,16 @@ describe('contractEdit', () => {
     expect(canEditContract(user({ roles: [{ id: 1, name: 'Admin' }] }), invoice('rejected'))).toBe(true)
   })
 
-  it('requires edit-after-review once the invoice is approved', () => {
-    const beforeOnly = user({ permissions: ['sales.invoices.edit_before_review'] })
-    const after = user({ permissions: ['review.edit_after_review'] })
-    expect(canEditContract(beforeOnly, invoice('approved'))).toBe(false)
-    expect(canEditContract(after, invoice('approved'))).toBe(true)
+  it('uses the same edit grant once the invoice is approved', () => {
+    const editor = user({ permissions: ['sales.invoices.edit'] })
+    expect(canEditContract(editor, invoice('approved'))).toBe(true)
+    expect(canEditContract(user({ permissions: ['review.approve'] }), invoice('approved'))).toBe(false)
     expect(canEditContract(user({ demo_role: 'admin' }), invoice('approved'))).toBe(false)
   })
 
   it('denies unknown review statuses', () => {
     expect(
-      canEditContract(user({ permissions: ['sales.invoices.edit_before_review'] }), invoice('draft')),
+      canEditContract(user({ permissions: ['sales.invoices.edit'] }), invoice('draft')),
     ).toBe(false)
   })
 

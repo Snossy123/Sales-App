@@ -77,6 +77,8 @@ export interface InstallmentCollectionPanelProps {
   onDueDateShiftDaysChange: (value: number) => void
   postponeReminderAt?: string
   onPostponeReminderAtChange?: (value: string) => void
+  postponeNotes?: string
+  onPostponeNotesChange?: (value: string) => void
   collectionStatus: string
   onCollectionStatusChange: (value: string) => void
   collectionReminderAt: string
@@ -168,6 +170,8 @@ export function InstallmentCollectionPanel({
   onDueDateShiftDaysChange,
   postponeReminderAt = '',
   onPostponeReminderAtChange,
+  postponeNotes = '',
+  onPostponeNotesChange,
   collectionStatus,
   onCollectionStatusChange,
   collectionReminderAt,
@@ -578,6 +582,20 @@ export function InstallmentCollectionPanel({
               />
               {postponeReminderError && (
                 <p role="alert" className="text-xs text-error">{postponeReminderError}</p>
+              )}
+              {onPostponeNotesChange && (
+                <div className="pt-xs">
+                  <label className="mb-xs block text-xs text-on-surface-variant">ملاحظات التأجيل</label>
+                  <TextArea
+                    mode="arabic"
+                    value={postponeNotes}
+                    onChange={(e) => onPostponeNotesChange(e.target.value)}
+                    rows={2}
+                    maxLength={2000}
+                    placeholder="ملاحظات تأجيل باقي الأقساط (اختياري)..."
+                    className="w-full rounded border border-outline-variant bg-surface-container-lowest px-sm py-2 text-sm"
+                  />
+                </div>
               )}
             </div>
           )}

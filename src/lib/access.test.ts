@@ -100,7 +100,7 @@ describe('access', () => {
       'roles.manage',
       'trash.force_delete',
       'sales.invoices.delete',
-      'sales.invoices.edit_before_review',
+      'sales.invoices.edit',
     ]) {
       expect(userCanPerform(managerWithoutStrict, key)).toBe(false)
       expect(userCanPerform(user({ roles: [{ id: 1, name: 'Admin' }] }), key)).toBe(true)

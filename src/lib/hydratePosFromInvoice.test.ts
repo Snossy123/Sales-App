@@ -14,6 +14,22 @@ function invoice(lines: Partial<SalesInvoiceLine>[], fields: Partial<SalesInvoic
 }
 
 describe('cash contract edit hydration', () => {
+  it('restores renewal identity, saved price, payment plan and renewal choice', () => {
+    const [line] = deviceDraftsFromInvoice(invoice([{
+      unit_price: '1700', serial_number: '1234', physical_serial: 'physical-1234',
+      sim_number: '01012345678', username: 'Eleraqy1234', renewal_type: 'permanent',
+      payment_term: 'installment', installment_plan: {
+        installment_amount: 350, down_payment: 300, first_due_date: '2026-12-01', interval_type: 'monthly',
+      } as SalesInvoiceLine['installment_plan'],
+    }], { contract_kind: 'subscription_renewal' }), '2026-11-05')
+    expect(line).toMatchObject({
+      unitPrice: 1700, serialNumber: '1234', physicalSerial: 'physical-1234',
+      simNumber: '01012345678', username: 'Eleraqy1234', renewalType: 'permanent',
+      paymentTerm: 'installment', installmentAmount: 350, downPayment: 300,
+      firstDueDate: '2026-12-01',
+    })
+  })
+
   it('keeps the saved price and full immediate cash amount instead of an installment deposit', () => {
     const [line] = deviceDraftsFromInvoice(invoice([{ unit_price: '6800', discount: '300', payment_term: 'cash' }]), '2026-11-05')
     expect(line.unitPrice).toBe(6800)

@@ -21,10 +21,13 @@ export const ROLE_ASSIGNMENT_EXCLUDED = new Set(['Admin', 'AdministrationManager
 
 /** Permissions denied to AdministrationManager / BranchManager (denylist model). */
 export const MANAGER_DENIED_PERMISSIONS = new Set([
+  'system.settings.manage',
+  'sync.manage',
   'scope.organization',
   'roles.manage',
   'payments.refund',
-  'sales.daily_mission',
+  'sales.invoices.delete',
+  'trash.force_delete',
 ])
 
 /** Build manager permission keys: all catalog keys except denylist + exclusive scope. */

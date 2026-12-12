@@ -62,6 +62,7 @@ export function deviceDraftsFromInvoice(
       ...draft,
       key: `edit-${line.id}`,
       serialNumber: line.serial_number ?? '',
+      physicalSerial: line.physical_serial ?? line.product_unit?.physical_serial ?? '',
       simNumber: line.sim_number ?? '',
       username: line.username ?? '',
       discountAmount,

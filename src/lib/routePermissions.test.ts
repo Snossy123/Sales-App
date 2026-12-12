@@ -46,8 +46,7 @@ describe('routePermissions', () => {
       'review.view_contracts',
     ])
     expect(resolveRoutePermissions('/invoices/55/edit')).toEqual([
-      'sales.invoices.edit_before_review',
-      'review.edit_after_review',
+      'sales.invoices.edit',
     ])
     expect(resolveRoutePermissions('/contracts/55')).toBeNull()
     expect(resolveRoutePermissions('/unknown/route')).toBeNull()

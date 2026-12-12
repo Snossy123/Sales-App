@@ -1,4 +1,4 @@
-import type { Customer, CustomerContractDevice, SubscriptionRenewalCandidate } from '../api/types'
+import type { Customer, CustomerContractDevice, SalesInvoice, SalesInvoiceLine, SubscriptionRenewalCandidate } from '../api/types'
 import { isGpsUsernameComplete } from './gpsUsername'
 
 export function candidateFromCustomerDevice(
@@ -40,6 +40,34 @@ export function matchCustomerDevice(
     const serial = candidate.serial_number?.trim()
     return Boolean(serial && device.serial_number?.trim() === serial)
   })
+}
+
+export function matchInvoiceRenewalDevice(
+  devices: CustomerContractDevice[],
+  line: SalesInvoiceLine,
+): CustomerContractDevice | undefined {
+  if (line.product_unit_id) {
+    const byUnit = devices.find((device) => device.product_unit_id === line.product_unit_id)
+    if (byUnit) return byUnit
+  }
+
+  const serial = line.serial_number?.trim()
+  return serial ? devices.find((device) => device.serial_number?.trim() === serial) : undefined
+}
+
+export function sourceCandidateFromRenewalInvoice(invoice: SalesInvoice): SubscriptionRenewalCandidate | null {
+  const sourceId = invoice.source_sales_invoice_id
+  if (!sourceId || sourceId === invoice.id) return null
+
+  const line = invoice.lines?.find((item) => item.line_type === 'device' || Boolean(item.product_unit_id || item.serial_number))
+  return {
+    id: 0,
+    sales_invoice_id: sourceId,
+    customer_id: invoice.customer_id,
+    serial_number: line?.serial_number,
+    sim_number: line?.sim_number,
+    username: line?.username,
+  }
 }
 
 export function isRenewalIdentityComplete(identity: {

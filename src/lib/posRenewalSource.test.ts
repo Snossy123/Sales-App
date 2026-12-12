@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { Customer, CustomerContractDevice, SubscriptionRenewalCandidate } from '../api/types'
+import type { Customer, CustomerContractDevice, SalesInvoice, SalesInvoiceLine, SubscriptionRenewalCandidate } from '../api/types'
 import {
   candidateFromCustomerDevice,
   isRenewalSourceReady,
   matchCustomerDevice,
+  matchInvoiceRenewalDevice,
+  sourceCandidateFromRenewalInvoice,
   shouldShowRenewalIdentityFields,
 } from './posRenewalSource'
 
@@ -33,6 +35,20 @@ const registeredOnly: CustomerContractDevice = {
 }
 
 describe('posRenewalSource', () => {
+  it('restores the saved renewal device by unit before serial and keeps the original source invoice', () => {
+    const savedLine = { id: 91, product_unit_id: 3, serial_number: 'old-serial', sim_number: '01012345678', username: 'Eleraqy1234' }
+    const changedSerialDevice = { ...registeredOnly, serial_number: 'new-serial' }
+    expect(matchInvoiceRenewalDevice([deviceWithContract, changedSerialDevice], savedLine as SalesInvoiceLine)?.id).toBe('unit:3')
+    expect(sourceCandidateFromRenewalInvoice({
+      id: 150, customer_id: customer.id, source_sales_invoice_id: 80,
+      lines: [savedLine],
+    } as SalesInvoice)?.sales_invoice_id).toBe(80)
+  })
+
+  it('falls back to saved serial and never treats the renewal itself as its source', () => {
+    expect(matchInvoiceRenewalDevice([deviceWithContract], { id: 91, serial_number: '1234' } as SalesInvoiceLine)?.id).toBe('line:44')
+    expect(sourceCandidateFromRenewalInvoice({ id: 150, source_sales_invoice_id: 150 } as SalesInvoice)).toBeNull()
+  })
   it('builds a source candidate only when the device has a contract', () => {
     expect(candidateFromCustomerDevice(deviceWithContract, customer)?.sales_invoice_id).toBe(80)
     expect(candidateFromCustomerDevice(registeredOnly, customer)).toBeNull()

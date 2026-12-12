@@ -99,6 +99,8 @@ import {
   candidateFromCustomerDevice,
   isRenewalSourceReady,
   matchCustomerDevice,
+  matchInvoiceRenewalDevice,
+  sourceCandidateFromRenewalInvoice,
 } from '../lib/posRenewalSource'
 import { canEditContract, isClosedContract } from '../lib/contractEdit'
 import { ClosedContractCorrectionEditor } from '../components/contracts/ClosedContractCorrectionEditor'
@@ -149,6 +151,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   const fromReferralSale =
     !isEditMode && Number.isFinite(linkedSaleCustomerId) && linkedSaleCustomerId > 0
   const hydratedEditRef = useRef<number | null>(null)
+  const hydratedRenewalDeviceRef = useRef<number | null>(null)
   const appliedReferralCustomerId = useRef<number | null>(null)
   const sessionWarehouseId = useAuthStore((s) => s.warehouseId)
   const user = useAuthStore((s) => s.user)
@@ -473,6 +476,15 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     const drafts = deviceDraftsFromInvoice(invoice, date)
     setDeviceLines(drafts)
     setQuantity(Math.max(1, drafts.length))
+    if (invoice.contract_kind === 'subscription_renewal') {
+      const line = drafts[0]
+      setRenewalSerial(line?.serialNumber ?? '')
+      setRenewalPhysicalSerial(line?.physicalSerial ?? '')
+      setRenewalSim(line?.simNumber ?? '')
+      setRenewalUsername(line?.username ?? '')
+      setSourceRenewalCandidate(sourceCandidateFromRenewalInvoice(invoice))
+      setRenewalManualDevice(false)
+    }
     const installFee = Number(invoice.installation_fee ?? 0)
     setApplyInstallationFee(installFee > 0)
     setInstallationFee(installFee || defaultInstallationFee)
@@ -837,7 +849,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     }
 
     const devices = customerDevicesQuery.data ?? []
-    if (sourceRenewalCandidate && !renewalManualDevice && !selectedCustomerDevice) {
+    if (!isEditMode && sourceRenewalCandidate && !renewalManualDevice && !selectedCustomerDevice) {
       const match = matchCustomerDevice(devices, sourceRenewalCandidate)
       if (match) {
         setSelectedCustomerDevice(match)
@@ -845,7 +857,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       }
     }
 
-    if (devices.length === 0 && !sourceRenewalCandidate && !selectedCustomerDevice) {
+    if (!isEditMode && devices.length === 0 && !sourceRenewalCandidate && !selectedCustomerDevice) {
       setRenewalManualDevice(true)
       setSelectedCustomerDevice(null)
     }
@@ -857,7 +869,20 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     sourceRenewalCandidate,
     renewalManualDevice,
     selectedCustomerDevice,
+    isEditMode,
   ])
+
+  useEffect(() => {
+    const invoice = editInvoiceQuery.data
+    if (!invoice || invoice.contract_kind !== 'subscription_renewal' || !customerDevicesQuery.isSuccess) return
+    if (hydratedRenewalDeviceRef.current === invoice.id) return
+    hydratedRenewalDeviceRef.current = invoice.id
+
+    const line = invoice.lines?.find((item) => item.line_type === 'device' || Boolean(item.product_unit_id || item.serial_number))
+    if (!line) return
+    const device = matchInvoiceRenewalDevice(customerDevicesQuery.data, line)
+    if (device) setSelectedCustomerDevice(device)
+  }, [editInvoiceQuery.data, customerDevicesQuery.isSuccess, customerDevicesQuery.data])
 
   const salesRepsQuery = useQuery({
     queryKey: ['sales-reps', 'pos', debouncedSalesRepSearch],
@@ -1177,7 +1202,9 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     engineNumber?: string
   }) => {
     const renewalType = deviceLines[0]?.renewalType ?? 'annual'
-    const price = productQuery.data
+    const price = isEditMode && deviceLines[0]
+      ? deviceLines[0].unitPrice
+      : productQuery.data
       ? resolveGpsUnitPrice(productQuery.data, {
           contractKind: 'subscription_renewal',
           paymentTerm: deviceLines[0]?.paymentTerm ?? 'installment',
@@ -1205,9 +1232,10 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     setRenewalPhysicalSerial(identity.physicalSerial)
     setRenewalSim(identity.simNumber)
     setRenewalUsername(identity.username)
-    setSourceRenewalCandidate(
-      selectedCustomer ? candidateFromCustomerDevice(device, selectedCustomer) : null,
-    )
+    const candidate = selectedCustomer ? candidateFromCustomerDevice(device, selectedCustomer) : null
+    setSourceRenewalCandidate(candidate?.sales_invoice_id === editInvoiceId
+      ? editInvoiceQuery.data ? sourceCandidateFromRenewalInvoice(editInvoiceQuery.data) : null
+      : candidate)
     applyRenewalIdentityToLines(identity)
   }
 
@@ -1271,6 +1299,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   })
 
   useEffect(() => {
+    if (isEditMode) return
     if (contractKind !== 'subscription_renewal' || !sourceRenewalCandidate) {
       return
     }
@@ -1326,6 +1355,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     // Only re-run when the candidate or pricing inputs change — not on every line edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: preserve renewalType edits
   }, [
+    isEditMode,
     sourceRenewalCandidate,
     contractKind,
     contractDate,
@@ -2390,7 +2420,14 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
             )}
 
             {contractKind === 'subscription_renewal' && (
-              <PosSubscriptionRenewalSection
+              <>
+                {isEditMode && customerDevicesQuery.isError && (
+                  <p role="alert" className="text-sm text-error">تعذر تحميل أجهزة العميل. أعد تحميل الصفحة قبل حفظ التعديل.</p>
+                )}
+                {isEditMode && customerDevicesQuery.isSuccess && !selectedCustomerDevice && !renewalManualDevice && (
+                  <p role="alert" className="text-sm text-error">لم نجد جهاز العقد ضمن أجهزة العميل. أعد اختيار الجهاز المرتبط بالعقد قبل الحفظ.</p>
+                )}
+                <PosSubscriptionRenewalSection
                 customer={selectedCustomer}
                 devices={customerDevicesQuery.data ?? []}
                 devicesLoading={customerDevicesQuery.isLoading}
@@ -2415,7 +2452,8 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                     : null
                 }
                 submitAttempted={submitAttempted}
-              />
+                />
+              </>
             )}
 
             <PosSectionCard

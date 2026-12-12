@@ -2,8 +2,7 @@ import type { AuthUser, SalesInvoice } from '../api/types'
 import { userHasPermission } from './access'
 import { getUserDataScope, isBranchInDataScope } from './dataScope'
 
-export const EDIT_BEFORE_REVIEW_PERMISSION = 'sales.invoices.edit_before_review'
-export const EDIT_AFTER_REVIEW_PERMISSION = 'review.edit_after_review'
+export const CONTRACT_EDIT_PERMISSION = 'sales.invoices.edit'
 
 export function isClosedContract(invoice?: SalesInvoice | null): boolean {
   return invoice?.contract_status === 'cancelled' || invoice?.contract_status === 'returned'
@@ -11,6 +10,7 @@ export function isClosedContract(invoice?: SalesInvoice | null): boolean {
 
 /** @deprecated Sold services now use the same full edit flow as new contracts. Kept for callers until removed. */
 export function isExecutionBranchOnlyContract(_invoice: SalesInvoice): boolean {
+  void _invoice
   return false
 }
 
@@ -34,16 +34,13 @@ export function canEditContract(user: AuthUser | null, invoice?: SalesInvoice | 
   if (!canOperateContract(user, invoice) || !invoice) return false
 
   const status = invoice.review_status
+  if (status !== 'pending' && status !== 'rejected' && status !== 'approved') {
+    return false
+  }
+
   const isAdmin = user?.roles?.some(({ name }) => name === 'Admin') === true
 
-  if (status === 'pending' || status === 'rejected') {
-    return isAdmin || userHasPermission(user, EDIT_BEFORE_REVIEW_PERMISSION)
-  }
-  if (status === 'approved') {
-    return isAdmin || userHasPermission(user, EDIT_AFTER_REVIEW_PERMISSION)
-  }
-
-  return false
+  return isAdmin || userHasPermission(user, CONTRACT_EDIT_PERMISSION)
 }
 
 export function canConvertCashToInstallment(

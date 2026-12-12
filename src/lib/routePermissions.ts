@@ -181,7 +181,7 @@ export function resolveRoutePermissions(path: string): string[] | null {
     return ['sales.invoices.view', 'review.view_contracts']
   }
   if (normalized.match(/^\/invoices\/[^/]+\/edit$/)) {
-    return ['sales.invoices.edit_before_review', 'review.edit_after_review']
+    return ['sales.invoices.edit']
   }
   if (normalized.match(/^\/invoices\/review\/\d+$/)) {
     return ['review.view_queue', 'review.view_detail']

@@ -29,7 +29,7 @@ const reviewerUser: AuthUser = {
   email: 'review@example.com',
   demo_role: 'super_admin',
   data_scope: 'organization',
-  permissions: ['review.reject', 'sales.invoices.edit_before_review'],
+  permissions: ['review.reject', 'sales.invoices.edit'],
 }
 
 const pendingInvoice: SalesInvoice = {

@@ -367,6 +367,7 @@ export function InstallmentCollectionPage() {
   )
   const [dueDateShiftDays, setDueDateShiftDays] = useState(() => savedDraft?.dueDateShiftDays ?? 0)
   const [postponeReminderAt, setPostponeReminderAt] = useState('')
+  const [postponeNotes, setPostponeNotes] = useState('')
   const [distributorBalanceAmount, setDistributorBalanceAmount] = useState(
     () => savedDraft?.distributorBalanceAmount ?? 0,
   )
@@ -736,6 +737,7 @@ export function InstallmentCollectionPage() {
     setAdjustNextDueDate(false)
     setDueDateShiftDays(0)
     setPostponeReminderAt('')
+    setPostponeNotes('')
     setDistributorBalanceAmount(0)
     useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.installments, userId)
   }
@@ -837,6 +839,9 @@ export function InstallmentCollectionPage() {
       }
       if (postponeReminderAt) {
         payload.collection_reminder_at = postponeReminderAt
+        if (postponeNotes.trim()) {
+          payload.collection_notes = postponeNotes.trim()
+        }
       }
       if (vars?.clearCollectionAction) payload.clear_collection_action = true
       if (vars?.applyExcessToFollowing) {
@@ -1077,6 +1082,7 @@ export function InstallmentCollectionPage() {
       : 1
     setDueDateShiftDays(daysLate)
     setPostponeReminderAt('')
+    setPostponeNotes('')
     setDistributorBalanceAmount(0)
   }
 
@@ -1491,6 +1497,8 @@ export function InstallmentCollectionPage() {
                 onDueDateShiftDaysChange={setDueDateShiftDays}
                 postponeReminderAt={postponeReminderAt}
                 onPostponeReminderAtChange={setPostponeReminderAt}
+                postponeNotes={postponeNotes}
+                onPostponeNotesChange={setPostponeNotes}
                 collectionStatus={collectionStatus}
                 onCollectionStatusChange={setCollectionStatus}
                 collectionReminderAt={collectionReminderAt}

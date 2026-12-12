@@ -135,7 +135,6 @@ export function AppShell() {
   if (prevPathname !== location.pathname) {
     setPrevPathname(location.pathname)
     setMobileNavOpen(false)
-    setSidebarPinned(false)
     setSidebarHover(false)
     setShowDisplayTools(false)
   }
@@ -145,6 +144,8 @@ export function AppShell() {
   )
   const desktopSidebarOpen = sidebarPinned || sidebarHover
   const sidebarVisible = mobileNavOpen || desktopSidebarOpen
+  const showSidebarBackdrop =
+    !printLayout && (mobileNavOpen || (isDesktop && sidebarHover && !sidebarPinned))
   const navCollapsed = isDesktop && !desktopSidebarOpen
   const sidebarHoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -157,6 +158,7 @@ export function AppShell() {
 
   const openSidebarHover = () => {
     clearSidebarHoverTimer()
+    if (sidebarPinned) return
     setSidebarHover(true)
   }
 
@@ -329,7 +331,7 @@ export function AppShell() {
   return (
     <TourProvider>
     <div ref={shellRef} className={`app-shell flex overflow-hidden bg-background print:h-auto print:overflow-visible ${chatLayout ? 'h-[var(--chat-viewport-height,100dvh)]' : 'h-screen'}`}>
-      {sidebarVisible && !printLayout ? (
+      {showSidebarBackdrop ? (
         <button
           type="button"
           aria-label="إغلاق القائمة"
@@ -342,7 +344,11 @@ export function AppShell() {
         className={`fixed top-0 right-0 z-[70] flex h-full flex-col overflow-x-hidden border-l border-outline-variant/80 bg-surface-container-lowest print:hidden max-lg:w-64 max-lg:transition-transform max-lg:duration-300 lg:transition-[width] lg:duration-300 ${
           printLayout ? 'hidden' : ''
         } ${mobileNavOpen ? 'max-lg:translate-x-0' : 'max-lg:translate-x-full'} ${
-          desktopSidebarOpen ? 'lg:w-64 lg:shadow-lg' : 'lg:w-[4.5rem]'
+          desktopSidebarOpen
+            ? sidebarPinned
+              ? 'lg:w-64'
+              : 'lg:w-64 lg:shadow-lg'
+            : 'lg:w-[4.5rem]'
         }`}
         onMouseEnter={openSidebarHover}
         onMouseLeave={leaveSidebarHover}
@@ -373,7 +379,8 @@ export function AppShell() {
               user={user}
               collapsed={navCollapsed}
               onExpand={() => {
-                openSidebarHover()
+                clearSidebarHoverTimer()
+                setSidebarHover(false)
                 setSidebarPinned(true)
               }}
             />
@@ -412,8 +419,8 @@ export function AppShell() {
       </aside>
 
       <main
-        className={`flex h-full min-w-0 flex-grow flex-col scroll-pt-24 bg-background print:h-auto print:overflow-visible ${chatLayout ? 'overflow-hidden' : 'overflow-y-auto'} ${
-          printLayout ? '' : 'lg:mr-[4.5rem]'
+        className={`flex h-full min-w-0 flex-grow flex-col scroll-pt-24 bg-background print:h-auto print:overflow-visible lg:transition-[margin] lg:duration-300 ${chatLayout ? 'overflow-hidden' : 'overflow-y-auto'} ${
+          printLayout ? '' : sidebarPinned ? 'lg:mr-64' : 'lg:mr-[4.5rem]'
         }`}
       >
         <div className={`sticky top-0 z-40 bg-surface print:hidden ${printLayout ? 'hidden' : ''}`}>
@@ -425,6 +432,8 @@ export function AppShell() {
                 setMobileNavOpen((open) => !open)
                 return
               }
+              clearSidebarHoverTimer()
+              setSidebarHover(false)
               setSidebarPinned((value) => !value)
             }}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-surface-container"
