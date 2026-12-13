@@ -55,27 +55,41 @@ export function CustodyVoucherDetails({
   const notes = voucher.notes?.trim() ?? ''
   const hideNotes = compact && notes === (deviceNotes?.trim() ?? '')
   const maintenanceContract = resolveMaintenanceContract(voucher)
+  const contract = voucher.sales_invoice_id
+    ? { id: voucher.sales_invoice_id, label: voucher.sales_invoice?.invoice_number || voucher.sales_invoice_number || `#${voucher.sales_invoice_id}` }
+    : maintenanceContract
 
   return (
     <div className="grid grid-cols-1 gap-sm text-sm sm:grid-cols-2">
       <DetailField label="رقم الإذن" value={voucher.voucher_number ?? '—'} />
       <DetailField label="النوع" value={voucherTypeLabel(voucher.type)} />
+      {voucher.status === 'voided' && <DetailField label="الحالة" value="ملغي" />}
       <div>
         <p className="text-on-surface-variant">رقم العقد</p>
-        {maintenanceContract ? (
+        {contract && voucher.status === 'voided' ? (
+          <p className="font-medium">{contract.label} · ملغي</p>
+        ) : contract ? (
           <Link
-            to={`/contracts/${maintenanceContract.id}`}
+            to={`/contracts/${contract.id}`}
             dir="ltr"
             className="font-medium text-primary hover:underline"
           >
-            {maintenanceContract.label}
+            {contract.label}
           </Link>
         ) : (
           <p className="font-medium">—</p>
         )}
       </div>
       <DetailField label="التاريخ والوقت" value={formatDatetime12hDisplay(voucher.created_at)} />
-      {!compact && <DetailField label="السريال" value={unit ? productUnitDisplayCode(unit) : '—'} mono />}
+      {!compact && !voucher.items?.length && <DetailField label="السريال" value={unit ? productUnitDisplayCode(unit) : '—'} mono />}
+      {voucher.items?.length ? (
+        <div className="sm:col-span-2">
+          <p className="text-on-surface-variant">الأجهزة ({voucher.items.length})</p>
+          <ul className="mt-1 list-inside list-disc space-y-1 font-mono">
+            {voucher.items.map((item) => <li key={item.id}>{item.product_unit ? productUnitDisplayCode(item.product_unit) : '—'}</li>)}
+          </ul>
+        </div>
+      ) : null}
       <DetailField label="اسم المستخدم" value={unit?.username?.trim() || '—'} />
       <DetailField label="رقم الشريحة" value={unit?.sim_number?.trim() || '—'} mono />
       {!compact && <DetailField label="الموديل" value={model} />}
@@ -84,6 +98,7 @@ export function CustodyVoucherDetails({
       {voucher.type === 'issuance' && (
         <DetailField label="صرف إلى" value={recipientLabel(voucher.recipient_type)} />
       )}
+      {voucher.type === 'receipt' && voucher.group_id && <DetailField label="استلام من" value="موظف" />}
       <DetailField label="سجّله" value={voucher.creator?.name ?? '—'} />
       <DetailField label="الفرع" value={branch} />
       {!hideNotes && (

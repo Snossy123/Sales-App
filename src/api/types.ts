@@ -576,6 +576,8 @@ export interface ProductUnit {
   custody_received_at?: string | null
   custody_issued_at?: string | null
   owner_customer_id?: number | null
+  sales_invoice_id?: number | null
+  sales_invoice_number?: string | null
   cost_price?: string | number | null
   sell_price?: string | number | null
   notes?: string | null
@@ -591,6 +593,11 @@ export interface ProductUnit {
 
 export interface CustodyVoucher {
   id: number
+  status?: 'open' | 'closed' | 'voided'
+  sales_invoice_id?: number | null
+  sales_invoice?: { id: number; invoice_number?: string | null } | null
+  group_id?: string | null
+  items?: CustodyVoucher[]
   type: 'receipt' | 'issuance' | string
   recipient_type?: 'employee' | 'customer' | string
   voucher_number?: string
@@ -1019,6 +1026,14 @@ export interface SalesInvoice {
   collection_reviewed_at?: string | null
   collection_reviewed_by?: number | null
   collection_review_notes?: string | null
+  collection_password_checked_action_id?: number | null
+  password_change_check?: {
+    required: boolean
+    checked: boolean
+    action_id: number | null
+    cancelled_at: string | null
+    cancelled_by: string | null
+  }
   collection_reviewer?: { id?: number; name?: string } | null
   payment_transactions?: PaymentTransaction[]
 }

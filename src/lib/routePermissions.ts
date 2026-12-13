@@ -61,6 +61,7 @@ export const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/contract-templates': 'contract_templates.view',
   '/invoices/review': ['review.view_queue', 'review.view_detail'],
   '/review/collections': 'review.view_collections',
+  '/review/daily-reconciliation': 'review.daily_reconciliation.view',
   '/review/branch-inventory': 'review.view_branch_inventory',
   '/review/expenses': 'review.view_expenses',
   '/expenses/new': 'expenses.submit',
@@ -157,6 +158,7 @@ export function resolveRoutePermissions(path: string): string[] | null {
   if (normalized.match(/^\/review\/collections\/\d+$/)) {
     return ['review.view_collections', 'review.confirm_collections']
   }
+  if (normalized.startsWith('/review/daily-reconciliation/')) return ['review.daily_reconciliation.view']
   if (normalized === '/inventory/movements/new') {
     return [
       'device_movements.create',

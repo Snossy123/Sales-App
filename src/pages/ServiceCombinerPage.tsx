@@ -2,7 +2,7 @@ import { CheckoutPaymentSection } from '../components/pos/CheckoutPaymentSection
 import { useCheckoutPayment } from '../hooks/useCheckoutPayment'
 import { Application, Calendar, Exchange, Fingerprint, SettingTwo, Tool, Toolkit, PeoplePlus } from '@icon-park/react'
 import { useMemo, useState, useEffect, useRef, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
 import type {
@@ -214,6 +214,7 @@ function deviceCheckoutLine(
 export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number } = {}) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const isEditMode = Boolean(editInvoiceId)
   const hydratedEditRef = useRef<number | null>(null)
   const contextBranchId = useAuthStore((s) => s.branchId)
@@ -1391,6 +1392,12 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
       queryClient.invalidateQueries({ queryKey: ['installments'] })
       queryClient.invalidateQueries({ queryKey: ['customers', selectedCustomer?.id, 'devices'] })
       queryClient.invalidateQueries({ queryKey: ['accessories'] })
+      const reconciliationReturn = searchParams.get('return_url')
+      if (!isEditMode && reconciliationReturn?.startsWith('/review/daily-reconciliation/')) {
+        void queryClient.invalidateQueries({ queryKey: ['daily-reconciliation'] })
+        navigate(reconciliationReturn)
+        return
+      }
       if (isEditMode) {
         navigate(`/contracts/${invoice.id}`)
         return

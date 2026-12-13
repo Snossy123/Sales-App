@@ -1642,6 +1642,12 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       queryClient.invalidateQueries({ queryKey: ['sales-invoices', 'renewal-candidates'] })
       queryClient.invalidateQueries({ queryKey: ['sales-invoice'] })
       try { useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.posDevice, draftUserId) } catch { /* The completed session cannot restore the old draft. */ }
+      const reconciliationReturn = searchParams.get('return_url')
+      if (!isEditMode && reconciliationReturn?.startsWith('/review/daily-reconciliation/')) {
+        void queryClient.invalidateQueries({ queryKey: ['daily-reconciliation'] })
+        navigate(reconciliationReturn)
+        return
+      }
       if (isEditMode) {
         navigate(`/contracts/${invoice.id}`)
       } else {

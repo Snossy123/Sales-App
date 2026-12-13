@@ -38,6 +38,7 @@ import { DistributorsPage } from '../pages/DistributorsPage'
 import { DistributorAddPage } from '../pages/DistributorAddPage'
 import { DistributorDetailPage } from '../pages/DistributorDetailPage'
 import { DailyBranchReportPage } from '../pages/DailyBranchReportPage'
+import { DailyReconciliationPage, DailyReconciliationDetailPage } from '../pages/DailyReconciliationPage'
 import { DailyBranchReportPrintPage } from '../pages/DailyBranchReportPrintPage'
 import { InstallmentContractPrintPage } from '../pages/InstallmentContractPrintPage'
 import { OwnershipTransferContractPrintPage } from '../pages/OwnershipTransferContractPrintPage'
@@ -261,6 +262,8 @@ export function AppRoutes() {
             <Route path="invoices/review" element={<InvoiceReviewPage />} />
             <Route path="invoices/review/:id" element={<InvoiceReviewDetailPage />} />
             <Route path="review/collections" element={<ReviewCollectionsPage />} />
+            <Route path="review/daily-reconciliation" element={<DailyReconciliationPage />} />
+            <Route path="review/daily-reconciliation/:branchId/:date" element={<DailyReconciliationDetailPage />} />
             <Route path="review/collections/:id" element={<ReviewCollectionDetailPage />} />
             <Route path="review/branch-inventory" element={<BranchInventoryPage reviewMode />} />
             <Route path="review/expenses" element={<ReviewExpensesPage />} />

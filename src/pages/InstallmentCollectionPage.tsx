@@ -8,7 +8,7 @@ import {
   readProcedureDraft,
   useProcedureDraftStore,
 } from '../stores/procedureDraftStore'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useInstallmentPages } from '../lib/installmentPages'
@@ -312,6 +312,8 @@ function BranchInstallmentCard({
 }
 
 export function InstallmentCollectionPage() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const authBranchId = useAuthStore((s) => s.branchId)
   const userId = useAuthStore((s) => s.user?.id ?? null)
@@ -866,6 +868,11 @@ export function InstallmentCollectionPage() {
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['customers'] })
       resetInstallmentProcedure()
+      const reconciliationReturn = searchParams.get('return_url')
+      if (reconciliationReturn?.startsWith('/review/daily-reconciliation/')) {
+        void queryClient.invalidateQueries({ queryKey: ['daily-reconciliation'] })
+        navigate(reconciliationReturn)
+      }
     },
   })
 

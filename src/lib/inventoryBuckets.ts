@@ -3,6 +3,7 @@ export const INVENTORY_BUCKET_LABELS: Record<string, string> = {
   custody_customer: 'أجهزة عملاء',
   custody_software: 'سوفت',
   custody_maintenance: 'صيانة',
+  custody_spare: 'أجهزة احتياطية',
   custody_branch_tracking: 'متابعة فرع',
 }
 
@@ -12,6 +13,7 @@ export const INVENTORY_BUCKET_SECTION_LABELS: Record<string, string> = {
   custody_customer: 'عهدة — أجهزة عملاء',
   custody_software: 'عهدة — سوفت',
   custody_maintenance: 'عهدة — صيانة',
+  custody_spare: 'عهدة — أجهزة احتياطية',
   custody_branch_tracking: 'عهدة — متابعة فرع',
 }
 
@@ -29,6 +31,7 @@ export const CUSTODY_BUCKET_OPTIONS = [
   { value: 'custody_customer', label: 'أجهزة عملاء' },
   { value: 'custody_software', label: 'سوفت' },
   { value: 'custody_maintenance', label: 'صيانة' },
+  { value: 'custody_spare', label: 'أجهزة احتياطية' },
 ] as const
 
 export function inventoryBucketLabel(bucket?: string | null): string | null {

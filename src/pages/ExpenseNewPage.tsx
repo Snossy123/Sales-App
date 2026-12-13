@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { PaginatedResponse } from '../api/types'
@@ -41,9 +41,14 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 export function ExpenseNewPage() {
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const returnUrl = searchParams.get('return_url')
+  const reconciledBranchId = Number(searchParams.get('branch_id'))
+  const suggestedAmount = searchParams.get('difference') ?? undefined
   const queryClient = useQueryClient()
   const userId = useAuthStore((s) => s.user?.id)
-  const [formOpen, setFormOpen] = useState(false)
+  const [formOpen, setFormOpen] = useState(Boolean(returnUrl))
   const [page, setPage] = useState(1)
 
   const expensesQuery = useQuery({
@@ -103,6 +108,10 @@ export function ExpenseNewPage() {
 
   const refreshToday = () => {
     queryClient.invalidateQueries({ queryKey: ['my-expense-requests-today'] })
+    if (returnUrl?.startsWith('/review/daily-reconciliation/')) {
+      void queryClient.invalidateQueries({ queryKey: ['daily-reconciliation'] })
+      navigate(returnUrl)
+    }
     setFormOpen(false)
     setPage(1)
   }
@@ -137,7 +146,7 @@ export function ExpenseNewPage() {
         </AsyncState>
       </section>
 
-      <ExpenseRequestForm open={formOpen} onClose={() => setFormOpen(false)} onSuccess={refreshToday} />
+      <ExpenseRequestForm open={formOpen} onClose={() => setFormOpen(false)} onSuccess={refreshToday} initialBranchId={Number.isFinite(reconciledBranchId) && reconciledBranchId > 0 ? reconciledBranchId : undefined} initialAmount={suggestedAmount} />
     </SalesPageShell>
   )
 }

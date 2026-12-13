@@ -35,6 +35,8 @@ interface ExpenseRequestFormProps {
   onClose: () => void
   onSuccess?: () => void
   expense?: EditableExpenseRequest
+  initialBranchId?: number
+  initialAmount?: string
 }
 
 type ExpenseContract = {
@@ -58,7 +60,7 @@ function distributorLabel(distributor: Distributor) {
   return distributor.customer?.name || distributor.name_ar || distributor.name
 }
 
-export function ExpenseRequestForm({ open, onClose, onSuccess, expense }: ExpenseRequestFormProps) {
+export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialBranchId, initialAmount }: ExpenseRequestFormProps) {
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const activeBranchId = useAuthStore((s) => s.branchId)
@@ -73,10 +75,10 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense }: Expens
       : saved?.expenseType === 'employee_debt' ? 'employee_payout'
       : (saved?.expenseType ?? 'petty_cash'),
   )
-  const [amount, setAmount] = useState(() => saved?.amount ?? '')
+  const [amount, setAmount] = useState(() => initialAmount ?? saved?.amount ?? '')
   const [notes, setNotes] = useState(() => saved?.notes ?? '')
   const [branchId, setBranchId] = useState<number | ''>(
-    () => saved?.branchId ?? activeBranchId ?? user?.branch_id ?? '',
+    () => initialBranchId ?? saved?.branchId ?? activeBranchId ?? user?.branch_id ?? '',
   )
   const [distributorId, setDistributorId] = useState<number | ''>(() => saved?.distributorId ?? '')
   const [employeeId, setEmployeeId] = useState<number | ''>(() => saved?.employeeId ?? '')

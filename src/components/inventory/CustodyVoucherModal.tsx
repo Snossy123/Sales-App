@@ -18,6 +18,7 @@ import {
   type ServicePaymentState,
 } from '../services/ServicePaymentSection'
 import { Modal } from '../Modal'
+import { EmployeeSpareVoucherForm } from './EmployeeSpareVoucherForm'
 
 interface CustodyVoucherModalProps {
   open: boolean
@@ -27,14 +28,29 @@ interface CustodyVoucherModalProps {
   onSuccess?: () => void
 }
 
-type RecipientType = 'employee' | 'customer'
-
 export function CustodyVoucherModal(props: CustodyVoucherModalProps) {
   if (!props.open) return null
-  return <CustodyVoucherForm {...props} />
+  return <CustodyVoucherChooser {...props} />
 }
 
-function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess }: CustodyVoucherModalProps) {
+function CustodyVoucherChooser(props: CustodyVoucherModalProps) {
+  const [party, setParty] = useState<'employee' | 'customer' | null>(null)
+  if (party === 'employee') return <EmployeeSpareVoucherForm mode={props.mode} branchId={props.branchId} onClose={props.onClose} onChangeParty={() => setParty(null)} onSuccess={props.onSuccess} />
+  if (party === 'customer') return <CustodyVoucherForm {...props} onChangeParty={() => setParty(null)} />
+  return (
+    <Modal open onClose={props.onClose} title={props.mode === 'issue' ? 'إذن صرف' : 'إذن استلام جهاز'}>
+      <div className="space-y-3">
+        <p className="text-sm font-medium">{props.mode === 'issue' ? 'صرف إلى' : 'استلام من'}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" className="rounded-lg border border-outline-variant px-4 py-4 text-sm font-bold hover:border-primary hover:text-primary" onClick={() => setParty('employee')}>موظف</button>
+          <button type="button" className="rounded-lg border border-outline-variant px-4 py-4 text-sm font-bold hover:border-primary hover:text-primary" onClick={() => setParty('customer')}>عميل</button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChangeParty }: CustodyVoucherModalProps & { onChangeParty: () => void }) {
   const serialRef = useRef<HTMLInputElement>(null)
   const customerSearchRef = useRef<HTMLInputElement>(null)
   const [serialCode, setSerialCode] = useState('')
@@ -48,7 +64,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess }: Custod
   const [employeeId, setEmployeeId] = useState<number | ''>('')
   const [inventoryBucket, setInventoryBucket] = useState('custody_customer')
   const [notes, setNotes] = useState('')
-  const [recipientType, setRecipientType] = useState<RecipientType>(mode === 'issue' ? 'customer' : 'employee')
+  const recipientType = 'customer'
   const [customerId, setCustomerId] = useState<number | ''>('')
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
   const [customerSearch, setCustomerSearch] = useState('')
@@ -115,7 +131,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess }: Custod
       })
       return data.data ?? []
     },
-    enabled: open && (mode === 'receive' || recipientType === 'employee'),
+    enabled: open && mode === 'receive',
   })
 
   const customersQuery = useQuery({
@@ -240,12 +256,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess }: Custod
         recipient_type: recipientType,
         notes: notes || undefined,
       }
-      if (recipientType === 'employee') {
-        payload.employee_id = employeeId
-        payload.inventory_bucket = inventoryBucket
-      } else {
-        payload.customer_id = customerId
-      }
+      payload.customer_id = customerId
       Object.assign(payload, checkoutPayment.paymentPayload(needsMaintenanceBilling))
       if (needsMaintenanceBilling) {
         Object.assign(payload, buildMaintenanceBillingPaymentFields(contractPayment, maintenanceAmount))
@@ -285,12 +296,9 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess }: Custod
 
   const unitReady = Boolean(resolvedUnit) || (mode === 'receive' && needsRegister && serialCode.trim())
   const customerReady = inventoryBucket !== 'custody_customer' || Boolean(customerId)
-  const recipientReady =
-    mode === 'receive'
-      ? Boolean(inventoryBucket) && Boolean(employeeId) && customerReady
-      : recipientType === 'employee'
-        ? Boolean(employeeId)
-        : Boolean(customerId)
+  const recipientReady = mode === 'receive'
+    ? Boolean(inventoryBucket) && Boolean(employeeId) && customerReady
+    : Boolean(customerId)
   const canSubmit = Boolean(unitReady && recipientReady && branchId && !isLookingUp)
 
   return (
@@ -319,6 +327,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess }: Custod
       ) : (
       <>
       <fieldset disabled={checkingOverdue || submitMutation.isPending} className="space-y-4">
+        <button type="button" className="text-sm font-bold text-primary hover:underline" onClick={onChangeParty}>تغيير الجهة</button>
         {(
           selectedCustomer ? (
             <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
@@ -497,40 +506,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess }: Custod
           </div>
         )}
 
-        {mode === 'issue' && (
-          <div>
-            <label className="mb-2 block text-sm">صرف إلى</label>
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  { value: 'employee' as const, label: 'موظف' },
-                  { value: 'customer' as const, label: 'عميل' },
-                ] as const
-              ).map((option) => {
-                const active = recipientType === option.value
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                      active
-                        ? 'border-primary bg-primary text-on-primary'
-                        : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:border-primary/50'
-                    }`}
-                    onClick={() => setRecipientType(option.value)}
-                  >
-                    {option.label}
-                  </button>
-                )
-              })}
-            </div>
-            {recipientType === 'customer' ? (
-              <p className="mt-2 text-xs text-on-surface-variant">سيتم إخراج الجهاز من عهدة الفرع وإرجاعه للعميل.</p>
-            ) : null}
-          </div>
-        )}
-
-        {(mode === 'receive' || (mode === 'issue' && recipientType === 'employee')) && (
+        {mode === 'receive' && (
           <>
             <div>
               <label className="mb-1 block text-sm">الموظف</label>
@@ -553,7 +529,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess }: Custod
                 {mode === 'receive' ? 'حالة الجهاز' : 'تصنيف العهدة'}
               </label>
               <div className="flex flex-wrap gap-2">
-                {CUSTODY_BUCKET_OPTIONS.map((option) => {
+                {CUSTODY_BUCKET_OPTIONS.filter((option) => option.value !== 'custody_spare').map((option) => {
                   const active = inventoryBucket === option.value
                   return (
                     <button

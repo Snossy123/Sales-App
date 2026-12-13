@@ -140,6 +140,7 @@ export const navEntries: NavEntry[] = [
       items: [
         { to: '/invoices/review', icon: 'fact_check', label: 'مراجعة التعاقدات', end: true, roles: ['super_admin', 'admin', 'reviewer'] },
         { to: '/review/collections', icon: 'payments', label: 'مراجعة التحصيلات', roles: ['super_admin', 'admin', 'reviewer'] },
+        { to: '/review/daily-reconciliation', icon: 'fact_check', label: 'مراجعة وإقفال اليومية المالية', roles: ['super_admin', 'admin', 'reviewer'] },
         { to: '/payments', icon: 'receipt', label: 'سجل المدفوعات', roles: ['super_admin', 'admin', 'reviewer'] },
         { to: '/review/branch-inventory', icon: 'inventory_2', label: 'مراجعة مخزون الفرع', roles: ['super_admin', 'admin', 'reviewer'] },
         { to: '/review/expenses', icon: 'receipt', label: 'مراجعة المصروفات', roles: ['super_admin', 'admin', 'reviewer'] },
@@ -324,8 +325,9 @@ const routeRoles: Record<string, DemoRole[]> = {
   '/messages': ['super_admin', 'admin', 'sales', 'reviewer', 'collector', 'call_center', 'crm', 'accountant', 'hr_manager', 'support'],
   '/notifications': ['super_admin', 'admin', 'sales', 'reviewer', 'collector', 'call_center', 'crm', 'accountant', 'hr_manager', 'support'],
   '/review/collections': ['super_admin', 'admin', 'reviewer'],
+  '/review/daily-reconciliation': ['super_admin', 'admin', 'reviewer'],
   '/review/expenses': ['super_admin', 'admin', 'reviewer'],
-  '/expenses/new': ['super_admin', 'admin'],
+  '/expenses/new': ['super_admin', 'admin', 'reviewer'],
   '/inventory/branch': ['super_admin', 'admin', 'sales'],
   '/call-center/collections': ['super_admin', 'admin', 'call_center'],
   '/admin/collection-accounts': ['super_admin', 'admin'],

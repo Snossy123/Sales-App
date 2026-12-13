@@ -1,5 +1,5 @@
 import { useBranchFilterOptions } from '../hooks/useBranchFilterOptions'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -37,6 +37,14 @@ interface LatestActivity {
   by?: string | null
 }
 
+interface PasswordChangeCheck {
+  required: boolean
+  checked: boolean
+  action_id: number | null
+  cancelled_at: string | null
+  cancelled_by: string | null
+}
+
 interface CollectionReviewRow {
   id: number
   invoice_number: string
@@ -45,6 +53,7 @@ interface CollectionReviewRow {
   action_branch?: { name?: string; name_ar?: string } | null
   collection_review_status: string | null
   collection_reviewed_at?: string | null
+  password_change_check?: PasswordChangeCheck
   total_collected: number
   latest_activity?: LatestActivity | null
   payment_sources?: string[]
@@ -61,6 +70,7 @@ interface CollectionDetailResponse {
   collection_review_status?: string | null
   collection_reviewed_at?: string | null
   collection_review_notes?: string | null
+  password_change_check?: PasswordChangeCheck
   customer?: { name?: string; phone?: string }
   branch?: { name?: string; name_ar?: string }
   collection_reviewer?: { name?: string } | null
@@ -164,6 +174,7 @@ export function ReviewCollectionsPage() {
   const [page, setPage] = useState(1)
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<number | null>(null)
   const [confirmNotes, setConfirmNotes] = useState('')
+  const [passwordChangeChecked, setPasswordChangeChecked] = useState(false)
   const [confirmingId, setConfirmingId] = useState<number | null>(null)
   const debouncedSearch = useDebouncedValue(search, 300)
   const filterKey = JSON.stringify([listScopeKey, statusFilter, activityTypeFilter, branchFilter, category, debouncedSearch, date])
@@ -202,15 +213,17 @@ export function ReviewCollectionsPage() {
   })
 
   const confirmMutation = useMutation({
-    mutationFn: async ({ id, notes }: { id: number; notes?: string }) => {
+    mutationFn: async ({ id, notes, passwordChangeChecked }: { id: number; notes?: string; passwordChangeChecked?: boolean }) => {
       setConfirmingId(id)
       const { data } = await api.post(`/review/collections/${id}/confirm`, {
         notes: notes?.trim() || undefined,
+        password_change_checked: passwordChangeChecked || undefined,
       })
       return data
     },
     onSuccess: () => {
       setConfirmNotes('')
+      setPasswordChangeChecked(false)
       setConfirmingId(null)
       queryClient.invalidateQueries({ queryKey: ['review-collections'] })
       if (selectedInvoiceId) {
@@ -222,8 +235,7 @@ export function ReviewCollectionsPage() {
     },
   })
 
-  const columns = useMemo(
-    () => [
+  const columns = [
       {
         key: 'invoice_number',
         header: 'رقم العقد',
@@ -322,7 +334,15 @@ export function ReviewCollectionsPage() {
               <button
                 type="button"
                 disabled={confirmMutation.isPending && confirmingId === row.id}
-                onClick={() => confirmMutation.mutate({ id: row.id })}
+                onClick={() => {
+                  if (row.password_change_check?.required) {
+                    setConfirmNotes('')
+                    setPasswordChangeChecked(false)
+                    setSelectedInvoiceId(row.id)
+                  } else {
+                    confirmMutation.mutate({ id: row.id })
+                  }
+                }}
                 className="rounded-lg bg-primary px-2.5 py-1 text-xs font-medium text-on-primary hover:opacity-90 disabled:opacity-50"
               >
                 {confirmMutation.isPending && confirmingId === row.id ? 'جاري التأكيد...' : 'تأكيد'}
@@ -332,6 +352,7 @@ export function ReviewCollectionsPage() {
               type="button"
               onClick={() => {
                 setConfirmNotes('')
+                setPasswordChangeChecked(false)
                 setSelectedInvoiceId(row.id)
               }}
               className="rounded-lg border border-outline-variant px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-container"
@@ -341,9 +362,7 @@ export function ReviewCollectionsPage() {
           </div>
         ),
       },
-    ],
-    [canConfirm, confirmMutation, confirmingId],
-  )
+    ]
 
   return (
     <SalesPageShell
@@ -489,9 +508,27 @@ export function ReviewCollectionsPage() {
                       </Link>
                     </div>
 
+                    {detailQuery.data.password_change_check?.action_id && (
+                      <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4 text-sm">
+                        <p className="font-semibold">إلغاء رسيت متأخر</p>
+                        <p className="mt-1 text-on-surface-variant">
+                          {detailQuery.data.password_change_check.cancelled_by ?? '—'} · {formatActivityTime(detailQuery.data.password_change_check.cancelled_at)}
+                        </p>
+                        {detailQuery.data.password_change_check.checked && (
+                          <p className="mt-2 text-primary">تم التأكد من تغيير الباسورد في مراجعة هذا العقد</p>
+                        )}
+                      </div>
+                    )}
+
                     {canConfirm &&
                       detailQuery.data.collection_review_status !== 'reviewed' && (
                         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
+                          {detailQuery.data.password_change_check?.required && (
+                            <label className="mb-3 flex items-center gap-2 text-sm font-medium text-on-surface">
+                              <input type="checkbox" checked={passwordChangeChecked} onChange={(e) => setPasswordChangeChecked(e.target.checked)} />
+                              تم التأكد من تغيير باسورد العميل بعد إلغاء رسيت متأخر
+                            </label>
+                          )}
                           <label
                             htmlFor="review-confirm-notes"
                             className="mb-1.5 block text-xs font-medium text-on-surface"
@@ -517,11 +554,12 @@ export function ReviewCollectionsPage() {
                           <div className="mt-3 flex justify-end">
                             <button
                               type="button"
-                              disabled={confirmMutation.isPending}
+                              disabled={confirmMutation.isPending || (detailQuery.data.password_change_check?.required && !passwordChangeChecked)}
                               onClick={() =>
                                 confirmMutation.mutate({
                                   id: detailQuery.data!.id,
                                   notes: confirmNotes,
+                                  passwordChangeChecked,
                                 })
                               }
                               className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-on-primary hover:opacity-90 disabled:opacity-50"

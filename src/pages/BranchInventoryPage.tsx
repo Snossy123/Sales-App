@@ -34,11 +34,43 @@ type InventoryView = 'custody' | 'log'
 
 interface BranchInventoryResponse {
   sellable_stock_count?: number
+  daily?: {
+    day: string
+    available_from: string | null
+    opening: Record<string, number> | null
+    closing: Record<string, number> | null
+    sold: DailyMovement[]
+    spare: DailyMovement[]
+  } | null
   units: ProductUnit[]
   grouped: {
     new: ProductUnit[]
     by_bucket: Record<string, ProductUnit[]>
   }
+}
+
+interface DailyMovement {
+  voucher_id: number
+  voucher_number: string
+  status: string
+  serial_number: string | null
+  branch: string | null
+  sales_invoice_id: number | null
+  invoice_number: string | null
+}
+
+function DailyBalanceCards({ title, balance }: { title: string; balance: Record<string, number> | null }) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-base font-bold text-on-surface">{title}</h2>
+      <div className="grid grid-cols-2 gap-md lg:grid-cols-5">
+        <KpiCard label="أجهزة متاحة للبيع" value={balance?.sellable ?? '—'} icon="inventory_2" />
+        {CUSTODY_BUCKET_OPTIONS.map((option) => (
+          <KpiCard key={option.value} label={option.label} value={balance?.[option.value] ?? '—'} icon="inventory" />
+        ))}
+      </div>
+    </section>
+  )
 }
 
 const PAGE_SIZE = 15
@@ -51,7 +83,10 @@ function voucherTypeLabel(type?: string): string {
 
 function voucherDateKey(createdAt?: string | null): string {
   if (!createdAt) return ''
-  return createdAt.slice(0, 10)
+  const parsed = new Date(createdAt)
+  return Number.isNaN(parsed.getTime()) ? createdAt.slice(0, 10) : new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(parsed)
 }
 
 function compactSearch(value?: string | null): string {
@@ -63,10 +98,7 @@ function modelName(unit?: ProductUnit | null): string {
 }
 
 function todayIsoDate(): string {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 }
 
 function PageSelectCheckbox({
@@ -154,10 +186,11 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
   const [visitCharges, setVisitCharges] = useState<Record<number, { amount: string; notes: string }>>({})
 
   const query = useQuery({
-    queryKey: ['branch-inventory', user?.id, branchId, reviewMode],
+    queryKey: ['branch-inventory', user?.id, branchId, reviewMode, reviewDay],
     queryFn: async () => {
-      const params: Record<string, number> = {}
+      const params: Record<string, string | number> = {}
       if (branchId) params.branch_id = branchId
+      if (reviewMode) params.day = reviewDay || todayIsoDate()
       const { data } = await api.get<BranchInventoryResponse>(inventoryEndpoint, { params })
       return data
     },
@@ -211,7 +244,21 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
   }, [])
 
   const units = useMemo(() => query.data?.units ?? [], [query.data])
-  const vouchers = useMemo(() => vouchersQuery.data ?? [], [vouchersQuery.data])
+  const vouchers = useMemo(() => {
+    const groups = new Map<string, CustodyVoucher>()
+    const rows: CustodyVoucher[] = []
+    for (const voucher of vouchersQuery.data ?? []) {
+      if (!voucher.group_id) { rows.push(voucher); continue }
+      const existing = groups.get(voucher.group_id)
+      if (existing) existing.items?.push(voucher)
+      else {
+        const grouped = { ...voucher, items: [voucher] }
+        groups.set(voucher.group_id, grouped)
+        rows.push(grouped)
+      }
+    }
+    return rows
+  }, [vouchersQuery.data])
 
   const sellableStockCount = query.data?.sellable_stock_count ?? 0
   const bucketCounts = useMemo(() => {
@@ -391,6 +438,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
       const unit = voucher.product_unit
       const values = [
         unit ? productUnitDisplayCode(unit) : '',
+        ...(voucher.items ?? []).map((item) => item.product_unit ? productUnitDisplayCode(item.product_unit) : ''),
         unit?.serial_number, unit?.physical_serial, unit?.username, unit?.sim_number,
         voucher.voucher_number, voucher.employee?.name, voucher.creator?.name, voucher.customer?.name,
       ]
@@ -473,7 +521,38 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
 
       {view === 'custody' && (
         <>
-          <div className="mb-md grid grid-cols-2 gap-md lg:grid-cols-4">
+          {reviewMode && query.data?.daily && (
+            <div className="mb-md space-y-5">
+              <DailyBalanceCards title={`رصيد بداية اليوم — ${query.data.daily.day}`} balance={query.data.daily.opening} />
+              {!query.data.daily.opening && <p className="text-sm text-on-surface-variant">الأرصدة التاريخية متاحة من {query.data.daily.available_from ?? 'بعد بدء تتبع المخزون'}؛ الأذون القديمة تظل ظاهرة في السجل.</p>}
+              <div className="grid gap-md md:grid-cols-2">
+                {([['الأجهزة المباعة', query.data.daily.sold], ['الأجهزة المصروفة احتياطيًا', query.data.daily.spare]] as const).map(([label, rows]) => (
+                  <details key={label} className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
+                    <summary className="cursor-pointer font-semibold text-on-surface">{label} <span className="ms-2 rounded-full bg-primary/10 px-2 py-1 text-primary">{rows.length}</span></summary>
+                    <div className="mt-3 space-y-2">
+                      {rows.length === 0 && <p className="text-sm text-on-surface-variant">لا توجد أجهزة في هذا اليوم.</p>}
+                      {rows.map((row) => (
+                        <div key={row.voucher_id} className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant pt-2 text-sm">
+                          <span><b dir="ltr">{row.serial_number ?? '—'}</b>{!branchId && row.branch ? ` · ${row.branch}` : ''}{row.status === 'voided' ? ' · ملغي' : ''}</span>
+                          <span className="flex gap-3">
+                            {row.sales_invoice_id && row.status !== 'voided' && <Link className="text-primary hover:underline" to={`/contracts/${row.sales_invoice_id}`}>العقد {row.invoice_number ?? `#${row.sales_invoice_id}`}</Link>}
+                            {row.sales_invoice_id && row.status === 'voided' && <span>العقد {row.invoice_number ?? `#${row.sales_invoice_id}`}</span>}
+                            <button type="button" className="text-primary hover:underline" onClick={() => {
+                              const voucher = vouchersQuery.data?.find((item) => item.id === row.voucher_id)
+                              if (voucher) setSelectedVoucher(voucher)
+                              else { setLogSearch(row.voucher_number); setView('log') }
+                            }}>الإذن {row.voucher_number}</button>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                ))}
+              </div>
+              <DailyBalanceCards title={`رصيد نهاية اليوم — ${query.data.daily.day}`} balance={query.data.daily.closing} />
+            </div>
+          )}
+          {!reviewMode && <div className="mb-md grid grid-cols-2 gap-md lg:grid-cols-4">
             <KpiCard label="أجهزة متاحة للبيع" value={query.isSuccess ? sellableStockCount : '—'} icon="inventory_2" />
             {CUSTODY_BUCKET_OPTIONS.map((option) => {
               const selected = bucketFilter === option.value
@@ -488,7 +567,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
                 </button>
               )
             })}
-          </div>
+          </div>}
           <FilterBar
             search={unitSearch}
             onSearchChange={setUnitSearch}
@@ -731,7 +810,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
                   {
                     key: 'type',
                     header: 'النوع',
-                    render: (row) => voucherTypeLabel(row.type),
+                    render: (row) => row.status === 'voided' ? `${voucherTypeLabel(row.type)} ملغي` : voucherTypeLabel(row.type),
                   },
                   {
                     key: 'voucher_number',
@@ -742,7 +821,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
                     key: 'serial',
                     header: 'السريال',
                     className: 'font-mono',
-                    render: (row) => (row.product_unit ? productUnitDisplayCode(row.product_unit) : '—'),
+                    render: (row) => row.items?.length ? row.items.map((item) => item.product_unit ? productUnitDisplayCode(item.product_unit) : '—').join('، ') : (row.product_unit ? productUnitDisplayCode(row.product_unit) : '—'),
                   },
                   {
                     key: 'employee',

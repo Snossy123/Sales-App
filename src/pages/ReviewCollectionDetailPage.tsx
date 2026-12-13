@@ -24,6 +24,7 @@ export function ReviewCollectionDetailPage() {
   const canConfirm = userHasPermission(user, 'review.confirm_collections')
   const canManageActions = canConfirm || userHasPermission(user, 'installments.collect')
   const [notes, setNotes] = useState('')
+  const [passwordChangeChecked, setPasswordChangeChecked] = useState(false)
 
   const query = useQuery({
     queryKey: ['review-collection', id],
@@ -36,7 +37,10 @@ export function ReviewCollectionDetailPage() {
 
   const confirmMutation = useMutation({
     mutationFn: async () => {
-      const { data } = await api.post<SalesInvoice>(`/review/collections/${id}/confirm`, { notes: notes || undefined })
+      const { data } = await api.post<SalesInvoice>(`/review/collections/${id}/confirm`, {
+        notes: notes || undefined,
+        password_change_checked: passwordChangeChecked || undefined,
+      })
       return data
     },
     onSuccess: () => {
@@ -168,9 +172,27 @@ export function ReviewCollectionDetailPage() {
               payments={payments}
             />
 
+            {invoice.password_change_check?.action_id && (
+              <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4 text-sm">
+                <h2 className="font-semibold">إلغاء رسيت متأخر</h2>
+                <p className="mt-1 text-on-surface-variant">
+                  {invoice.password_change_check.cancelled_by ?? '—'} · {invoice.password_change_check.cancelled_at ? new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(invoice.password_change_check.cancelled_at)) : '—'}
+                </p>
+                {invoice.password_change_check.checked && (
+                  <p className="mt-2 text-primary">تم التأكد من تغيير الباسورد في مراجعة هذا العقد</p>
+                )}
+              </section>
+            )}
+
             {isPending && canConfirm && (
               <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
                 <h2 className="mb-3 text-base font-semibold">تأكيد المراجعة</h2>
+                {invoice.password_change_check?.required && (
+                  <label className="mb-3 flex items-center gap-2 text-sm font-medium">
+                    <input type="checkbox" checked={passwordChangeChecked} onChange={(e) => setPasswordChangeChecked(e.target.checked)} />
+                    تم التأكد من تغيير باسورد العميل بعد إلغاء رسيت متأخر
+                  </label>
+                )}
                 <textarea
                   className="mb-3 w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
                   rows={3}
@@ -184,7 +206,7 @@ export function ReviewCollectionDetailPage() {
                 <button
                   type="button"
                   className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary disabled:opacity-50"
-                  disabled={confirmMutation.isPending}
+                  disabled={confirmMutation.isPending || (invoice.password_change_check?.required && !passwordChangeChecked)}
                   onClick={() => confirmMutation.mutate()}
                 >
                   {confirmMutation.isPending ? 'جاري التأكيد...' : 'تأكيد المراجعة'}
