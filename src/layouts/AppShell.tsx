@@ -36,6 +36,7 @@ import { ChatbotWidget } from '../components/help/ChatbotWidget'
 import { BranchStockTickerBar } from '../components/BranchStockTickerBar'
 import { SyncStatusIndicator } from '../components/SyncStatusIndicator'
 import { ContentLoader } from '../components/ContentLoader'
+import { GlobalSearchBox } from '../components/GlobalSearchBox'
 import { FontSizeControl } from '../components/FontSizeControl'
 import { IncompleteProceduresBanner } from '../components/IncompleteProceduresBanner'
 import {
@@ -444,6 +445,7 @@ export function AppShell() {
             <Icon name={sidebarVisible ? 'menu_open' : 'menu'} className="text-primary no-flip" />
           </button>
 
+          <GlobalSearchBox />
           <div className="flex min-w-0 flex-row-reverse items-center gap-md">
             <BranchSwitcher />
             <SyncStatusIndicator />

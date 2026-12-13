@@ -1,6 +1,6 @@
 import { AppDatePicker } from '../components/AppDatePicker'
 import { useBranchFilterOptions } from '../hooks/useBranchFilterOptions'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { normalizeDigits } from '../lib/normalizeDigits'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -127,6 +127,7 @@ function PageSelectCheckbox({
 }
 
 export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boolean }) {
+  const [searchParams] = useSearchParams()
   const branchOptions = useBranchFilterOptions()
   const [branchFilter, setBranchFilter] = useState('')
   const [reviewDay, setReviewDay] = useState('')
@@ -160,7 +161,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
   const [voucherOpen, setVoucherOpen] = useState(false)
   const [voucherMode, setVoucherMode] = useState<'receive' | 'issue'>('receive')
 
-  const [unitSearch, setUnitSearch] = useState('')
+  const [unitSearch, setUnitSearch] = useState(() => searchParams.get('search') ?? '')
   const [bucketFilter, setBucketFilter] = useState('')
   const [employeeFilter, setEmployeeFilter] = useState('')
   const [customerFilter, setCustomerFilter] = useState('')

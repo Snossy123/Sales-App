@@ -455,6 +455,7 @@ export function canAccessRoute(
 ): boolean {
   const role = getUserRole(user)
   const normalized = path.toLowerCase().replace(/\/+$/, '') || '/'
+  if (normalized === '/search') return Boolean(user)
 
   const enabledModules = resolveEnabledModules(user, visibility)
   if (!isPathModuleEnabled(normalized, enabledModules)) return false

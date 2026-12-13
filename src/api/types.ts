@@ -595,6 +595,7 @@ export interface CustodyVoucher {
   id: number
   status?: 'open' | 'closed' | 'voided'
   sales_invoice_id?: number | null
+  sales_invoice_number?: string | null
   sales_invoice?: { id: number; invoice_number?: string | null } | null
   group_id?: string | null
   items?: CustodyVoucher[]

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../../api/client'
 import type { ChatContact, ChatConversationSummary } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
@@ -55,7 +56,9 @@ function NewConversation({ onClose, onSelect, userId }: { onClose: () => void; o
 }
 
 function MessagesWorkspace({ userId }: { userId: number }) {
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [searchParams] = useSearchParams()
+  const linkedConversationId = Number(searchParams.get('conversation')) || null
+  const [selectedId, setSelectedId] = useState<number | null>(linkedConversationId)
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
   const [newOpen, setNewOpen] = useState(false)
