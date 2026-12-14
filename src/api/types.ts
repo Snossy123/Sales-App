@@ -558,6 +558,7 @@ export type DeviceOrigin = 'company_stock' | 'legacy' | 'external'
 
 export interface ProductUnit {
   inventory_reviewed?: boolean
+  issuance_requires_receipt?: boolean
   id: number
   product_model_id: number
   warehouse_id?: number | null

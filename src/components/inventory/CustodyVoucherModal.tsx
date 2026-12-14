@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../api/client'
 import type { Customer, CustomerContractDevice, CustodyVoucher, Employee, PaginatedResponse, ProductUnit } from '../../api/types'
 import { useCheckoutPayment } from '../../hooks/useCheckoutPayment'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { buildMaintenanceBillingPaymentFields } from '../../lib/custodyMaintenancePayment'
-import { CUSTODY_BUCKET_OPTIONS } from '../../lib/inventoryBuckets'
+import { CUSTODY_BUCKET_OPTIONS, inventoryBucketLabel, productUnitDisplayCode } from '../../lib/inventoryBuckets'
 import { normalizeScannedDigits } from '../../lib/scanner'
 import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
 import { CustodyVoucherDetails } from './CustodyVoucherDetails'
@@ -83,6 +83,19 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
   const debouncedCustomerSearch = useDebouncedValue(customerSearch, 300)
   const customerQuery = debouncedCustomerSearch.trim()
   const maintenanceAmount = Number(resolvedUnit?.maintenance_amount ?? 0)
+  const issueUnavailableReason = mode === 'issue' && resolvedUnit
+    ? !resolvedUnit.warehouse || resolvedUnit.warehouse.branch_id !== branchId
+      ? 'الجهاز ليس في مخزون هذا الفرع. اختر جهازًا من الفرع الحالي.'
+      : resolvedUnit.warehouse.is_central || !resolvedUnit.warehouse.is_active
+        ? 'الجهاز موجود في مخزن غير متاح للصرف. راجع حركة الجهاز أولًا.'
+        : resolvedUnit.state === 'in_transfer'
+          ? 'الجهاز قيد النقل. انتظر اكتمال حركة النقل قبل الصرف.'
+          : resolvedUnit.issuance_requires_receipt
+            ? 'سبق صرف الجهاز ولم يُسجّل استلامه. سجّل إذن استلام له أولًا، ثم أعد صرفه.'
+            : resolvedUnit.owner_customer_id && resolvedUnit.owner_customer_id !== customerId
+              ? 'الجهاز مرتبط بعميل آخر. اختر جهاز العميل الصحيح.'
+              : null
+    : null
   const needsMaintenanceBilling = useMemo(
     () =>
       mode === 'issue' &&
@@ -103,11 +116,6 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
   const servicePaymentError = needsMaintenanceBilling && !servicePaymentValidation.valid
     ? servicePaymentValidation.errors[0] ?? 'بيانات التقسيط غير صالحة'
     : null
-
-  useEffect(() => {
-    if (!needsMaintenanceBilling) return
-    setContractPayment(createDefaultServicePayment(maintenanceAmount, minDownPercent))
-  }, [needsMaintenanceBilling, maintenanceAmount, minDownPercent, resolvedUnit?.id])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -171,6 +179,8 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
     setLookupError(null)
     setIsLookingUp(false)
     setDeviceDropdownOpen(false)
+    setIssuanceWarningError(null)
+    submitMutation.reset()
   }
 
   const clearCustomer = () => {
@@ -196,6 +206,8 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
     setResolvedUnit(null)
     setNeedsRegister(false)
     setLookupError(null)
+    setIssuanceWarningError(null)
+    submitMutation.reset()
 
     if (!code) return
 
@@ -205,6 +217,9 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
       if (version !== lookupVersion.current) return
       setResolvedUnit(data)
       setNeedsRegister(false)
+      if (mode === 'issue' && Number(data.maintenance_amount ?? 0) > 0 && !data.maintenance_invoice_id) {
+        setContractPayment(createDefaultServicePayment(Number(data.maintenance_amount), minDownPercent))
+      }
     } catch (error) {
       if (version !== lookupVersion.current) return
       const message = getErrorMessage(error)
@@ -223,8 +238,19 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
     if (event.key === 'Enter') {
       event.preventDefault()
       setDeviceDropdownOpen(false)
-      void lookupUnit(serialCode)
+      void lookupUnit(event.currentTarget.value)
     }
+  }
+
+  const selectDevice = (code: string) => {
+    setDeviceDropdownOpen(false)
+    setDeviceSearch('')
+    void lookupUnit(code)
+  }
+
+  const handleDeviceOptionClick = (event: MouseEvent<HTMLUListElement>) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-code]')
+    if (button?.dataset.code) selectDevice(button.dataset.code)
   }
 
   const submitMutation = useMutation({
@@ -272,7 +298,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
 
   const handleSave = async () => {
     if (mode !== 'issue') { submitMutation.mutate(); return }
-    if (!resolvedUnit || checkingOverdue || submitMutation.isPending) return
+    if (!resolvedUnit || issueUnavailableReason || checkingOverdue || submitMutation.isPending) return
     if (needsMaintenanceBilling && (checkoutPaymentError || servicePaymentError)) {
       setShowPaymentErrors(true)
       return
@@ -299,7 +325,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
   const recipientReady = mode === 'receive'
     ? Boolean(inventoryBucket) && Boolean(employeeId) && customerReady
     : Boolean(customerId)
-  const canSubmit = Boolean(unitReady && recipientReady && branchId && !isLookingUp)
+  const canSubmit = Boolean(unitReady && recipientReady && branchId && !isLookingUp && !issueUnavailableReason)
 
   return (
     <Modal
@@ -410,7 +436,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
             }
           }}
         >
-          <label htmlFor="custody-device" className="mb-1 block text-sm font-medium">مسح السريال / اختيار جهاز</label>
+          <label htmlFor="custody-device" className="mb-1 block text-sm font-semibold">{mode === 'issue' ? 'الجهاز المراد صرفه' : 'الجهاز المراد استلامه'}</label>
           <input
             id="custody-device"
             ref={serialRef}
@@ -419,9 +445,11 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
             aria-expanded={deviceDropdownOpen}
             aria-controls="custody-device-options"
             aria-autocomplete="list"
+            aria-invalid={Boolean(lookupError || issueUnavailableReason)}
+            aria-describedby={lookupError || issueUnavailableReason ? 'custody-device-error' : 'custody-device-help'}
             autoComplete="off"
-            placeholder="اختر جهاز العميل أو امسح السريال"
-            className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm focus:border-primary focus:outline-none"
+            placeholder="امسح السريال أو اختر جهازًا من القائمة"
+            className="min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 aria-invalid:border-error"
             value={serialCode}
             onFocus={() => {
               setDeviceSearch('')
@@ -434,6 +462,8 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
               setDeviceSearch(code)
               setDeviceDropdownOpen(true)
               setLookupError(null)
+              setIssuanceWarningError(null)
+              submitMutation.reset()
               setResolvedUnit(null)
               setNeedsRegister(false)
               setIsLookingUp(false)
@@ -448,7 +478,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
             }}
           />
           {deviceDropdownOpen && (
-            <ul id="custody-device-options" role="listbox" aria-label="أجهزة العميل" className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-outline-variant bg-surface-container-lowest shadow-md">
+            <ul id="custody-device-options" role="listbox" aria-label="أجهزة العميل" onClick={handleDeviceOptionClick} className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-outline-variant bg-surface-container-lowest shadow-md">
               {customerDevicesQuery.isFetching ? (
                 <li className="p-3 text-sm">جارٍ تحميل أجهزة العميل...</li>
               ) : customerDevicesQuery.isError ? (
@@ -465,6 +495,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
                       <button
                         type="button"
                         role="option"
+                        data-code={code}
                         aria-selected={Boolean(code && serialCode === code)}
                         disabled={!code}
                         className="block w-full px-3 py-2 text-start text-sm hover:bg-primary/10 focus:bg-primary/10 disabled:opacity-50"
@@ -480,12 +511,6 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
                             setDeviceDropdownOpen(false)
                           }
                         }}
-                        onClick={() => {
-                          if (!code) return
-                          setDeviceDropdownOpen(false)
-                          setDeviceSearch('')
-                          void lookupUnit(code)
-                        }}
                       >
                         {code || 'بدون سريال'} — {device.product_model?.name_ar || device.product_model?.name || 'جهاز'}
                       </button>
@@ -495,9 +520,21 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
               })()}
             </ul>
           )}
-          {isLookingUp && <p className="mt-1 text-xs text-on-surface-variant">جاري البحث...</p>}
-          {lookupError && <p role="alert" className="mt-1 text-xs text-error">{lookupError}</p>}
+          <p id="custody-device-help" className="mt-1 text-xs text-on-surface-variant">{isLookingUp ? 'جارٍ التحقق من الجهاز...' : 'اكتب السريال ثم اضغط Enter للتحقق من توفر الجهاز.'}</p>
+          {lookupError && <p id="custody-device-error" role="alert" className="mt-2 rounded-lg border border-error/30 bg-error-container/30 p-3 text-sm text-error">{lookupError} <button type="button" className="font-semibold underline" onClick={() => { resetDevice(); serialRef.current?.focus() }}>مسح سريال آخر</button></p>}
         </div>
+
+        {resolvedUnit && <div className={`rounded-lg border p-3 ${issueUnavailableReason ? 'border-error/30 bg-error-container/20' : 'border-primary/25 bg-primary/5'}`}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-on-surface-variant">الجهاز المختار</p>
+              <p dir="ltr" className="mt-1 font-mono text-sm font-bold text-on-surface">{productUnitDisplayCode(resolvedUnit)}</p>
+              <p className="mt-1 text-xs text-on-surface-variant">{resolvedUnit.product_model?.name_ar || resolvedUnit.product_model?.name || 'جهاز'} · {inventoryBucketLabel(resolvedUnit.inventory_bucket) || 'غير مصنف'}</p>
+            </div>
+            <button type="button" className="min-h-10 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary" onClick={() => { resetDevice(); serialRef.current?.focus() }}>تغيير الجهاز</button>
+          </div>
+          {issueUnavailableReason ? <p id="custody-device-error" role="alert" className="mt-2 border-t border-error/20 pt-2 text-sm font-medium text-error">{issueUnavailableReason}</p> : <p className="mt-2 text-xs font-medium text-primary">{mode === 'issue' ? 'الجهاز جاهز للصرف' : 'تم العثور على الجهاز'}</p>}
+        </div>}
 
         {mode === 'receive' && needsRegister && (
           <div className="rounded-lg border border-outline-variant bg-surface-container-low p-3">
@@ -554,7 +591,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
           </>
         )}
 
-        {needsMaintenanceBilling && resolvedUnit && (
+        {needsMaintenanceBilling && resolvedUnit && !issueUnavailableReason && (
           <div className="space-y-3 rounded-lg border border-outline-variant bg-surface-container-low p-3">
             <div>
               <p className="text-sm text-on-surface-variant">تكلفة الصيانة</p>
@@ -613,7 +650,7 @@ function CustodyVoucherForm({ open, mode, branchId, onClose, onSuccess, onChange
             disabled={!canSubmit || submitMutation.isPending || checkingOverdue}
             onClick={() => { void handleSave() }}
           >
-            {checkingOverdue ? 'جارٍ فحص الأقساط...' : submitMutation.isPending ? 'جاري الحفظ...' : 'حفظ'}
+            {checkingOverdue ? 'جارٍ فحص الأقساط...' : submitMutation.isPending ? 'جاري الحفظ...' : mode === 'issue' ? 'حفظ إذن الصرف' : 'حفظ إذن الاستلام'}
           </button>
         </div>
         </>

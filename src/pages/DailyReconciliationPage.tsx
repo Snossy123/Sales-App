@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
 import { AsyncState } from '../components/AsyncState'
+import { AppDatePicker } from '../components/AppDatePicker'
 import { SalesPageShell } from '../components/SalesPageShell'
 import { StatusBadge } from '../components/StatusBadge'
 import { useBranchFilterOptions } from '../hooks/useBranchFilterOptions'
@@ -31,6 +32,7 @@ const statusTone = (status: Status) => status === 'closed' || status === 'balanc
 const money = (value: string | null) => value === null ? '—' : formatMoney(Number(value))
 const today = () => new Date().toLocaleDateString('en-CA')
 const dayPath = (branchId: number, date: string) => `/review/daily-reconciliation/${branchId}/${date}`
+const filterClass = 'w-full min-h-11 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface focus-visible:outline-2 focus-visible:outline-primary'
 
 export function DailyReconciliationPage() {
   const branches = useBranchFilterOptions()
@@ -38,29 +40,38 @@ export function DailyReconciliationPage() {
   const [from, setFrom] = useState(() => { const date = new Date(); date.setDate(date.getDate() - 6); return date.toLocaleDateString('en-CA') })
   const [to, setTo] = useState(today)
   const [status, setStatus] = useState('')
+  const rangeDays = from && to ? (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 : NaN
+  const rangeError = !from || !to ? 'اختر تاريخ البداية والنهاية.'
+    : rangeDays < 0 ? 'تاريخ البداية يجب أن يسبق تاريخ النهاية.'
+    : rangeDays > 31 ? 'يمكن عرض فترة تصل إلى 32 يومًا. اختر فترة أقصر.' : ''
   const query = useQuery({
     queryKey: ['daily-reconciliations', branchId, from, to, status],
+    enabled: !rangeError,
     queryFn: async () => (await api.get<ListResult>('/review/daily-reconciliations', { params: { branch_id: branchId || undefined, date_from: from, date_to: to, status: status || undefined } })).data,
   })
   const summary = query.data?.summary
   return <SalesPageShell title="مراجعة وإقفال اليومية المالية" subtitle="مطابقة المدفوعات والمصروفات لكل فرع وحساب">
-    <div className="mb-md grid gap-sm md:grid-cols-4">
-      <label>من تاريخ<input type="date" value={from} onChange={e => setFrom(e.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
-      <label>إلى تاريخ<input type="date" value={to} onChange={e => setTo(e.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
-      <label>الفرع<select value={branchId} onChange={e => setBranchId(e.target.value)} className="mt-1 w-full rounded-lg border p-2">{branches.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}</select></label>
-      <label>الحالة<select value={status} onChange={e => setStatus(e.target.value)} className="mt-1 w-full rounded-lg border p-2"><option value="">كل الحالات</option>{Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+    <div className="mb-md rounded-xl border border-outline-variant bg-surface-container-low p-md">
+      <div className="mb-sm text-sm font-semibold text-on-surface">تصفية اليوميات</div>
+      <div className="grid gap-md sm:grid-cols-2 xl:grid-cols-4">
+        <label className="block text-sm font-medium text-on-surface-variant">من تاريخ<AppDatePicker value={from} onChange={setFrom} aria-label="من تاريخ" className={`${filterClass} mt-2`} /></label>
+        <label className="block text-sm font-medium text-on-surface-variant">إلى تاريخ<AppDatePicker value={to} onChange={setTo} aria-label="إلى تاريخ" className={`${filterClass} mt-2`} /></label>
+        <label className="block text-sm font-medium text-on-surface-variant">الفرع<select value={branchId} onChange={e => setBranchId(e.target.value)} className={`${filterClass} mt-2`}>{branches.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}</select></label>
+        <label className="block text-sm font-medium text-on-surface-variant">الحالة<select value={status} onChange={e => setStatus(e.target.value)} className={`${filterClass} mt-2`}><option value="">كل الحالات</option>{Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+      </div>
+      {rangeError && <p role="alert" className="mt-sm text-sm text-error">{rangeError}</p>}
     </div>
-    <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
+    {!rangeError && <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
       {summary && <div className="mb-md grid gap-sm sm:grid-cols-2 xl:grid-cols-5">{[
         ['الأيام', summary.total], ['بانتظار المطابقة', summary.pending], ['مغلقة', summary.closed], ['العجز القائم', money(summary.shortages)], ['الزيادة القائمة', money(summary.surpluses)],
       ].map(([label, value]) => <div key={label} className="rounded-xl border border-outline-variant bg-surface p-md"><div className="text-sm text-on-surface-variant">{label}</div><div className="mt-1 text-xl font-bold">{value}</div></div>)}</div>}
-      <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface">
+      <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface shadow-sm">
         <table className="w-full min-w-[900px] text-right text-sm"><thead className="bg-surface-container-low"><tr>{['التاريخ', 'الفرع', 'المدفوعات', 'المصروفات', 'المتوقع', 'الفعلي', 'الفرق', 'الحالة', 'المراجع', 'الإقفال', ''].map(h => <th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>
-          {query.data?.data.map(row => <tr key={`${row.branch_id}-${row.financial_date}`} className="border-t border-outline-variant"><td className="p-3">{row.financial_date}</td><td className="p-3">{row.branch?.name_ar || row.branch?.name}</td><td className="p-3">{money(row.total_payments)}</td><td className="p-3">{money(row.total_expenses)}</td><td className="p-3">{money(row.expected_net)}</td><td className="p-3">{money(row.actual_net)}</td><td className="p-3">{money(row.difference)}</td><td className="p-3"><StatusBadge status={statusTone(row.status)} label={labels[row.status]} /></td><td className="p-3">{row.closer?.name || '—'}</td><td className="p-3">{row.closed_at ? new Date(row.closed_at).toLocaleString('ar-EG') : '—'}</td><td className="p-3"><Link className="text-primary underline" to={dayPath(row.branch_id, row.financial_date)}>التفاصيل</Link></td></tr>)}
+          {query.data?.data.map(row => <tr key={`${row.branch_id}-${row.financial_date}`} className="border-t border-outline-variant hover:bg-surface-container-low"><td className="p-3 tabular-nums" dir="ltr">{row.financial_date}</td><td className="p-3 font-medium">{row.branch?.name_ar || row.branch?.name}</td><td className="p-3">{money(row.total_payments)}</td><td className="p-3">{money(row.total_expenses)}</td><td className="p-3">{money(row.expected_net)}</td><td className="p-3">{money(row.actual_net)}</td><td className="p-3">{money(row.difference)}</td><td className="p-3"><StatusBadge status={statusTone(row.status)} label={labels[row.status]} /></td><td className="p-3">{row.closer?.name || '—'}</td><td className="p-3">{row.closed_at ? new Date(row.closed_at).toLocaleString('ar-EG') : '—'}</td><td className="p-3"><Link className="font-semibold text-primary underline underline-offset-2" to={dayPath(row.branch_id, row.financial_date)}>التفاصيل</Link></td></tr>)}
           {!query.data?.data.length && <tr><td colSpan={11} className="p-xl text-center text-on-surface-variant">لا توجد يوميات ضمن الفلاتر</td></tr>}
         </tbody></table>
       </div>
-    </AsyncState>
+    </AsyncState>}
   </SalesPageShell>
 }
 

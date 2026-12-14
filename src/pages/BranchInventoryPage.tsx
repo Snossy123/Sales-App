@@ -487,18 +487,36 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
         ) : undefined
       }
     >
-      {reviewMode && <FilterBar selects={[{ id: 'review-branch', label: 'الفرع', value: branchFilter, options: branchOptions, onChange: (value) => { setBranchFilter(value); setSelectedUnit(null); setSelectedVoucher(null) } }]} />}
       {reviewMode && (
-        <div className="mb-md flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-sm">
-            <span>يوم الاستلام أو الصرف</span>
-            <AppDatePicker value={reviewDay} onChange={setReviewDay} className="h-10 rounded-lg border border-outline-variant bg-surface px-3" />
-          </label>
-          <button type="button" className="h-10 rounded-lg border border-outline-variant px-3 text-sm" onClick={() => setReviewDay(todayIsoDate())}>اليوم</button>
-          {reviewDay && <button type="button" className="h-10 rounded-lg px-3 text-sm text-primary" onClick={() => setReviewDay('')}>كل الأيام</button>}
-        </div>
+        <section aria-label="تصفية مراجعة المخزون" className="mb-md rounded-xl border border-outline-variant bg-surface p-md shadow-sm">
+          <div className="mb-md flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-on-surface">تصفية المخزون</h2>
+            <span className="text-xs text-on-surface-variant">اختر فرعًا ويومًا لعرض حركة الاستلام والصرف</span>
+          </div>
+          <div className="grid items-end gap-md md:grid-cols-[minmax(220px,1fr)_minmax(220px,1fr)_auto]">
+            <label htmlFor="review-branch" className="flex min-w-0 flex-col gap-2 text-sm font-medium text-on-surface">
+              الفرع
+              <select
+                id="review-branch"
+                value={branchFilter}
+                onChange={(event) => { setBranchFilter(event.target.value); setSelectedUnit(null); setSelectedVoucher(null) }}
+                className="min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                {branchOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+            <label className="flex min-w-0 flex-col gap-2 text-sm font-medium text-on-surface">
+              يوم الاستلام أو الصرف
+              <AppDatePicker value={reviewDay} onChange={setReviewDay} aria-label="يوم الاستلام أو الصرف" className="min-h-11 w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3" />
+            </label>
+            <div className="flex flex-wrap gap-2 md:pb-0">
+              <button type="button" className="min-h-11 rounded-lg border border-outline-variant bg-surface-container-lowest px-4 text-sm font-medium text-on-surface hover:bg-surface-container-low focus-visible:outline-2 focus-visible:outline-primary" onClick={() => setReviewDay(todayIsoDate())}>اليوم</button>
+              {reviewDay && <button type="button" className="min-h-11 rounded-lg px-3 text-sm font-medium text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary" onClick={() => setReviewDay('')}>كل الأيام</button>}
+            </div>
+          </div>
+        </section>
       )}
-      <div className="mb-4 flex gap-2 border-b border-outline-variant">
+      <div aria-label="عرض المخزون" className="mb-md flex flex-wrap gap-2 border-b border-outline-variant pb-2">
         {(
           [
             { id: 'custody' as const, label: 'العهدة' },
@@ -508,11 +526,12 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
           <button
             key={tab.id}
             type="button"
+            aria-pressed={view === tab.id}
             onClick={() => setView(tab.id)}
-            className={`border-b-2 px-3 py-2 text-sm font-medium ${
+            className={`min-h-11 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
               view === tab.id
-                ? 'border-primary text-primary'
-                : 'border-transparent text-on-surface-variant'
+                ? 'bg-primary text-on-primary shadow-sm'
+                : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
             }`}
           >
             {tab.label}
@@ -553,7 +572,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
               <DailyBalanceCards title={`رصيد نهاية اليوم — ${query.data.daily.day}`} balance={query.data.daily.closing} />
             </div>
           )}
-          {!reviewMode && <div className="mb-md grid grid-cols-2 gap-md lg:grid-cols-4">
+          {!reviewMode && <div className="mb-md grid grid-cols-1 gap-sm sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <KpiCard label="أجهزة متاحة للبيع" value={query.isSuccess ? sellableStockCount : '—'} icon="inventory_2" />
             {CUSTODY_BUCKET_OPTIONS.map((option) => {
               const selected = bucketFilter === option.value
@@ -561,7 +580,8 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
                 <button
                   key={option.value}
                   type="button"
-                  className={`rounded-lg text-start ${selected ? 'ring-2 ring-primary' : ''}`}
+                  aria-pressed={selected}
+                  className={`min-w-0 rounded-lg text-start transition-shadow hover:shadow-sm focus-visible:outline-2 focus-visible:outline-primary ${selected ? 'ring-2 ring-primary' : ''}`}
                   onClick={() => updateBucketFilter(selected ? '' : option.value)}
                 >
                   <KpiCard label={option.label} value={bucketCounts[option.value] ?? 0} icon="inventory" />
