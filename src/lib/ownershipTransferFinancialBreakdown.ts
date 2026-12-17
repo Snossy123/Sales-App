@@ -1,4 +1,4 @@
-import type { InstallmentItem, SalesInvoice, SalesInvoiceLine } from '../api/types'
+import type { InstallmentItem, InstallmentPlan, SalesInvoice, SalesInvoiceLine } from '../api/types'
 import { fmtContractDate } from './contractFields'
 
 export interface OwnershipTransferFinancialBreakdown {
@@ -206,10 +206,10 @@ function findNextUnpaidSourceItem(invoice: SalesInvoice): InstallmentItem | null
   return unpaid[0] ?? null
 }
 
-function collectInvoicePlans(invoice: SalesInvoice) {
-  const plans = []
+function collectInvoicePlans(invoice: SalesInvoice): InstallmentPlan[] {
+  const plans: InstallmentPlan[] = []
   const seen = new Set<number>()
-  const push = (plan: SalesInvoice['installment_plan']) => {
+  const push = (plan?: InstallmentPlan | null) => {
     if (!plan) return
     if (plan.id != null) {
       if (seen.has(plan.id)) return
