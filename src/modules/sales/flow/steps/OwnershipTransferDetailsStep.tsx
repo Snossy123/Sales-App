@@ -14,6 +14,7 @@ import {
   identityFromCustomerDevice,
 } from '../../../../components/services/CustomerContractDevicePicker'
 import { ownershipTransferLifetimeUpgradeAmount } from '../../../../lib/gpsProductPricing'
+import { transferredSchedulesFromSource } from '../../../../lib/ownershipTransferFeePlans'
 import { eligibleTechnicians } from '../../../../lib/posTechnicians'
 import { useOrgSettingsStore } from '../../../../stores/orgSettingsStore'
 import { findOwnershipTransferServices } from '../posFlowHelpers'
@@ -266,6 +267,7 @@ export function OwnershipTransferDetailsStep({
         subscriptionUpgradeServiceName={
           subscriptionLifetimeService?.name_ar || subscriptionLifetimeService?.name
         }
+        transferredSchedules={transferredSchedulesFromSource(draft.sourceTransferInvoice)}
       />
 
       {line ? (

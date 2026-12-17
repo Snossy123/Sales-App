@@ -4,6 +4,11 @@ import { Icon } from '../Icon'
 import { PosSectionCard } from './PosSectionCard'
 import { NumericInput } from '../ui/NumericInput'
 import { posInputClass, posLabelClass, posModeToggle, posModeToggleGroupClass } from './posFormStyles'
+import {
+  feeFirstDueAfterTransferredSchedules,
+  formatTransferDueDate,
+  type TransferredInstallmentSchedule,
+} from '../../lib/ownershipTransferFeePlans'
 
 export interface PosOwnershipTransferFeesSectionProps {
   includeDisassemblyAndAssembly: boolean
@@ -26,6 +31,8 @@ export interface PosOwnershipTransferFeesSectionProps {
   installationServiceName?: string
   subscriptionUpgradeAmount?: number
   subscriptionUpgradeServiceName?: string
+  /** Unpaid schedules on the source contract. When present, the date field starts those installments. */
+  transferredSchedules?: TransferredInstallmentSchedule[]
 }
 
 export function PosOwnershipTransferFeesSection({
@@ -49,6 +56,7 @@ export function PosOwnershipTransferFeesSection({
   installationServiceName = 'رسوم تركيب',
   subscriptionUpgradeAmount = 0,
   subscriptionUpgradeServiceName = 'ترقية اشتراك مدى الحياة',
+  transferredSchedules = [],
 }: PosOwnershipTransferFeesSectionProps) {
   const totalFees = useMemo(() => {
     const base = Number(ownershipFee) || 0
@@ -66,6 +74,15 @@ export function PosOwnershipTransferFeesSection({
   const safeCount = Math.max(1, installmentCount || 1)
   const financedAmount = Math.max(0, totalFees - (downPayment || 0))
   const installmentAmount = Math.round((financedAmount / safeCount) * 100) / 100
+  const feeStartDate = useMemo(() => {
+    if (paymentTerm !== 'installment') return null
+    return feeFirstDueAfterTransferredSchedules({
+      schedules: transferredSchedules,
+      anchorDate: firstDueDate,
+      feeIntervalType: intervalType,
+    })
+  }, [paymentTerm, transferredSchedules, firstDueDate, intervalType])
+  const anchorsOldInstallments = feeStartDate != null
 
   return (
     <PosSectionCard
@@ -260,12 +277,23 @@ export function PosOwnershipTransferFeesSection({
                 </div>
 
                 <div>
-                  <label className={`${posLabelClass} mb-xs`}>تاريخ أول قسط</label>
+                  <label className={`${posLabelClass} mb-xs`}>
+                    {anchorsOldInstallments ? 'تاريخ أول قسط للمتبقي القديم' : 'تاريخ أول قسط'}
+                  </label>
                   <AppDatePicker
                     value={firstDueDate}
                     onChange={(e) => onFirstDueDateChange(e)}
                     className={posInputClass}
                   />
+                  {feeStartDate ? (
+                    <p className="mt-xs text-xs text-on-surface-variant">
+                      أقساط الرسوم تبدأ بعد آخر قسط قديم. أول استحقاق للرسوم{' '}
+                      <span className="font-semibold tabular-nums text-on-surface">
+                        {formatTransferDueDate(feeStartDate)}
+                      </span>
+                      .
+                    </p>
+                  ) : null}
                 </div>
               </div>
 

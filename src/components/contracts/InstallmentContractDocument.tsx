@@ -78,7 +78,7 @@ function fmtAmount(value?: string | number | null): string {
 // are wider than the old fallback — a static font-size would still clip in the narrow
 // column. This measures actual layout (after fonts load) and scales down to guarantee
 // a single line with zero clipped characters, never scaling up past the CSS size.
-function FitOneLine({
+export function FitOneLine({
   className,
   children,
   spread = false,

@@ -221,4 +221,43 @@ describe('buildOwnershipTransferFinancialBreakdown', () => {
     expect(breakdown.remainingBalance).toBe(5160)
     expect(breakdown.paymentSchedule?.frequency).toBe('أسبوعياً')
   })
+
+  it('names the transferred balance first, then the fee schedule', () => {
+    const invoice: SalesInvoice = {
+      id: 58,
+      invoice_date: '2026-12-16',
+      customer_id: 2,
+      total: 2000,
+      paid_amount: 0,
+      balance_due: 2000,
+      payment_term: 'installment',
+      payment_status: 'unpaid',
+      installment_plans: [
+        {
+          id: 1,
+          down_payment: 0,
+          installment_count: 7,
+          interval_type: 'weekly',
+          first_due_date: '2026-12-23',
+          transfer_origin: 'transferred_balance',
+        },
+        {
+          id: 2,
+          down_payment: 0,
+          installment_count: 6,
+          interval_type: 'weekly',
+          first_due_date: '2027-02-10',
+          transfer_origin: 'ownership_transfer_fee',
+        },
+      ],
+      lines: [],
+    }
+
+    const breakdown = buildOwnershipTransferFinancialBreakdown(invoice)
+
+    expect(breakdown.paymentSchedule?.firstDueDate).toBe('2026/12/23')
+    expect(breakdown.paymentSchedule?.summary).toBe(
+      'يتم سداد الأقساط المنقولة أسبوعياً من 2026/12/23، ثم رسوم النقل أسبوعياً من 2027/02/10',
+    )
+  })
 })

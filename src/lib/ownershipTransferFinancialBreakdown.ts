@@ -9,7 +9,7 @@ export interface OwnershipTransferFinancialBreakdown {
   remainingInstallmentsOnSource: number
   paidAmount: number
   remainingBalance: number
-  paymentSchedule: { frequency: string; firstDueDate: string } | null
+  paymentSchedule: { frequency: string; firstDueDate: string; summary?: string } | null
 }
 
 function lineAmount(line: SalesInvoiceLine): number {
@@ -206,7 +206,46 @@ function findNextUnpaidSourceItem(invoice: SalesInvoice): InstallmentItem | null
   return unpaid[0] ?? null
 }
 
+function collectInvoicePlans(invoice: SalesInvoice) {
+  const plans = []
+  const seen = new Set<number>()
+  const push = (plan: SalesInvoice['installment_plan']) => {
+    if (!plan) return
+    if (plan.id != null) {
+      if (seen.has(plan.id)) return
+      seen.add(plan.id)
+    }
+    plans.push(plan)
+  }
+  for (const line of invoice.lines ?? []) push(line.installment_plan)
+  for (const plan of invoice.installment_plans ?? []) push(plan)
+  push(invoice.installment_plan)
+  return plans
+}
+
 function resolvePaymentSchedule(invoice: SalesInvoice) {
+  const plans = collectInvoicePlans(invoice)
+  const transferred = plans.find(
+    (plan) => plan.transfer_origin === 'transferred_balance' && plan.first_due_date,
+  )
+  const fee = plans.find(
+    (plan) => plan.transfer_origin === 'ownership_transfer_fee' && plan.first_due_date,
+  )
+  if (transferred?.first_due_date && fee?.first_due_date) {
+    const oldSchedule = buildScheduleFromPlan(transferred.interval_type, transferred.first_due_date)
+    const feeSchedule = buildScheduleFromPlan(fee.interval_type, fee.first_due_date)
+    if (oldSchedule && feeSchedule) {
+      return {
+        ...oldSchedule,
+        summary: `يتم سداد الأقساط المنقولة ${oldSchedule.frequency} من ${oldSchedule.firstDueDate}، ثم رسوم النقل ${feeSchedule.frequency} من ${feeSchedule.firstDueDate}`,
+      }
+    }
+  }
+  if (transferred?.first_due_date) {
+    const schedule = buildScheduleFromPlan(transferred.interval_type, transferred.first_due_date)
+    if (schedule) return schedule
+  }
+
   const transferPlan = findTransferServiceInstallmentPlan(invoice)
   if (transferPlan) {
     const schedule = buildScheduleFromPlan(transferPlan.interval_type, transferPlan.first_due_date)

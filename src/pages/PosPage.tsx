@@ -89,6 +89,7 @@ import { PosStockInfoBar } from '../components/pos/PosStockInfoBar'
 import { PosSectionCard } from '../components/pos/PosSectionCard'
 import { PosOwnershipTransferSection } from '../components/pos/PosOwnershipTransferSection'
 import { PosOwnershipTransferFeesSection } from '../components/pos/PosOwnershipTransferFeesSection'
+import { transferredSchedulesFromSource } from '../lib/ownershipTransferFeePlans'
 import { PosSubscriptionRenewalSection } from '../components/pos/PosSubscriptionRenewalSection'
 import {
   applyContractDeviceIdentity,
@@ -2422,6 +2423,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                 subscriptionUpgradeServiceName={
                   subscriptionLifetimeService?.name_ar || subscriptionLifetimeService?.name
                 }
+                transferredSchedules={transferredSchedulesFromSource(sourceTransferInvoice)}
               />
             )}
 

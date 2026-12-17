@@ -1328,14 +1328,14 @@
   margin-bottom: 4mm;
 }
 .sr-info-cell {
-  display: flex;
-  align-items: baseline;
-  gap: 2mm;
-  padding: 2.4mm 3mm 2.2mm;
-  min-height: 9.5mm;
+  /* Fixed label column keeps every value on the same vertical edge. */
+  display: grid;
+  grid-template-columns: 26mm minmax(0, 1fr);
+  align-items: end;
+  column-gap: 1.6mm;
+  padding: 1.4mm 2.4mm 1.2mm;
+  min-height: 10mm;
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
-  font-size: 11.5pt;
-  font-weight: 700;
   border: 0.6px solid #e4e4e4;
   background: var(--ic-gray1);
 }
@@ -1345,6 +1345,11 @@
 .sr-info-label {
   white-space: nowrap;
   color: #333;
+  font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
+  font-size: 12pt;
+  font-weight: 700;
+  line-height: 1.15;
+  padding-bottom: 0.55mm;
 }
 .sr-info-label::before {
   content: '◆';
@@ -1353,12 +1358,21 @@
   margin-inline-end: 1.4mm;
 }
 .sr-dash {
-  flex: 1;
   min-width: 0;
-  min-height: 5.5mm;
+  width: 100%;
+  min-height: 7mm;
   border-bottom: 1.4px dashed var(--ic-red);
-  padding: 0 1.5mm 0.5mm;
+  padding: 0 0 0.35mm;
   color: var(--ic-ink);
+  /* Same face and size as تعاقد جديد (.ic-field-value). Physical right keeps
+     dir=ltr phones and serials next to the Arabic label. */
+  text-align: right;
+  font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
+  font-weight: 700;
+  font-size: 17pt;
+  line-height: 1.15;
+  overflow: hidden;
+  white-space: nowrap;
 }
 .sr-work {
   position: relative;
@@ -1434,29 +1448,32 @@
 }
 .sr-proc-line {
   display: grid;
-  grid-template-columns: max-content minmax(10mm, 1fr);
+  grid-template-columns: 36mm minmax(0, 1fr);
   align-items: end;
-  column-gap: 2.5mm;
+  column-gap: 2mm;
   width: 100%;
 }
 .sr-procedure-label {
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
-  font-size: 11.5pt;
-  font-weight: 800;
+  font-size: 17pt;
+  font-weight: 700;
+  line-height: 1.15;
   white-space: nowrap;
-  padding-bottom: 0.5mm;
+  padding-bottom: 0.45mm;
   color: var(--ic-ink);
 }
 .sr-procedure-notes {
   min-width: 0;
-  min-height: 6mm;
+  width: 100%;
+  min-height: 7.5mm;
   border-bottom: 1.4px dashed var(--ic-red);
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
-  font-size: 11pt;
+  font-size: 17pt;
   font-weight: 700;
-  padding: 0 1mm 0.5mm;
+  line-height: 1.15;
+  padding: 0 1mm 0.35mm;
+  text-align: right;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .sr-fees {

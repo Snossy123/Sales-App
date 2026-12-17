@@ -10,10 +10,7 @@ import {
   useProcedureDraftStore,
 } from '../../stores/procedureDraftStore'
 import type { CollectionPaymentAccount, Employee, PaginatedResponse, ProductUnit, SalesInvoice } from '../../api/types'
-import { userCanPerform } from '../../lib/access'
 import { Icon } from '../Icon'
-import { SearchableSelect } from '../SearchableSelect'
-import { BranchInventoryUnitForm } from '../inventory/BranchInventoryUnitForm'
 import { NumericInput } from '../ui/NumericInput'
 
 
@@ -81,7 +78,7 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
 const TYPE_OPTIONS: { value: CaseType; label: string; description: string }[] = [
   { value: 'support', label: 'دعم فني', description: 'إنشاء مهمة دعم للعقد' },
   { value: 'return', label: 'استرجاع', description: 'إرجاع الجهاز للمخزون وأمر دفع إن لزم' },
-  { value: 'exchange', label: 'استبدال', description: 'استبدال الجهاز بآخر من مخزون الفرع' },
+  { value: 'exchange', label: 'استبدال', description: 'استبدال بسيريال جديد مع نقل اليوزر والشريحة' },
   { value: 'cancel', label: 'إلغاء التعاقد', description: 'قبل تنفيذ الفني: إلغاء المهمة ورجوع الجهاز ورد المقدم' },
 ]
 
@@ -103,7 +100,8 @@ type WizardDraft = {
   notes: string
   openedCase: ContractCaseRecord | null
   deviceDebt: string
-  newUnitId: number | ''
+  newSerial: string
+  physicalSerial: string
   disposition: 'good' | 'faulty'
   employeeId: number | ''
   scheduledAt: string
@@ -120,7 +118,8 @@ function applyWizardDraft(
     setNotes: (value: string) => void
     setOpenedCase: (value: ContractCaseRecord | null) => void
     setDeviceDebt: (value: string) => void
-    setNewUnitId: (value: number | '') => void
+    setNewSerial: (value: string) => void
+    setPhysicalSerial: (value: string) => void
     setDisposition: (value: 'good' | 'faulty') => void
     setEmployeeId: (value: number | '') => void
     setScheduledAt: (value: string) => void
@@ -134,7 +133,8 @@ function applyWizardDraft(
   setters.setNotes(draft.notes)
   setters.setOpenedCase(draft.openedCase)
   setters.setDeviceDebt(draft.deviceDebt)
-  setters.setNewUnitId(draft.newUnitId)
+  setters.setNewSerial(draft.newSerial ?? '')
+  setters.setPhysicalSerial(draft.physicalSerial ?? '')
   setters.setDisposition(draft.disposition)
   setters.setEmployeeId(draft.employeeId)
   setters.setScheduledAt(draft.scheduledAt)
@@ -157,17 +157,14 @@ export function ContractProblemWizard({
   const [notes, setNotes] = useState('')
   const [openedCase, setOpenedCase] = useState<ContractCaseRecord | null>(null)
   const [deviceDebt, setDeviceDebt] = useState('')
-  const [newUnitId, setNewUnitId] = useState<number | ''>('')
+  const [newSerial, setNewSerial] = useState('')
+  const [physicalSerial, setPhysicalSerial] = useState('')
   const [disposition, setDisposition] = useState<'good' | 'faulty'>('faulty')
   const [employeeId, setEmployeeId] = useState<number | ''>('')
   const [scheduledAt, setScheduledAt] = useState('')
   const [refundReference, setRefundReference] = useState('')
   const [refundVia, setRefundVia] = useState<'cash' | 'account'>('cash')
   const [refundAccountId, setRefundAccountId] = useState<number | ''>('')
-  const [unitSearch, setUnitSearch] = useState('')
-  const [createdUnit, setCreatedUnit] = useState<ProductUnit | null>(null)
-  const [addingUnit, setAddingUnit] = useState(false)
-
   const deviceLine = invoice.lines?.find((l) => l.product_unit_id)
   const warehouseId = invoice.warehouse_id
 
@@ -182,7 +179,8 @@ export function ContractProblemWizard({
         setNotes,
         setOpenedCase,
         setDeviceDebt,
-        setNewUnitId,
+        setNewSerial,
+        setPhysicalSerial,
         setDisposition,
         setEmployeeId,
         setScheduledAt,
@@ -195,7 +193,8 @@ export function ContractProblemWizard({
     setNotes('')
     setOpenedCase(null)
     setDeviceDebt('')
-    setNewUnitId('')
+    setNewSerial('')
+    setPhysicalSerial('')
     setDisposition('faulty')
     setEmployeeId('')
     setScheduledAt('')
@@ -219,7 +218,8 @@ export function ContractProblemWizard({
       notes,
       openedCase,
       deviceDebt,
-      newUnitId,
+      newSerial,
+      physicalSerial,
       disposition,
       employeeId,
       scheduledAt,
@@ -233,7 +233,8 @@ export function ContractProblemWizard({
       notes,
       openedCase,
       deviceDebt,
-      newUnitId,
+      newSerial,
+      physicalSerial,
       disposition,
       employeeId,
       scheduledAt,
@@ -283,9 +284,6 @@ export function ContractProblemWizard({
     enabled: open,
   })
 
-  const user = useAuthStore((s) => s.user)
-  const canAddInventoryUnit = userCanPerform(user, 'inventory.branch.add')
-
   const visibleTypeOptions = useMemo(
     () =>
       TYPE_OPTIONS.filter((opt) => {
@@ -312,40 +310,20 @@ export function ContractProblemWizard({
     }
   }, [previewQuery.data, deviceDebt, caseType])
 
-  const unitsQuery = useQuery({
-    queryKey: ['product-units', 'exchange', warehouseId],
+  const stockCountQuery = useQuery({
+    queryKey: ['product-units', 'exchange-stock', warehouseId],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<ProductUnit>>('/product-units', {
         params: {
-          per_page: 200,
+          per_page: 1,
           'filter[warehouse_id]': warehouseId,
-          'filter[state]': 'available',
+          'filter[sellable_for_sale]': 1,
         },
       })
-      return data.data ?? []
+      return data.total ?? 0
     },
     enabled: open && step === 2 && caseType === 'exchange' && Boolean(warehouseId),
   })
-
-  const availableUnits = useMemo(() => {
-    const units = [...(unitsQuery.data ?? [])]
-    if (createdUnit && !units.some((unit) => unit.id === createdUnit.id)) units.unshift(createdUnit)
-    const query = unitSearch.trim().toLocaleLowerCase('ar')
-    if (!query) return units
-
-    return units.filter((unit) =>
-      [unit.serial_number, unit.imei, unit.physical_serial, unit.username, unit.sim_number]
-        .filter(Boolean)
-        .some((value) => String(value).toLocaleLowerCase('ar').includes(query)),
-    )
-  }, [createdUnit, unitSearch, unitsQuery.data])
-
-  const selectedUnit = useMemo(
-    () =>
-      availableUnits.find((unit) => unit.id === newUnitId) ??
-      (createdUnit?.id === newUnitId ? createdUnit : null),
-    [availableUnits, createdUnit, newUnitId],
-  )
 
   const employeesQuery = useQuery({
     queryKey: ['employees', 'support-case'],
@@ -389,9 +367,11 @@ export function ContractProblemWizard({
 
   const completeExchangeMutation = useMutation({
     mutationFn: async () => {
-      if (!openedCase || !newUnitId) throw new Error('اختر جهازاً جديداً')
+      const serial = newSerial.trim()
+      if (!openedCase || !serial) throw new Error('أدخل سيريال الجهاز الجديد')
       const { data } = await api.post(`/contract-cases/${openedCase.id}/complete-exchange`, {
-        new_product_unit_id: newUnitId,
+        serial_number: serial,
+        physical_serial: physicalSerial.trim() || undefined,
         disposition,
         notes: notes.trim() || undefined,
       })
@@ -644,7 +624,7 @@ export function ContractProblemWizard({
                 <div>
                   <h3 className="font-semibold text-on-surface">استبدال جهاز العقد</h3>
                   <p className="mt-0.5 text-xs leading-5 text-on-surface-variant">
-                    حدد مصير الجهاز الحالي، ثم اختر الجهاز البديل من مخزون الفرع.
+                    حدد مصير الجهاز الحالي، ثم اكتب سيريال الجهاز الجديد. اليوزر ورقم الشريحة ينتقلان للجهاز الجديد.
                   </p>
                   <p className="mt-1 text-xs font-medium text-primary" dir="ltr">
                     الجهاز الحالي: {deviceLine?.product_unit?.serial_number || deviceLine?.serial_number || `#${deviceLine?.product_unit_id ?? '—'}`}
@@ -698,63 +678,52 @@ export function ContractProblemWizard({
             </fieldset>
 
             <div className="rounded-xl border border-outline-variant bg-surface-container-low p-md">
-              <div className="mb-sm flex flex-wrap items-center justify-between gap-sm">
-                <div>
-                  <h3 className="text-sm font-semibold text-on-surface">الجهاز البديل</h3>
-                  <p className="mt-0.5 text-xs text-on-surface-variant">
-                    {(unitsQuery.data ?? []).length.toLocaleString('ar-EG', { numberingSystem: 'latn' })} جهاز متاح في المخزن
-                  </p>
-                </div>
-                {canAddInventoryUnit && warehouseId ? (
-                  <button
-                    type="button"
-                    onClick={() => setAddingUnit(true)}
-                    className="inline-flex h-9 items-center gap-1 rounded-lg border border-primary/30 bg-surface-container-lowest px-sm text-sm font-medium text-primary hover:bg-primary/10"
-                  >
-                    <Icon name="add" size={18} />
-                    إضافة جهاز جديد
-                  </button>
-                ) : null}
+              <div className="mb-sm">
+                <h3 className="text-sm font-semibold text-on-surface">الجهاز البديل</h3>
+                <p className="mt-0.5 text-xs text-on-surface-variant">
+                  {stockCountQuery.isLoading
+                    ? 'جاري التحقق من المخزون…'
+                    : `${(stockCountQuery.data ?? 0).toLocaleString('ar-EG', { numberingSystem: 'latn' })} جهاز متاح في المخزن`}
+                </p>
               </div>
-              <SearchableSelect
-                options={availableUnits}
-                value={selectedUnit}
-                onChange={(unit) => setNewUnitId(unit?.id ?? '')}
-                onSearchChange={setUnitSearch}
-                getOptionValue={(unit) => unit.id}
-                getOptionLabel={(unit) =>
-                  [
-                    unit.serial_number || unit.imei || `#${unit.id}`,
-                    unit.physical_serial ? `فعلي: ${unit.physical_serial}` : null,
-                    unit.username ? `يوزر: ${unit.username}` : null,
-                    unit.sim_number ? `شريحة: ${unit.sim_number}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' — ')
-                }
-                placeholder="ابحث بالسريال أو اليوزر أو الشريحة..."
-                loading={unitsQuery.isLoading || unitsQuery.isFetching}
-                emptyMessage={unitSearch.trim() ? 'لا يوجد جهاز مطابق' : 'لا توجد أجهزة متاحة في مخزون الفرع'}
-              />
-              {selectedUnit ? (
-                <div className="mt-sm grid gap-xs rounded-lg border border-primary/30 bg-primary/5 p-sm text-xs sm:grid-cols-2">
-                  <p className="font-semibold text-primary sm:col-span-2">
-                    <Icon name="check_circle" size={16} className="me-1 inline-block align-text-bottom" />
-                    تم اختيار الجهاز
-                  </p>
-                  <p className="text-on-surface-variant">
-                    السريال: <span className="font-semibold text-on-surface" dir="ltr">{selectedUnit.serial_number || selectedUnit.imei}</span>
-                  </p>
-                  <p className="text-on-surface-variant">
-                    السريال الفعلي: <span className="font-semibold text-on-surface" dir="ltr">{selectedUnit.physical_serial || '—'}</span>
-                  </p>
-                  <p className="text-on-surface-variant">
-                    اليوزر: <span className="font-semibold text-on-surface" dir="ltr">{selectedUnit.username || '—'}</span>
-                  </p>
-                  <p className="text-on-surface-variant">
-                    الشريحة: <span className="font-semibold text-on-surface" dir="ltr">{selectedUnit.sim_number || '—'}</span>
-                  </p>
-                </div>
+              <div className="grid gap-sm sm:grid-cols-2">
+                <label className="block text-sm">
+                  <span className="mb-xs block text-on-surface-variant">السيريال الجديد</span>
+                  <input
+                    required
+                    dir="ltr"
+                    value={newSerial}
+                    onChange={(e) => setNewSerial(e.target.value)}
+                    className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-2 text-sm"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="mb-xs block text-on-surface-variant">السيريال الفعلي (اختياري)</span>
+                  <input
+                    dir="ltr"
+                    value={physicalSerial}
+                    onChange={(e) => setPhysicalSerial(e.target.value)}
+                    className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-2 text-sm"
+                  />
+                </label>
+              </div>
+              <div className="mt-sm grid gap-xs rounded-lg border border-primary/30 bg-primary/5 p-sm text-xs sm:grid-cols-2">
+                <p className="font-semibold text-primary sm:col-span-2">هينتقل من الجهاز الحالي</p>
+                <p className="text-on-surface-variant">
+                  اليوزر:{' '}
+                  <span className="font-semibold text-on-surface" dir="ltr">
+                    {deviceLine?.product_unit?.username || deviceLine?.username || '—'}
+                  </span>
+                </p>
+                <p className="text-on-surface-variant">
+                  الشريحة:{' '}
+                  <span className="font-semibold text-on-surface" dir="ltr">
+                    {deviceLine?.product_unit?.sim_number || deviceLine?.sim_number || '—'}
+                  </span>
+                </p>
+              </div>
+              {stockCountQuery.data === 0 ? (
+                <p className="mt-sm text-sm text-error" role="alert">لا يوجد جهاز متاح في مخزون الفرع.</p>
               ) : null}
             </div>
             {error && (
@@ -768,7 +737,7 @@ export function ContractProblemWizard({
               </button>
               <button
                 type="button"
-                disabled={!newUnitId || pending}
+                disabled={!newSerial.trim() || stockCountQuery.data === 0 || pending}
                 onClick={() => completeExchangeMutation.mutate()}
                 className="inline-flex h-10 items-center justify-center gap-xs rounded-lg bg-primary px-lg text-sm font-semibold text-on-primary hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -924,24 +893,6 @@ export function ContractProblemWizard({
         )}
       </div>
     </div>
-    {addingUnit ? (
-      <BranchInventoryUnitForm
-        unit={null}
-        branchId={invoice.branch_id}
-        initialWarehouseId={warehouseId}
-        initialInventoryBucket="new"
-        onClose={() => setAddingUnit(false)}
-        onSuccess={(unit) => {
-          if (unit) {
-            setCreatedUnit(unit)
-            setNewUnitId(unit.id)
-            setUnitSearch('')
-          }
-          setAddingUnit(false)
-          void unitsQuery.refetch()
-        }}
-      />
-    ) : null}
     </>
   )
 }

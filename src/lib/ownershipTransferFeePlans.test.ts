@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { allocateOwnershipTransferFeePlans } from './ownershipTransferFeePlans'
+import {
+  allocateOwnershipTransferFeePlans,
+  feeFirstDueAfterTransferredSchedules,
+  transferredSchedulesFromSource,
+} from './ownershipTransferFeePlans'
 
 describe('allocateOwnershipTransferFeePlans', () => {
   it('builds one shared plan on total fees (screenshot: 450+150+150 → 3×250)', () => {
@@ -128,5 +132,65 @@ describe('allocateOwnershipTransferFeePlans', () => {
     expect(result.lines).toHaveLength(2)
     expect(result.lines.every((l) => l.paymentTerm === 'cash')).toBe(true)
     expect(result.sharedInstallmentPlan).toBeNull()
+  })
+})
+
+describe('feeFirstDueAfterTransferredSchedules', () => {
+  it('starts weekly fees the week after seven weekly old installments', () => {
+    expect(
+      feeFirstDueAfterTransferredSchedules({
+        schedules: [{ count: 7, intervalType: 'weekly', intervalDays: 7 }],
+        anchorDate: '2026-12-23',
+        feeIntervalType: 'weekly',
+      }),
+    ).toBe('2027-02-10')
+  })
+
+  it('uses the fee interval after the last old due date', () => {
+    expect(
+      feeFirstDueAfterTransferredSchedules({
+        schedules: [{ count: 2, intervalType: 'monthly', intervalDays: 30 }],
+        anchorDate: '2026-12-23',
+        feeIntervalType: 'weekly',
+        feeIntervalDays: 7,
+      }),
+    ).toBe('2027-01-30')
+  })
+
+  it('returns null when the source has no open installments', () => {
+    expect(
+      feeFirstDueAfterTransferredSchedules({
+        schedules: [],
+        anchorDate: '2026-12-23',
+        feeIntervalType: 'weekly',
+      }),
+    ).toBeNull()
+  })
+
+  it('reads unpaid source plans in due-date order and skips paid items', () => {
+    expect(
+      transferredSchedulesFromSource({
+        installment_plans: [
+          {
+            id: 2,
+            interval_type: 'weekly',
+            interval_days: 7,
+            items: [{ due_date: '2027-03-02', amount: 250, paid_amount: 0, status: 'pending' }],
+          },
+          {
+            id: 1,
+            interval_type: 'monthly',
+            interval_days: 30,
+            items: [
+              { due_date: '2026-12-23', amount: 500, paid_amount: 500, status: 'paid' },
+              { due_date: '2027-01-23', amount: 500, paid_amount: 0, status: 'pending' },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([
+      { count: 1, intervalType: 'monthly', intervalDays: 30 },
+      { count: 1, intervalType: 'weekly', intervalDays: 7 },
+    ])
   })
 })

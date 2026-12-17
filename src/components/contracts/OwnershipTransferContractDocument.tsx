@@ -172,12 +172,14 @@ export function OwnershipTransferContractDocument({
                 tone: 'remaining',
               })}
               {financial.paymentSchedule
-                ? infoRow(
-                    <>يتم الدفع {financial.paymentSchedule.frequency}<br />تاريخ أول قسط:</>,
-                    financial.paymentSchedule.firstDueDate,
-                    'calendar_month',
-                    { dir: 'ltr' },
-                  )
+                ? financial.paymentSchedule.summary
+                  ? infoRow('جدول السداد', financial.paymentSchedule.summary, 'calendar_month')
+                  : infoRow(
+                      <>يتم الدفع {financial.paymentSchedule.frequency}<br />تاريخ أول قسط:</>,
+                      financial.paymentSchedule.firstDueDate,
+                      'calendar_month',
+                      { dir: 'ltr' },
+                    )
                 : null}
             </>,
             'ic-ot-financial',

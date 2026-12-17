@@ -1,4 +1,5 @@
 import { ContractPrintBorder } from './ContractPrintBorder'
+import { FitOneLine } from './InstallmentContractDocument'
 import type { ReactNode } from 'react'
 import type { InstallmentItem, SalesInvoice, SalesInvoiceLine } from '../../api/types'
 import {
@@ -90,9 +91,9 @@ function receiptIdentityLine(invoice: SalesInvoice, focused?: SalesInvoiceLine):
 
 function dashedValue(value: string, opts?: { dir?: 'ltr' | 'rtl' }): ReactNode {
   return (
-    <span className="sr-dash" dir={opts?.dir}>
+    <FitOneLine className="sr-dash" dir={opts?.dir}>
       {value}
-    </span>
+    </FitOneLine>
   )
 }
 
@@ -202,7 +203,7 @@ export function ServiceReceiptDocument({ invoice, lineId }: ServiceReceiptDocume
                     <td className="sr-proc-cell">
                       <div className="sr-proc-line">
                         <span className="sr-procedure-label">- {procedureLabel(index)}/</span>
-                        <span className="sr-procedure-notes">{lineDescription(line)}</span>
+                        <FitOneLine className="sr-procedure-notes">{lineDescription(line)}</FitOneLine>
                       </div>
                     </td>
                   </tr>
