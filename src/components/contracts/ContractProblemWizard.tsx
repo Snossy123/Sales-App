@@ -1,5 +1,5 @@
 import { AppDateTimePicker } from '../AppDateTimePicker'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../api/client'
 import { useProcedureDraft } from '../../hooks/useProcedureDraft'
@@ -57,6 +57,18 @@ interface ContractCaseRecord {
   id: number
   case_type: string
   status: string
+}
+
+function findDeviceLine(invoice: SalesInvoice) {
+  const lines = invoice.lines ?? []
+  return (
+    lines.find((line) => line.product_unit_id || line.product_unit?.id) ??
+    lines.find((line) => line.line_type === 'device' || Boolean(line.serial_number))
+  )
+}
+
+function isOpenCase(status: string | undefined) {
+  return status === 'open' || status === 'in_progress'
 }
 
 interface ContractProblemWizardProps {
@@ -189,11 +201,35 @@ export function ContractProblemWizard({
   const [senderTransferNumber, setSenderTransferNumber] = useState('')
   const [installmentCount, setInstallmentCount] = useState('3')
   const [firstDueDate, setFirstDueDate] = useState('')
-  const deviceLine = invoice.lines?.find((l) => l.product_unit_id)
-  const warehouseId = invoice.warehouse_id
+  const invoiceDetailsQuery = useQuery({
+    queryKey: ['sales-invoice', 'problem-wizard', invoice.id],
+    queryFn: async () => {
+      const { data } = await api.get<SalesInvoice>(`/sales-invoices/${invoice.id}`)
+      return data
+    },
+    enabled: open && !(invoice.lines && invoice.lines.length > 0),
+  })
+  const resolvedInvoice = invoice.lines && invoice.lines.length > 0 ? invoice : (invoiceDetailsQuery.data ?? invoice)
+  const deviceLine = findDeviceLine(resolvedInvoice)
+  const warehouseId = resolvedInvoice.warehouse_id ?? invoice.warehouse_id
+  const initializedOpen = useRef(false)
+  const progressRef = useRef({ step: 0, openedCaseId: null as number | null })
 
   useEffect(() => {
-    if (!open) return
+    progressRef.current = { step, openedCaseId: openedCase?.id ?? null }
+  }, [step, openedCase])
+
+  useEffect(() => {
+    if (!open) {
+      initializedOpen.current = false
+      return
+    }
+    if (initializedOpen.current || userId == null) return
+    if (progressRef.current.openedCaseId || progressRef.current.step >= 2) {
+      initializedOpen.current = true
+      return
+    }
+    initializedOpen.current = true
     const saved = readProcedureDraft<WizardDraft>(draftId, userId)
     if (saved) {
       applyWizardDraft(saved, {
@@ -384,11 +420,41 @@ export function ContractProblemWizard({
     enabled: open && step === 2 && caseType === 'support',
   })
 
+  const openCasesQuery = useQuery({
+    queryKey: ['contract-cases', 'open-for-invoice', invoice.id],
+    queryFn: async () => {
+      const { data } = await api.get<PaginatedResponse<ContractCaseRecord>>('/contract-cases', {
+        params: { sales_invoice_id: invoice.id, per_page: 20 },
+      })
+      return data.data ?? []
+    },
+    enabled: open,
+  })
+
+  useEffect(() => {
+    if (!open || openedCase || !caseType || !openCasesQuery.data) return
+    const existing = openCasesQuery.data.find(
+      (item) => item.case_type === caseType && isOpenCase(item.status),
+    )
+    if (!existing) return
+    setOpenedCase(existing)
+    setStep(2)
+  }, [caseType, open, openCasesQuery.data, openedCase])
+
   const openCaseMutation = useMutation({
     mutationFn: async () => {
+      const existing = (openCasesQuery.data ?? []).find(
+        (item) => item.case_type === caseType && isOpenCase(item.status),
+      )
+      if (existing) return existing
+      let lineId = deviceLine?.id
+      if (!lineId) {
+        const { data: fresh } = await api.get<SalesInvoice>(`/sales-invoices/${invoice.id}`)
+        lineId = findDeviceLine(fresh)?.id
+      }
       const { data } = await api.post<ContractCaseRecord>('/contract-cases', {
         sales_invoice_id: invoice.id,
-        sales_invoice_line_id: deviceLine?.id,
+        sales_invoice_line_id: lineId,
         case_type: caseType,
         reason: reason.trim() || null,
         notes: notes.trim() || null,
@@ -398,6 +464,22 @@ export function ContractProblemWizard({
     onSuccess: (data) => {
       setOpenedCase(data)
       setStep(2)
+      if (userId != null) {
+        useProcedureDraftStore.getState().upsertDraft({
+          id: draftId,
+          userId,
+          titleAr: invoice.customer?.name
+            ? `مشكلة عقد — ${invoice.customer.name}`
+            : `مشكلة عقد #${invoice.invoice_number ?? invoice.id}`,
+          resumePath: `/contracts/${invoice.id}?resume=problem`,
+          payload: {
+            ...wizardDraftSnapshot,
+            step: 2,
+            caseType,
+            openedCase: data,
+          },
+        })
+      }
     },
   })
 
@@ -592,7 +674,12 @@ export function ContractProblemWizard({
               </button>
               <button
                 type="button"
-                disabled={!reason.trim() || pending || cancelBlocked}
+                disabled={
+                  !reason.trim() ||
+                  pending ||
+                  cancelBlocked ||
+                  (!(invoice.lines && invoice.lines.length > 0) && invoiceDetailsQuery.isLoading)
+                }
                 onClick={() => openCaseMutation.mutate()}
                 className="rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary disabled:opacity-50"
               >

@@ -288,10 +288,10 @@ export function InvoiceReviewDetailPage() {
         )}
       </AsyncState>
 
-      {invoice && (
+      {invoice && exchangeOpen && (
         <ContractProblemWizard
           invoice={invoice}
-          open={exchangeOpen}
+          open
           initialCaseType="exchange"
           onClose={() => setExchangeOpen(false)}
           onComplete={() => {

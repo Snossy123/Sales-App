@@ -119,9 +119,23 @@ export function ContractDetailPage() {
     setWizardOpen(true)
   }
 
-  const handleWizardComplete = () => {
+  const closeWizard = () => {
     setWizardOpen(false)
     setWizardCaseType(null)
+    if (searchParams.get('resume') === 'problem') {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          next.delete('resume')
+          return next
+        },
+        { replace: true },
+      )
+    }
+  }
+
+  const handleWizardComplete = () => {
+    closeWizard()
     queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'contract-detail', id] })
     queryClient.invalidateQueries({ queryKey: ['contract-cases'] })
   }
@@ -299,15 +313,12 @@ export function ContractDetailPage() {
         )}
       </AsyncState>
 
-      {invoice && (
+      {invoice && wizardOpen && (
         <ContractProblemWizard
           invoice={invoice}
-          open={wizardOpen}
+          open
           initialCaseType={wizardCaseType}
-          onClose={() => {
-            setWizardOpen(false)
-            setWizardCaseType(null)
-          }}
+          onClose={closeWizard}
           onComplete={handleWizardComplete}
         />
       )}
