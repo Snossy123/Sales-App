@@ -4,7 +4,7 @@ import './LogoLoader.css'
 const LOGO_SRC = '/contract/logo.png'
 const LOGO_WIDTH = 880
 const LOGO_HEIGHT = 611
-const DEFAULT_WIDTH = 60
+const DEFAULT_WIDTH = 160
 
 /** Globe bounds measured from the original 880×611 logo PNG. */
 const GLOBE_CX = 443.5

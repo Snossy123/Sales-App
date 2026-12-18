@@ -8,11 +8,11 @@ import { LogoLoader } from './LogoLoader'
 import { useLoadingStore } from '../stores/loadingStore'
 
 describe('LogoLoader', () => {
-  it('renders the company logo at the default 60px width', () => {
+  it('renders the company logo at the default 160px width', () => {
     const html = renderToStaticMarkup(createElement(LogoLoader))
 
     expect(html).toContain('/contract/logo.png')
-    expect(html).toContain('width="60"')
+    expect(html).toContain('width="160"')
     expect(html).toContain('aria-hidden="true"')
   })
 })
@@ -46,7 +46,7 @@ describe('ContentLoader', () => {
     expect(overlay).not.toBeNull()
     expect(overlay?.getAttribute('aria-label')).toBe('جاري التحميل')
     expect(host.innerHTML).toContain('/contract/logo.png')
-    expect(host.querySelector('.logo-loader')?.getAttribute('width')).toBe('60')
+    expect(host.querySelector('.logo-loader')?.getAttribute('width')).toBe('160')
     expect(host.innerHTML).not.toContain('loader-ring')
   })
 })
