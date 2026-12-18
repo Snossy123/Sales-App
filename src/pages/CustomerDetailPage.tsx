@@ -179,6 +179,17 @@ export function CustomerDetailPage() {
     enabled: Boolean(id),
   })
 
+  const profileLinkQuery = useQuery({
+    queryKey: ['customer', id, 'public-profile-link'],
+    queryFn: async () => {
+      const { data } = await api.get<{ url: string; public_token: string }>(
+        `/customers/${id}/public-profile-link`,
+      )
+      return data
+    },
+    enabled: Boolean(id),
+  })
+
   const customer = query.data
   const distributorProfile = customer ? getCustomerDistributorProfile(customer) : undefined
   const hasGuarantor = (customer?.guarantors?.length ?? 0) > 0
@@ -214,9 +225,9 @@ export function CustomerDetailPage() {
   const [copiedProfileLink, setCopiedProfileLink] = useState(false)
 
   const handleCopyProfileLink = async () => {
-    if (!customer) return
-    const { data } = await api.get<{ url: string }>(`/customers/${customer.id}/public-profile-link`)
-    await navigator.clipboard.writeText(data.url)
+    const url = profileLinkQuery.data?.url
+    if (!url) return
+    await navigator.clipboard.writeText(url)
     setCopiedProfileLink(true)
     setTimeout(() => setCopiedProfileLink(false), 2500)
   }
@@ -286,11 +297,29 @@ export function CustomerDetailPage() {
                       <h1 className="text-2xl font-bold text-on-surface">{customer.name}</h1>
                       <StatusBadge status={customer.status} />
                     </div>
-                    <div className="flex flex-wrap items-center gap-md">
+                    <div className="flex max-w-full flex-col items-stretch gap-xs sm:items-end">
+                      {profileLinkQuery.data?.url ? (
+                        <div className="flex max-w-full flex-wrap items-center justify-end gap-xs">
+                          <a
+                            href={profileLinkQuery.data.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-primary px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/5"
+                          >
+                            <Icon name="open_in_new" size={16} />
+                            عرض ما يراه العميل
+                          </a>
+                          <span dir="ltr" className="max-w-64 truncate text-xs text-on-surface-variant">
+                            {profileLinkQuery.data.url}
+                          </span>
+                        </div>
+                      ) : null}
+                      <div className="flex flex-wrap items-center justify-end gap-md">
                       <button
                         type="button"
-                        onClick={handleCopyProfileLink}
-                        className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-container"
+                        onClick={() => void handleCopyProfileLink()}
+                        disabled={!profileLinkQuery.data?.url}
+                        className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-container disabled:opacity-50"
                       >
                         <Icon name={copiedProfileLink ? 'check' : 'link'} size={16} />
                         {copiedProfileLink ? 'تم نسخ الرابط' : 'نسخ رابط البروفايل'}
@@ -316,6 +345,7 @@ export function CustomerDetailPage() {
                         )}
                         </>
                       )}
+                      </div>
                     </div>
                   </div>
 
@@ -547,7 +577,7 @@ export function CustomerDetailPage() {
               <CustomerComplaintsSection customerId={customer.id} />
             )}
 
-            {activeTab === 'warranty' && <CustomerWarrantySection />}
+            {activeTab === 'warranty' && <CustomerWarrantySection invoices={invoices} />}
 
             {activeTab === 'referrals' && <CustomerReferralsSection customer={customer} />}
 

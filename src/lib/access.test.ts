@@ -339,7 +339,8 @@ describe('contract action access', () => {
     expect(canAccessRoute('/invoices/12/contract-print', sales)).toBe(false)
     expect(canAccessRoute('/invoices/12/service-contract/3', sales)).toBe(false)
     expect(canAccessRoute('/invoices/12/ownership-transfer-contract', collector)).toBe(false)
-    for (const path of ['/invoices/12/contract-print', '/invoices/12/service-contract/3', '/invoices/12/ownership-transfer-contract']) {
+    expect(canAccessRoute('/invoices/12/warranty-card', sales)).toBe(false)
+    for (const path of ['/invoices/12/contract-print', '/invoices/12/service-contract/3', '/invoices/12/ownership-transfer-contract', '/invoices/12/warranty-card']) {
       expect(canAccessRoute(path, user({ permissions: ['review.view_contracts'] }))).toBe(true)
     }
     expect(canReturnContract(sales, invoice)).toBe(true)

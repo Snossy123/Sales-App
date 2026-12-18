@@ -44,6 +44,7 @@ import { DailyBranchReportPrintPage } from '../pages/DailyBranchReportPrintPage'
 import { InstallmentContractPrintPage } from '../pages/InstallmentContractPrintPage'
 import { OwnershipTransferContractPrintPage } from '../pages/OwnershipTransferContractPrintPage'
 import { ServiceContractPrintPage } from '../pages/ServiceContractPrintPage'
+import { WarrantyCardPrintPage } from '../pages/WarrantyCardPrintPage'
 import { InvoiceReviewPage } from '../pages/InvoiceReviewPage'
 import { ReviewCollectionsPage } from '../pages/ReviewCollectionsPage'
 import { ReviewCollectionDetailPage } from '../pages/ReviewCollectionDetailPage'
@@ -281,6 +282,7 @@ export function AppRoutes() {
             <Route path="invoices/:id/ownership-transfer-contract" element={<OwnershipTransferContractPrintPage />} />
             <Route path="invoices/:id/service-contract/:lineId" element={<ServiceContractPrintPage />} />
             <Route path="invoices/:id/service-contract" element={<ServiceContractPrintPage />} />
+            <Route path="invoices/:id/warranty-card" element={<WarrantyCardPrintPage />} />
             <Route path="invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="contracts/:id" element={<ContractDetailPage />} />
             <Route path="problems" element={<ContractCasesPage />} />

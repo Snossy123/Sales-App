@@ -395,7 +395,7 @@ function usesStrictPermissions(path: string): boolean {
   return /^\/(?:hrm|services|contract-templates)(?:\/|$)/.test(path)
     || path === '/sync-debug'
     || path === '/admin/settings'
-    || /^\/invoices\/(?:mine$|[^/]+\/(?:edit|contract-print|ownership-transfer-contract|service-contract)(?:\/|$))/.test(path)
+    || /^\/invoices\/(?:mine$|[^/]+\/(?:edit|contract-print|ownership-transfer-contract|service-contract|warranty-card)(?:\/|$))/.test(path)
     || path === '/invoices'
 }
 

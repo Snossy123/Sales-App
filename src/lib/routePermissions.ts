@@ -178,7 +178,8 @@ export function resolveRoutePermissions(path: string): string[] | null {
   if (
     normalized.match(/^\/invoices\/[^/]+\/contract-print$/) ||
     normalized.match(/^\/invoices\/[^/]+\/ownership-transfer-contract$/) ||
-    normalized.match(/^\/invoices\/[^/]+\/service-contract(?:\/[^/]+)?$/)
+    normalized.match(/^\/invoices\/[^/]+\/service-contract(?:\/[^/]+)?$/) ||
+    normalized.match(/^\/invoices\/[^/]+\/warranty-card$/)
   ) {
     return ['sales.invoices.view', 'review.view_contracts']
   }

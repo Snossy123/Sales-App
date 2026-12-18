@@ -29,9 +29,11 @@ import { canConvertCashToInstallment, canEditContract, canOperateContract, contr
 import { contractStatusLabel } from '../lib/contractStatus'
 import { reviewStatusForBadge, reviewStatusLabel } from '../lib/sales'
 import { ContractReviewDecisionPanel } from '../components/contracts/ContractReviewDecisionPanel'
+import { ContractWarrantySection } from '../components/contracts/ContractWarrantySection'
 
 const CONTRACT_TABS = [
   { id: 'details', label: 'التفاصيل' },
+  { id: 'warranty', label: 'كارت الضمان' },
   { id: 'installments', label: 'الأقساط' },
   { id: 'payments', label: 'سجل المدفوعات' },
   { id: 'follow_up', label: 'متابعة التحصيل' },
@@ -259,6 +261,7 @@ export function ContractDetailPage() {
                 <ContractReviewDecisionPanel invoice={invoice} />
               </div>
             )}
+            {activeTab === 'warranty' && <ContractWarrantySection invoice={invoice} />}
             {activeTab === 'installments' && <ContractInstallmentsTab invoice={invoice} />}
             {activeTab === 'payments' && (
               <ContractPaymentsTab invoice={invoice} active={activeTab === 'payments'} />

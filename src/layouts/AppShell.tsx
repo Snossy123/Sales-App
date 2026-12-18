@@ -47,7 +47,7 @@ import {
 
 function isContractPrintPath(pathname: string): boolean {
   return (
-    /\/(contract-print|ownership-transfer-contract|service-contract)(\/|$)/.test(pathname) ||
+    /\/(contract-print|ownership-transfer-contract|service-contract|warranty-card)(\/|$)/.test(pathname) ||
     /^\/daily-reports\/[^/]+\/print\/?$/.test(pathname)
   )
 }

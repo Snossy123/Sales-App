@@ -45,6 +45,10 @@ describe('routePermissions', () => {
       'sales.invoices.view',
       'review.view_contracts',
     ])
+    expect(resolveRoutePermissions('/invoices/55/warranty-card')).toEqual([
+      'sales.invoices.view',
+      'review.view_contracts',
+    ])
     expect(resolveRoutePermissions('/invoices/55/edit')).toEqual([
       'sales.invoices.edit',
     ])
