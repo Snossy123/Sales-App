@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import type { Promotion, SalesInvoice } from '../../../../api/types'
+import type { CustomerRewardCoupon, SalesInvoice } from '../../../../api/types'
 import { Icon } from '../../../../components/Icon'
 import { CheckoutPaymentSection } from '../../../../components/pos/CheckoutPaymentSection'
 import { NumericInput } from '../../../../components/ui/NumericInput'
@@ -22,7 +22,8 @@ interface ReviewStepProps {
     paidNow: number
     remaining: number
   }
-  promotions?: Promotion[]
+  referralSummary?: string | null
+  coupons?: CustomerRewardCoupon[]
   distributorBalanceAvailable?: number
   checkoutPayment?: ReturnType<typeof useCheckoutPayment>
   needsCheckoutPayment?: boolean
@@ -40,7 +41,8 @@ interface ReviewStepProps {
 export function ReviewStep({
   draft,
   totals,
-  promotions = [],
+  referralSummary,
+  coupons = [],
   distributorBalanceAvailable = 0,
   checkoutPayment,
   needsCheckoutPayment = false,
@@ -206,22 +208,27 @@ export function ReviewStep({
         </dl>
       </section>
 
-      {(draft.action === 'new_device' || draft.action === 'renewal') && promotions.length > 0 ? (
+      {referralSummary ? (
+        <p className="rounded-lg border border-primary/30 bg-primary/5 p-sm text-sm">
+          ترشيح مرتبط بعرض: {referralSummary}
+        </p>
+      ) : null}
+      {coupons.length > 0 ? (
         <label className="block text-sm">
-          العرض
+          كوبون صالح
           <select
             className="mt-1 w-full rounded-lg border border-outline-variant px-sm py-2"
-            value={draft.selectedPromotionId}
+            value={draft.customerRewardCouponId}
             onChange={(e) =>
               onPatch({
-                selectedPromotionId: e.target.value ? Number(e.target.value) : '',
+                customerRewardCouponId: e.target.value ? Number(e.target.value) : '',
               })
             }
           >
-            <option value="">بدون عرض</option>
-            {promotions.map((promo) => (
-              <option key={promo.id} value={promo.id}>
-                {promo.name_ar}
+            <option value="">بدون كوبون</option>
+            {coupons.map((coupon) => (
+              <option key={coupon.id} value={coupon.id}>
+                {coupon.promotion?.name_ar || 'كوبون'}
               </option>
             ))}
           </select>

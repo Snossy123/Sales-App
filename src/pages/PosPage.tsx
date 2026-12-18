@@ -1,6 +1,7 @@
 import { repriceDeviceLine } from '../lib/deviceLinePricing'
 import { CheckoutPaymentSection } from '../components/pos/CheckoutPaymentSection'
 import { useCheckoutPayment } from '../hooks/useCheckoutPayment'
+import { useCustomerReferralRewards } from '../hooks/useCustomerReferralRewards'
 import { posContextFailure } from '../lib/posContextFailure'
 import { inspectPosDraftRestoration } from '../lib/posDraftRestoration'
 import { Modal } from '../components/Modal'
@@ -24,7 +25,6 @@ import type {
   ProductUnit,
   SalesInvoice,
   SalesRep,
-  Promotion,
   Service,
   SubscriptionRenewalCandidate,
   Warehouse,
@@ -329,6 +329,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   const [selectedPromotionId, setSelectedPromotionId] = useState<number | ''>(
     () => deviceDraft?.selectedPromotionId ?? '',
   )
+  const [selectedCouponId, setSelectedCouponId] = useState<number | ''>('')
   const checkoutPayment = useCheckoutPayment(deviceDraft)
   const {
     checkoutPaymentMethod, setCheckoutPaymentMethod,
@@ -340,7 +341,6 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   )
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [addCustomerOpen, setAddCustomerOpen] = useState(false)
-  const hasAutoSelectedPromotion = useRef(Boolean(deviceDraft))
   const hydratedRenewalLineRef = useRef<number | null>(null)
   const restoredLineKeys = useRef(new Set(deviceDraft?.deviceLines.map((line) => line.key) ?? []))
   const restoredOwnershipSource = useRef(deviceDraft?.sourceTransferInvoice ?? deviceDraft?.sourceTransferDevice)
@@ -388,7 +388,6 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     setCheckoutAccountId('')
     setCheckoutSenderNumber('')
     setSubmitAttempted(false)
-    hasAutoSelectedPromotion.current = false
     useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.posDevice, draftUserId)
   }
 
@@ -546,29 +545,8 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     setSearchParams({}, { replace: true })
   }, [renewalHydrateQuery.data, renewalLineIdFromUrl, setSearchParams, deviceDraft])
 
-  const activePromotionsQuery = useQuery({
-    queryKey: ['pricing', 'promotions', 'active'],
-    queryFn: async () => {
-      const { data } = await api.get<{ data: Promotion[] }>('/pricing/promotions/active')
-      return data.data ?? []
-    },
-  })
-
-  useEffect(() => {
-    if (isEditMode) return
-    const promos = activePromotionsQuery.data ?? []
-    if (deviceLines.length === 0) {
-      setSelectedPromotionId('')
-      hasAutoSelectedPromotion.current = false
-      return
-    }
-    // Auto-pick the first active offer once when devices are added; do not
-    // re-apply after the user clears or switches the selection.
-    if (!hasAutoSelectedPromotion.current && promos.length > 0 && !selectedPromotionId) {
-      setSelectedPromotionId(promos[0].id)
-      hasAutoSelectedPromotion.current = true
-    }
-  }, [activePromotionsQuery.data, deviceLines.length, selectedPromotionId, isEditMode])
+  const referralRewardsQuery = useCustomerReferralRewards(selectedCustomer?.id)
+  const usableCoupons = (referralRewardsQuery.data?.coupons ?? []).filter((coupon) => coupon.status === 'available')
 
   const debouncedDistributorSearch = useDebouncedValue(distributorSearch, 300)
   const debouncedCustomerSearch = useDebouncedValue(customerSearch, 300)
@@ -1732,7 +1710,6 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     }
     if (contractKind === 'subscription_renewal' && selectedCustomerDevice && customerDevicesQuery.isSuccess && !customerDevicesQuery.data.some((device) => device.product_unit_id === selectedCustomerDevice.product_unit_id && device.id === selectedCustomerDevice.id)) restoration.issues.push('الجهاز المحفوظ لم يعد ضمن أجهزة العميل المتاحة. أعد اختيار جهاز العميل.')
     if (restoreSourceQuery.data && ['cancelled', 'returned', 'transferred'].includes(restoreSourceQuery.data.contract_status || '')) restoration.issues.push('التعاقد الأصلي لم يعد متاحًا لإتمام هذه العملية. أعد اختيار المصدر.')
-    if (selectedPromotionId && activePromotionsQuery.isSuccess && !activePromotionsQuery.data.some((promotion) => promotion.id === Number(selectedPromotionId))) restoration.issues.push('العرض المحفوظ لم يعد متاحًا؛ اختر عرضًا آخر أو أزل العرض الحالي.')
     if (employeesQuery.isSuccess && deviceLines.some((line) => line.technician && !employeesQuery.data.some((employee) => employee.id === line.technician!.id))) restoration.issues.push('أحد الفنيين المختارين لم يعد ضمن الفنيين المتاحين لهذا المصدر. أعد اختياره.')
   }
   const restoreChecking = Boolean(deviceDraft && !isEditMode && (
@@ -1971,8 +1948,8 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     if (sourceIds.distributor_id) payload.distributor_id = sourceIds.distributor_id
     if (sourceIds.sales_user_id) payload.sales_user_id = sourceIds.sales_user_id
 
-    if (selectedPromotionId) {
-      payload.promotion_id = Number(selectedPromotionId)
+    if (selectedCouponId) {
+      payload.customer_reward_coupon_id = Number(selectedCouponId)
     }
 
     if (!isEditMode && distributorBalanceAmount > 0) {
@@ -2577,13 +2554,10 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
             deviceCount={deviceLines.length}
             paidAtCheckout={paidAtCheckout}
             totalEstimate={totalEstimate}
-            promotions={activePromotionsQuery.data ?? []}
-            selectedPromotionId={selectedPromotionId}
-            onPromotionChange={(id) => {
-              hasAutoSelectedPromotion.current = true
-              setSelectedPromotionId(id)
-            }}
-            showPromotions={deviceLines.length > 0 && !isOwnershipTransfer}
+            referralSummary={referralRewardsQuery.data?.referral_promotion?.summary}
+            coupons={contractKind === 'subscription_renewal' ? usableCoupons : []}
+            selectedCouponId={selectedCouponId}
+            onCouponChange={setSelectedCouponId}
             devicesOnly={!isOwnershipTransfer}
             validationSummary={validationSummary}
             checkoutError={

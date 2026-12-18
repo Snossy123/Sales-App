@@ -7,7 +7,7 @@ import {
 } from '../../stores/procedureDraftStore'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../api/client'
-import type { Branch, Distributor, Employee, PaginatedResponse } from '../../api/types'
+import type { Branch, Customer, CustomerReferralRewards, Distributor, Employee, PaginatedResponse } from '../../api/types'
 import { Modal } from '../Modal'
 import { NumericInput } from '../ui/NumericInput'
 import { TextArea } from '../ui/TextArea'
@@ -17,6 +17,7 @@ const EXPENSE_TYPES = [
   { value: 'petty_cash', label: 'مصروفات نثرية' },
   { value: 'distributor_payout', label: 'صرف عمولة الموزع' },
   { value: 'employee_payout', label: 'صرف عمولة الموظف / نسبة تركيب خارجي' },
+  { value: 'customer_reward_payout', label: 'صرف عمولة عميل' },
 ];
 
 export interface EditableExpenseRequest {
@@ -53,6 +54,8 @@ type ExpenseDraft = {
   branchId: number | ''
   distributorId: number | ''
   employeeId: number | ''
+  customerId: number | ''
+  drawFromBalance: boolean
   contractIds: number[]
 }
 
@@ -68,6 +71,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
   const saved: ExpenseDraft | null = expense ? {
     expenseType: expense.expense_type, amount: String(expense.amount), notes: expense.notes ?? '',
     branchId: expense.branch_id, distributorId: expense.distributor_id ?? '', employeeId: expense.employee_id ?? '',
+    customerId: '', drawFromBalance: false,
     contractIds: expense.contract_ids ?? [],
   } : readProcedureDraft<ExpenseDraft>(PROCEDURE_DRAFT_IDS.expense, userId)
   const [expenseType, setExpenseType] = useState(() =>
@@ -82,12 +86,15 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
   )
   const [distributorId, setDistributorId] = useState<number | ''>(() => saved?.distributorId ?? '')
   const [employeeId, setEmployeeId] = useState<number | ''>(() => saved?.employeeId ?? '')
+  const [customerId, setCustomerId] = useState<number | ''>(() => saved?.customerId ?? '')
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [drawFromBalance, setDrawFromBalance] = useState(() => saved?.drawFromBalance ?? false)
 
   const [contractIds, setContractIds] = useState<number[]>(() => saved?.contractIds ?? [])
 
   const expenseDraftSnapshot = useMemo<ExpenseDraft>(
-    () => ({ expenseType, amount, notes, branchId, distributorId, employeeId, contractIds }),
-    [expenseType, amount, notes, branchId, distributorId, employeeId, contractIds],
+    () => ({ expenseType, amount, notes, branchId, distributorId, employeeId, customerId, drawFromBalance, contractIds }),
+    [expenseType, amount, notes, branchId, distributorId, employeeId, customerId, drawFromBalance, contractIds],
   )
 
   useEffect(() => {
@@ -107,6 +114,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
         notes.trim() ||
         distributorId ||
         employeeId ||
+        customerId ||
         contractIds.length > 0 ||
         expenseType !== 'petty_cash',
     ),
@@ -175,6 +183,23 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
     enabled: open && !expense && Boolean(branchId),
   })
 
+  const needsCustomer = expenseType === 'customer_reward_payout'
+  const customersQuery = useQuery({
+    queryKey: ['customers', 'expense-form', customerSearch],
+    queryFn: async () => {
+      const { data } = await api.get<PaginatedResponse<Customer>>('/customers', {
+        params: { per_page: 20, 'filter[name]': customerSearch || undefined },
+      })
+      return data.data ?? []
+    },
+    enabled: open && needsCustomer,
+  })
+  const rewardBalanceQuery = useQuery({
+    queryKey: ['customers', customerId, 'referral-rewards'],
+    queryFn: async () => (await api.get<CustomerReferralRewards>(`/customers/${customerId}/referral-rewards`)).data,
+    enabled: open && needsCustomer && Boolean(customerId),
+  })
+
   const commissionType = expenseType === 'distributor_payout' || expenseType === 'employee_payout'
   const commissionAvailability = useQuery({
     queryKey: ['expense-contract-commissions', branchId, expenseType],
@@ -202,7 +227,9 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
         notes: notes || null,
         distributor_id: expenseType === 'distributor_payout' ? distributorId || null : null,
         employee_id: expenseType === 'employee_payout' ? employeeId || null : null,
-        contract_ids: contractIds,
+        customer_id: expenseType === 'customer_reward_payout' ? customerId || null : null,
+        draw_from_customer_balance: expenseType === 'customer_reward_payout' && drawFromBalance,
+        contract_ids: needsCustomer ? [] : contractIds,
       }
       const { data } = expense
         ? await api.put(`/review/expenses/${expense.id}`, payload)
@@ -229,6 +256,8 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
       setNotes('')
       setDistributorId('')
       setEmployeeId('')
+      setCustomerId('')
+      setDrawFromBalance(false)
       setContractIds([])
       onSuccess?.()
     },
@@ -236,10 +265,13 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
 
   const needsDistributor = expenseType === 'distributor_payout'
   const needsEmployee = expenseType === 'employee_payout'
+  const availableReward = rewardBalanceQuery.data?.available_balance ?? 0
   const canSubmit =
     Boolean(branchId && amount) &&
     (!needsDistributor || Boolean(distributorId)) &&
     (!needsEmployee || Boolean(employeeId)) &&
+    (!needsCustomer || Boolean(customerId)) &&
+    (!needsCustomer || !drawFromBalance || Number(amount) <= availableReward + 0.009) &&
     !hasBlockedSelection &&
     (!expense || editOptionsQuery.isSuccess) &&
     (!commissionType || availabilityReady) &&
@@ -261,6 +293,8 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
                 setContractIds([])
                 setDistributorId('')
                 setEmployeeId('')
+                setCustomerId('')
+                setDrawFromBalance(false)
               }}
             >
               {EXPENSE_TYPES.map((t) => (
@@ -305,6 +339,34 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+          {needsCustomer && (
+            <div className="space-y-2">
+              <label className="mb-1 block text-sm">العميل</label>
+              <input
+                className="w-full rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                placeholder="ابحث باسم العميل"
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+              />
+              <select
+                className="w-full rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : '')}
+              >
+                <option value="">اختر العميل</option>
+                {(customersQuery.data ?? []).map((customer) => (
+                  <option key={customer.id} value={customer.id}>{customer.name}</option>
+                ))}
+              </select>
+              <p className="text-sm text-on-surface-variant">
+                الرصيد الصالح: {availableReward.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+              </p>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={drawFromBalance} onChange={(e) => setDrawFromBalance(e.target.checked)} />
+                السحب من رصيد العميل؟
+              </label>
             </div>
           )}
           {needsEmployee && (

@@ -129,7 +129,6 @@ export function buildDeviceCheckout(
     ...(input.payment ?? {}),
   }
   if (input.warehouseId) payload.warehouse_id = input.warehouseId
-  if (draft.selectedPromotionId) payload.promotion_id = Number(draft.selectedPromotionId)
   if (draft.distributorBalanceAmount > 0) {
     payload.distributor_balance_amount = draft.distributorBalanceAmount
   }
@@ -156,8 +155,8 @@ export function buildRenewalCheckout(
   if (draft.sourceRenewalCandidate?.sales_invoice_id) {
     payload.source_sales_invoice_id = draft.sourceRenewalCandidate.sales_invoice_id
   }
-  if (draft.selectedPromotionId) {
-    payload.promotion_id = Number(draft.selectedPromotionId)
+  if (draft.customerRewardCouponId) {
+    payload.customer_reward_coupon_id = Number(draft.customerRewardCouponId)
   }
   if (draft.distributorBalanceAmount > 0) {
     payload.distributor_balance_amount = draft.distributorBalanceAmount
@@ -278,6 +277,9 @@ export function buildServiceCheckout(
   }
   if (draft.distributorBalanceAmount > 0) {
     payload.distributor_balance_amount = draft.distributorBalanceAmount
+  }
+  if (draft.customerRewardCouponId) {
+    payload.customer_reward_coupon_id = Number(draft.customerRewardCouponId)
   }
   return payload
 }

@@ -57,6 +57,7 @@
 - **أدوات العرض والإعدادات السريعة:** زر موحّد في الشريط العلوي يجمع التحكم في **حجم الخط** (90% حتى 130% مع حفظ الاختيار في `localStorage['gps-ui-zoom']` وزر **عادي** للعودة إلى 100%) وزر **تفعيل إشعارات المتصفح** عند بقاء إذن المتصفح على الحالة الافتراضية (`default`).
 - **الإشعارات:** جرس مع عداد `unread_count` (يستعلم `/notifications` كل 20 ثانية)، زر **تعليم الكل كمقروء** (`POST /notifications/read-all`)، وإشعارات حركات الأجهزة (`device_movement_pending` / `device_movement_confirmed` / `device_movement_rejected`) تنقل مباشرة إلى `/inventory/movements/{device_movement_id}`.
 - **بطاقة الحساب:** الحرف الأول + الاسم (رابط إلى `/profile`) + تسمية الدور + تسمية نطاق البيانات (`data_scope_label`).
+- **عروض الترشيح النشطة (`ActiveRewardsBar`):** يظهر تحت الشريط العلوي لكل مستخدم داخل النظام، ويعرض ملخص العروض السارية مثل المبلغ عن كل تركيبة أو عدد التركيبات مقابل التجديد أو الهدية.
 - **شريط مخزون الفرع المتحرك (`BranchStockTickerBar`):** يظهر أسفل الشريط العلوي **فقط** في المسارات `/pos*` و `/sales/accessories*` و `/invoices*`، ويعرض عدد الأجهزة المتاحة للبيع والإكسسوارات المتاحة في المخزن النشط.
 
 #### شريط التنقل السفلي للموبايل (`MobileBottomNav.tsx`) والقوائم المختصرة
@@ -72,7 +73,7 @@
   - زر **«تعاقد جديد»** (`/pos`) أسفل القائمة الجانبية: يظهر لأدوار `super_admin`, `admin`, `sales` فقط، مع نقطة مؤشر عند وجود مسودة غير مكتملة (`posDevice`, `posService`, `posFlow`, `accessories`).
   - زر **«تسجيل الخروج»** في ذيل القائمة الجانبية (`POST /auth/logout` ثم `/login`).
   - **مساعد الأسئلة الذكي (`ChatbotWidget`):** مدمج في الشريط العلوي (`placement="header"`) في كل صفحات `AppShell` عدا صفحات طباعة العقود.
-- **وضع الطباعة (`isContractPrintPath`):** مسارات العقود المطابقة لـ `/\/(contract-print|ownership-transfer-contract|service-contract)(\/|$)/` ومسار `/daily-reports/:id/print` تخفي القائمة الجانبية، الشريط العلوي، `ChatbotWidget`، و `MobileBottomNav` وتزيل الهوامش.
+- **وضع الطباعة (`isContractPrintPath`):** مسارات العقود المطابقة لـ `/\/(contract-print|ownership-transfer-contract|service-contract|warranty-card)(\/|$)/` ومسار `/daily-reports/:id/print` تخفي القائمة الجانبية، الشريط العلوي، `ChatbotWidget`، و `MobileBottomNav` وتزيل الهوامش.
 - **تخطيط بوابة العميل (`PortalLayout.tsx`):** قائمة جانبية ثابتة يمين الشاشة (`w-56`) ومحتوى بـ `mr-56` بدون Drawer متجاوب للموبايل؛ تحتوي 3 روابط فقط (`/portal`, `/portal/invoices`, `/portal/ledger`) + تسجيل الخروج (بينما `/portal/order-requests` موجود كمسار غير مدرج في القائمة).
 
 #### تفعيل/تعطيل الوحدات (`enabled_modules`)
@@ -104,13 +105,12 @@
 
 ### 2.2 قوائم الحظر والاستثناءات (Denylists & Assignment Exclusions)
 1. **نموذج القائمة السوداء للمديرين (`MANAGER_DENIED_PERMISSIONS`):**
-   - يحصل `AdministrationManager` و `BranchManager` على **كل الصلاحيات** عدا مفاتيح `scope.*` (يُمنح لكل منهما نطاقه فقط) وعدا الصلاحيات الثماني التالية:
+   - يرث `AdministrationManager` صلاحيات الأدوار التشغيلية في إدارته، بما فيها الأدوار المخصصة وتخصيصات الصلاحيات، مع نطاق `scope.administration`. وتُستثنى صلاحيات `scope.*` الأخرى والصلاحيات الحصرية لـ `Admin`:
      - `system.settings.manage`
+     - `sync.manage`
      - `scope.organization`
      - `roles.manage`
      - `payments.refund`
-     - `sales.daily_mission`
-     - `sales.invoices.edit_before_review`
      - `sales.invoices.delete`
      - `trash.force_delete`
 2. **صلاحيات مستبعدة من التعيين (`PERMISSION_ASSIGNMENT_EXCLUDED`):**
@@ -125,7 +125,7 @@
 3. **أدوار مستبعدة من التعيين (`ROLE_ASSIGNMENT_EXCLUDED`):**
    - في الخلفية: `Admin`، `AdministrationManager`، وأي دور يحتوي على صلاحية من `PERMISSION_ASSIGNMENT_EXCLUDED`.
    - في الواجهة: `Admin`، `AdministrationManager`، `Super Admin`.
-4. **صلاحيات حصرية لـ `Admin`:** `trash.force_delete` و `sales.invoices.delete` و `sales.invoices.edit_before_review` محجوبة عن `AdministrationManager`/`BranchManager` عبر `MANAGER_DENIED_PERMISSIONS` (و `STRICT_ACTION_PERMISSIONS` في الواجهة)، بينما تُسند صراحةً لـ `Admin` (`edit_before_review` تبقى لأدوار المبيعات).
+4. **صلاحيات حصرية لـ `Admin`:** `scope.organization` و `system.settings.manage` و `roles.manage` و `sync.manage` و `trash.force_delete` و `sales.invoices.delete` و `payments.refund`. صلاحية `sales.invoices.edit` متاحة للأدوار التشغيلية التي مُنحت لها.
 
 ### 2.3 تخصيص صلاحيات الأدوار على مستوى الإدارة (`administration_role_permission_overrides`)
 - **السلوك الطبيعي:** عندما يعدّل `AdministrationManager` دوراً محمياً من `PROTECTED_SLUGS` عبر `PUT /api/v1/admin/roles/{role}`، لا يتغير الدور العام في Spatie، بل يُحفظ تجاوز خاص بزوج `(administration_id, role_id)` في `administration_role_permission_overrides` بعد تصفية `PERMISSION_ASSIGNMENT_EXCLUDED`.
@@ -146,8 +146,8 @@
 | **Inventory — Accessories (12)** | `accessories.view`, `accessories.add`, `accessories.edit`, `accessories.delete`, `accessory_packages.view`, `accessory_packages.add`, `accessory_packages.edit`, `accessory_packages.delete`, `accessory_stock.view`, `accessory_stock.add`, `accessory_stock.distribute`, `accessory_stock.return` |
 | **Customers & Distributors (9)** | `customers.manage`, `customers.view`, `customers.add`, `customers.edit`, `customers.delete`, `distributors.view`, `distributors.add`, `distributors.edit`, `distributors.delete` |
 | **Promotions & Services (9)** | `promotions.view`, `promotions.add`, `promotions.edit`, `promotions.delete`, `services.view`, `services.add`, `services.edit`, `services.delete`, `contract_templates.view` |
-| **Sales & POS (10)** | `sales.pos`, `sales.pos.new`, `sales.pos.services`, `sales.pos.accessories`, `sales.pos.catalog`, `sales.invoices.view`, `sales.invoices.change_action_branch`, `sales.invoices.edit_before_review`, `sales.invoices.delete`, `sales.daily_mission` |
-| **Review (16)** | `review.view_queue`, `review.view_contracts`, `review.view_detail`, `review.edit_after_review`, `review.approve`, `review.reject`, `review.print`, `review.manage_evaluation_questions`, `review.view_evaluation_queue`, `review.view_subscription_renewals`, `review.record_evaluation`, `review.view_collections`, `review.confirm_collections`, `review.view_branch_inventory`, `review.view_expenses`, `review.approve_expenses` |
+| **Sales & POS (10)** | `sales.pos`, `sales.pos.new`, `sales.pos.services`, `sales.pos.accessories`, `sales.pos.catalog`, `sales.invoices.view`, `sales.invoices.change_action_branch`, `sales.invoices.edit`, `sales.invoices.delete`, `sales.daily_mission` |
+| **Review (15)** | `review.view_queue`, `review.view_contracts`, `review.view_detail`, `review.approve`, `review.reject`, `review.print`, `review.manage_evaluation_questions`, `review.view_evaluation_queue`, `review.view_subscription_renewals`, `review.record_evaluation`, `review.view_collections`, `review.confirm_collections`, `review.view_branch_inventory`, `review.view_expenses`, `review.approve_expenses` |
 | **Expenses (3)** | `expenses.submit`, `expenses.edit`, `expenses.delete` |
 | **Installments & Payments (12)** | `installments.collect`, `installments.view`, `installments.reconcile`, `installments.assign`, `external_collections.collect`, `collection_accounts.manage`, `collection_accounts.view`, `collection_accounts.add`, `collection_accounts.edit`, `collection_accounts.delete`, `payments.view`, `payments.refund` |
 | **Contract Cases (2)** | `contract_cases.manage`, `contract_cases.disburse` |
@@ -178,10 +178,10 @@
    - **سجل المدفوعات (`/payments`):** فلتر **المصدر** متعدد الاختيار على `payment_source` (قسط، مقدم، دفعة تعاقد كاش، أوامر دفع، …). بجانب **إجمالي المدفوعات** يظهر مؤشر **1% من الإجمالي** حسب نفس الفلاتر/الفترة. دور المبيعات (`Sales`) يرى المدفوعات ذات `payment_method = 'cash'` فقط.
 
 ### 2.6 الاستثناءات والقواعد الخاصة بالصلاحيات
-- **إجراءات مقيدة بصلاحية صريحة حتى لـ `admin` (`STRICT_ACTION_PERMISSIONS`):** `payments.refund`, `roles.manage`, `trash.force_delete`, `sales.invoices.delete`, `sales.invoices.edit_before_review`، وأي مفتاح يبدأ بـ `inventory.branch.receive.` أو `inventory.branch.issue.`، ومفاتيح `services.*` و `contract_templates.view` و `hrm.*` و `hr.employees.manage`. كما أن `/admin/settings` محصور بدور `Admin` مع صلاحية `system.settings.manage`.
+- **إجراءات مقيدة بصلاحية صريحة حتى لـ `admin` (`STRICT_ACTION_PERMISSIONS`):** `payments.refund`, `roles.manage`, `trash.force_delete`, `sales.invoices.delete`, `sales.invoices.edit`، وأي مفتاح يبدأ بـ `inventory.branch.receive.` أو `inventory.branch.issue.`، ومفاتيح `services.*` و `contract_templates.view` و `hrm.*` و `hr.employees.manage`. كما أن `/admin/settings` محصور بدور `Admin` مع صلاحية `system.settings.manage`.
 - **توافق `.manage` القديم في الواجهة (`userCanCrud`):** `customers.manage` و `distributors.manage` و `collection_accounts.manage` تمنح `view/add/edit` فقط (لا تمنح أي مفتاح `.manage` صلاحية `delete`؛ الحذف يتطلب `.delete` الصريحة). والخدمات تعتمد `services.*` فقط دون `settings.manage`.
 - **مسارات مسموحة بدون صلاحية إضافية:**
-  - طباعة العقود (`/invoices/:id/contract-print`, `/invoices/:id/ownership-transfer-contract`, `/invoices/:id/service-contract/:lineId?`)، و `/profile`، و `/contracts/:id`: متاحة لأي مستخدم موظف مسجل (مع فحص الـ API).
+  - طباعة العقود (`/invoices/:id/contract-print`, `/invoices/:id/ownership-transfer-contract`, `/invoices/:id/service-contract/:lineId?`, `/invoices/:id/warranty-card`)، و `/profile`، و `/contracts/:id`: طباعة كارت الضمان بنفس صلاحية عرض العقود (`sales.invoices.view` أو `review.view_contracts`) مع فحص الـ API. `/profile` و `/contracts/:id` متاحة لأي مستخدم موظف مسجل (مع فحص الـ API).
   - `GET /me/sales-target`: الموظف يرى تارجت المبيعات الساري لحسابه (الفترة، المحقق/المطلوب، العمولة، والعقود المحتسبة) بدون `hrm.sales_target.manage`. إنشاء الأهداف وتعديلها يبقى على `/hrm/sales-targets`.
   - `/help/faq`, `/feedback`, `/sync-debug`: تتطلب `dashboard.view` فقط.
   - `/messages`: متاحة لكل مستخدمي الموظفين المسجلين دون صلاحية إضافية.
@@ -189,8 +189,8 @@
 - **مهمة اليوم (`/sales/mission`):** ممنوعة على أدوار المديرين (`403`).
 - **تعديل العقد بعد الاعتماد والعقود المغلقة:**
   - زر **تعديل العقد** متاح لكل أنواع البيع النشطة: تعاقد جديد، تجديد اشتراك، نقل ملكية، وخدمات مجمّعة (`mixed`) — بنفس صلاحيات التعديل قبل/بعد المراجعة. التجديد ونقل الملكية يُعدَّلان من شاشة POS؛ الخدمات المجمّعة من شاشة تعاقد الخدمات.
-  - `review_status` = `pending` أو `rejected` ← يتطلب `sales.invoices.edit_before_review`.
-  - `review_status` = `approved` ← يتطلب `review.edit_after_review`.
+  - `review_status` = `pending` أو `rejected` ← يتطلب `sales.invoices.edit`.
+  - `review_status` = `approved` ← يتطلب `sales.invoices.edit`.
   - العقود المغلقة (`returned` / `cancelled`) ← يُمنع التعديل العادي؛ يُسمح فقط بـ `PATCH /sales-invoices/{id}/corrections` للحقول التاريخية فقط (`CLOSED_LINE_FIELDS` + `invoice_date`, `notes`)؛ وتغيير `action_branch_id` يتطلب `sales.invoices.change_action_branch`.
   - تغيير فرع التنفيذ وحده يبقى متاحًا عبر `PATCH /sales-invoices/{id}/execution-branch` للأنواع التي لا تستبدل مخزون (`mixed` / تجديد / نقل ملكية)، بينما التعاقد الجديد يغيّر الفرع من شاشة التعديل مع اختيار جهاز المخزن البديل.
   - الاسترداد والإلغاء المالي (`refund`/`void`) ← يتطلب `payments.refund` المحجوبة عن مدير الإدارة ومدير الفرع.
@@ -281,7 +281,7 @@
 - **مسارات الطباعة:**
   - `/payments/:id/receipt` (خارج `AppShell`, تتطلب `payments.view`)
   - `/daily-reports/:id/print` (`daily_reports.view`)
-  - `/invoices/:id/contract-print`، `/invoices/:id/ownership-transfer-contract`، `/invoices/:id/service-contract/:lineId`، `/invoices/:id/service-contract` (وضع طباعة تلقائي، لأي موظف مسجل).
+  - `/invoices/:id/contract-print`، `/invoices/:id/ownership-transfer-contract`، `/invoices/:id/service-contract/:lineId`، `/invoices/:id/service-contract`، `/invoices/:id/warranty-card?line=` (كارت الضمان: وش وضهر بمقاس 85.6×54 مم لماكينة الكارت، بنفس صلاحية طباعة العقود).
 - **المسارات العامة والبوابة والإعداد:**
   - `/setup` (إعداد سيرفر الفرع)، `/c/:token` (ملف العميل العام بدون دخول)، `/login`
   - `/portal/login`، `/portal`، `/portal/invoices`، `/portal/ledger`، `/portal/order-requests` (غير مدرج في قائمة `PortalLayout`).
@@ -332,6 +332,7 @@
   - **إلزامي:** `name` (`max:255`), `phone` (`max:50`).
   - **اختياري/شرطي:** `administration_id`, `branch_id`, `sales_user_id` (إلزامي عند تحديد `acquisition_source`), `phone_2`, `phone_3`, `extra_phones` (`*.number` إلزامي معها), `national_id`(50), `address`, `distinctive_mark`, `city`(100), `status` (`active|blocked`), `credit_score` (0..100), `email`, `dob`, `guarantors` (`*.name` و `*.phone` إلزاميان), `acquisition_source` (`customer_referral|social`), `referred_by_customer_id`, صورة `photo` (`jpeg/jpg/png/webp|max:2048`).
   - **قواعد المنع:** عند `customer_referral` يجب أن يكون المرشح موزّعاً (`"العميل المرشح يجب أن يكون موزّعاً."`) ويُربط العميل تلقائياً بـ `distributor_id` و `branch_id` الخاص بالمرشح؛ عند `social` يُصفّر `referred_by_customer_id` و `distributor_id`. يمنع حذف عميل لديه فواتير مؤكدة (`"لا يمكن حذف عميل لديه تعاقدات مؤكدة."`).
+  - **الملف العام في بروفايل العميل (`/customers/:id`):** يظهر رابط `/c/{public_token}` بجانب **نسخ رابط البروفايل**، وزر **عرض ما يراه العميل** يفتح نفس الصفحة العامة في تبويب جديد بدون تسجيل دخول حتى يراجع الدعم ما يراه العميل. تبويب **الضمان** يعرض كارت كل جهاز في تعاقدات العميل وزر **طباعة الكارت**. قسم **مكافآت الترشيح** يعرض الرصيد الصالح والكوبونات والهدايا، وزر **تم التسليم** يظهر لمن يعدّل العميل بعد التحقق من صلاحية الهدية.
   - **تسجيل جهاز للعميل (`RegisterCustomerDevice`):** إلزامي: `origin` (`legacy|external`), `serial_number` (السريال السوفت — أرقام لاتينية), `sim_number` (أرقام لاتينية), `username`. في **عميل قديم (أجهزة قبل السيستم)** عند إضافة/تعديل عميل وفي شاشات تجديد الاشتراك والخدمات عند اختيار **تسجيل جهاز غير موجود في السيستم** يُطلب أيضًا **السريال الفعلي** (`physical_serial`) جنب السريال السوفت قبل إكمال التسجيل. اختياري/شرطي عبر الـ API فقط: `physical_serial` (إن لم يُرسل يُساوي `serial_number`), `product_model_id`, `renewal_type` (`annual|permanent`), `subscription_renewal_date`, `remaining_installment_count` (>=1, `required_with:installment_amount`), `installment_amount` (>=0.01), `first_due_date`. رسائل المنع: `"هذا الجهاز مسجل لعميل آخر. استخدم نقل الملكية."` | `"الجهاز موجود في المخزن ويجب بيعه بعقد جديد."`. يُمنع الاسم المحجوز `Eleraqy` والأسماء المكررة داخل المنظمة بعد إزالة الفراغات ومقارنة الحروف دون تمييز حالتها.
 - **الموزع (`Distributor`):**
   - **إلزامي:** `branch_id`, `code` (`max:50`, فريد بالمنظمة), `name` (`max:255`).
@@ -360,11 +361,12 @@
 
 ### 4.4 التسعير والعروض والخدمات والتعاقدات ومشاكل العقود (`Pricing, Sales, Contracts & Cases`)
 - **دليل الأسعار (`PriceCatalogItem`):** `item_type` (`product|service|accessory`), `reference_id`, `name_ar`, `base_price` (>=0.01), `cost_price` (>=0), `is_active`.
-- **العرض الترويجي (`Promotion`):** إلزامي `name_ar`, `promotion_type` (`percent|fixed|bundle`), `discount_value` (>=0), `applies_to` (`all|product|service|accessory`), `start_date`, `end_date` (`>= start_date`). اختياري: `min_quantity` (>=1), `max_uses` (>=1), `items[]`.
+- **العرض الترويجي (`Promotion`):** مكافأة للعميل المُرشِّح. إلزامي `name_ar`, `promotion_type` (`cash_or_installment|free_service|gift`), `start_date`, `end_date` (`>= start_date`). عرض الفلوس يلزم `discount_value` (>0). عرض الخدمة أو الهدية يلزم `required_installations` (>=1). عرض الخدمة يلزم خدمة واحدة على الأقل في `reward_service_ids` أو `includes_subscription_renewal`. عرض الهدية يلزم `gift_name`. العروض القديمة `percent|fixed|bundle` تبقى متوقفة ولا تُخصم من فاتورة التعاقد.
 - **الخدمة (`Service`):** إلزامي `name`. اختياري: `code` (فريد بالمنظمة), `name_ar`, `category` (13 فئة منها `maintenance, software, subscription, installation, uninstall, user_transfer, ownership_transfer...`), `default_price`, `cash_price`, `installment_price`, `contract_template_key`.
 - **التعاقد / الفاتورة (`SalesInvoice`):**
   - إلزامي `customer_id` و`lines[]` (`min:1`). لبيع مخزون، يلزم `warehouse_id` لمخزن فرع نشط ويُشتق `branch_id` منه. يجب أن يوافقه الفرع المرسل والموزع والمندوب. في العقود بلا مخزون يلزم أحد `branch_id` أو `distributor_id` أو `sales_user_id`.
   - شرط التحويلات (`wallet|instapay|bank_transfer`): `collection_payment_account_id` و `sender_transfer_number` (max:50) إلزاميان (`"اختر حساب التحصيل وأدخل رقم التحويل من العميل."`).
+  - **كارت الضمان:** تبويب **كارت الضمان** في `/contracts/:id` لكل سطر جهاز (بيع جديد، جهاز خارجي، تجديد). يفتح `/invoices/:id/warranty-card?line=` لطباعة الوش والضهر. الوش يطبع الاسم واسم المستخدم وكلمة المرور `#####` والشريحة ورقم العميل وتاريخ التركيب وتاريخ التجديد، وQR يفتح الملف العام `/c/{public_token}`. الضهر هو قالب الضمان كما هو.
   - رسائل المنع الحرجة: `"اختار الجهاز أو سجّله وربطه بالعميل"` (تجديد الاشتراك يتطلب جهازًا مختارًا أو مسجّلًا على العميل) | `"تجديد مدى الحياة لا يُضاف على عقد الخدمات المجمّع."` | `"يجب تحديد التعاقد الأصلي أو الجهاز لنقل الملكية."` | `"فرع الموزع يجب أن يطابق فرع التعاقد."` | `"يجب اختيار وحدات من المخزون أو تفعيل المخزون السالب من الإعدادات."` | `"اختر جهاز العميل وأدخل اسم المستخدم الجديد."` (لخدمة `user_transfer` مع منع `'Eleraqy'` أو التكرار) | `"اختر جهاز العميل وأدخل رقم شريحة جديدًا مختلفًا عن الحالي."` / `"رقم الشريحة الجديد يجب أن يختلف عن الحالي."` (لخدمة البرمجة `programming` / `SRV-SIM`).
 - **مشكلة / حالة العقد (`ContractCase`):**
   - الأنواع: `support`, `return`, `exchange`, `cancel`.
@@ -373,7 +375,8 @@
 ### 4.5 الأقساط والمدفوعات والتحصيل والمراجعة والمصروفات والبيان اليومي (`Financial Ops`)
 - **تحصيل الأقساط (`/installments`):** مدير النظام ومدير الإدارة ومدير الفرع يختارون أكثر من محصل من فلتر «المحصل»، بما في ذلك «غير معيَّن»؛ وتركه فارغًا يعرض كل المحصلين. موظف التحصيل لا يرى هذا الفلتر، والقائمة وأرقام الفرع تقتصر على العقود المعيّنة له والعقود غير المعيّنة لأي محصل.
 - **خطة وبنود الأقساط (`InstallmentPlan`, `InstallmentItem`, `InstallmentReconciliation`):**
-  - التحصيل: إلزامي `installment_item_id`, `amount` (>=0.01). اختياري/شرطي: `payment_method` (`cash, bank_transfer, card, wallet, instapay, distributor_balance`), `distributor_balance_amount` (>=0), `collection_payment_account_id`, `sender_transfer_number` (max:50), `apply_excess_to_following`, `clear_collection_action`, `collection_reminder_at`.
+  - التحصيل: إلزامي `installment_item_id`, `amount` (>=0.01). اختياري/شرطي: `payment_method` (`cash, bank_transfer, card, wallet, instapay, distributor_balance`), `distributor_balance_amount` (>=0), `collection_payment_account_id`, `sender_transfer_number` (max:50), `apply_excess_to_following`, `clear_collection_action`, `collection_reminder_at`, `collection_notes` (max:2000 مع التأجيل).
+  - عند تأجيل باقي الأقساط المتأخرة أثناء التحصيل، تظهر خانة ملاحظات اختيارية. تُحفظ الملاحظة على العقد والأقساط غير المدفوعة وفي سجل المتابعة؛ وعند تركها فارغة يظهر النص الافتراضي في سجل المتابعة.
   - التعليق (`suspend`): إلزامي `branch_id`, `collection_reminder_at` (`after:now`)؛ وشرطي: `suspend_mode` (`not_installed|receive_device|vehicle_impounded`), `resume_from_date` (`>= today` مع `vehicle_impounded`), `serial_code` (مع `receive_device`).
   - الترحيل (`defer`): `new_first_due_date` (`>= today`) للعقود المتأخرة فقط (`"ترحيل الأقساط متاح للعقود المتأخرة فقط."`).
   - متابعة التحصيل: `new_payment_date` يجب أن يساوي **اليوم الحالي فقط** (`"ميعاد الدفع الجديد يجب أن يكون خلال اليوم الحالي فقط."`)؛ `postponed` يجب أن يكون **بعد اليوم** (`"ميعاد التأجيل يجب أن يكون بعد اليوم (غدًا أو لاحقًا)."`).
@@ -384,8 +387,8 @@
   - إلزامي: `payment_method` (`wallet|instapay|bank_transfer`), `beneficiary_name` (max:150).
   - شرطي متعاكس (`prohibitedIf`): لـ `wallet`/`instapay` ← `phone` إجباري و `account_number`/`bank_name` ممنوعان؛ لـ `bank_transfer` ← `account_number`/`bank_name` إجباريان و `phone` ممنوع. اختياري: `amount_limit` (>=0.01).
 - **المصروفات (`ExpenseRequest` — `EXP-000001`) ومديونيات الموظفين (`EmployeeDebt`):**
-  - إلزامي: `branch_id`, `expense_type` (`operating|petty_cash|distributor_payout|employee_payout`), `amount` (>=0.01).
-  - شرطي: `petty_cash` يوجب `notes` (`"الملاحظة إلزامية للمصروف النثري."`)؛ `employee_payout` يوجب `employee_id` و `notes` (`"يجب ذكر سبب المديونية."`)؛ `operating`/`distributor_payout` يوجب `distributor_id` مع منع الصرف إن كان للموزع أقساط متأخرة كعميل (`"الموزع لديه أقساط متأخرة كعميل."`).
+  - إلزامي: `branch_id`, `expense_type` (`operating|petty_cash|distributor_payout|employee_payout|customer_reward_payout`), `amount` (>=0.01).
+  - شرطي: `petty_cash` يوجب `notes` (`"الملاحظة إلزامية للمصروف النثري."`)؛ `employee_payout` يوجب `employee_id` و `notes` (`"يجب ذكر سبب المديونية."`)؛ `operating`/`distributor_payout` يوجب `distributor_id` مع منع الصرف إن كان للموزع أقساط متأخرة كعميل (`"الموزع لديه أقساط متأخرة كعميل."`)؛ `customer_reward_payout` يوجب `customer_id` ويعرض الرصيد الصالح. خيار **السحب من رصيد العميل؟** يمنع مبلغاً أكبر من الرصيد، والخصم يتم عند اعتماد المصروف فقط.
   - منع تكرار عمولة نفس العقد: `"تم تسجيل عمولة من نفس النوع على أحد العقود المختارة بالفعل. لا يمكن صرفها مرة أخرى."`.
 - **تقييم العملاء (`ServiceEvaluationQuestion/Request`):** سؤال `question_ar` (max:500), `answer_type` (`text|rating|yes_no`)؛ تقييم `overall_rating` (1..5), `status` (`pending|completed|unreachable`).
 - **البيان اليومي للفرع (`DailyBranchReport`):** فريد لكل `(organization_id, branch_id, report_date)` (يعمل بآلية Upsert).
@@ -403,7 +406,7 @@
   - البدل/الخصم: `description`, `type` (`allowance|deduction|bonus`), `amount`, `amount_type` (`fixed|percent`), `applicable_date`.
   - هدف المبيعات: `employee_id`, `target_start`, `target_end`, `target_count`, `achieved_count`, `commission_type` (`percent|fixed`). مع `percent`: `commission_percent` (0..100) والمستحق = النسبة × مجموع صافي بنود الأجهزة بعد الخصومات وقبل المدفوعات. يُحفظ أساس العمولة وقت تخصيص كل عقد، وتحتفظ التخصيصات السابقة بأساس الكتالوج المحسوب وقت الترقية. مع `fixed`: `commission_amount` (>=0) وهو المستحق على إجمالي الهدف. الحقل غير المستخدم يُمنع.
 - **الترشيح ومهام ومكالمات CRM (`ReferralLead`, `CrmTask`, `CrmCallLog`):**
-  - الترشيح: مصدر إحالة واحد فقط (عميل أو ترشيح سابق بحالة `not_interested` فقط) — رسائل المنع: `"يجب تحديد مصدر ترشيح واحد فقط (عميل أو ترشيح سابق)"` | `"يمكن الإحالة فقط من ترشيح بحالة غير مهتم"` | `"يجب تحديد موعد إعادة الاتصال"` (لـ `no_answer`) | `"يجب تحديد تاريخ ووقت موعد التركيب"` (لـ `installation_scheduled`). يُمنع تكرار رقم ترشيح نشط (`no_answer` أو `installation_scheduled`) داخل المنظمة بعد توحيد صيغة الهاتف. تظهر إشارة إلى الترشيح القائم لمن يملك صلاحية رؤيته. مدة المكالمة بالثواني وتسجيلها اختياريان في نموذج الإضافة؛ وجود أحدهما ينشئ مكالمة مربوطة بالترشيح (الرقم والاسم والملاحظات والمدة والملف).
+  - الترشيح: مصدر إحالة واحد فقط (عميل أو ترشيح سابق بحالة `not_interested` فقط). يمكن اختيار عرض ترويجي نشط، ويُرفض إن لم يُحسم المصدر إلى عميل. — رسائل المنع: `"يجب تحديد مصدر ترشيح واحد فقط (عميل أو ترشيح سابق)"` | `"يمكن الإحالة فقط من ترشيح بحالة غير مهتم"` | `"يجب تحديد موعد إعادة الاتصال"` (لـ `no_answer`) | `"يجب تحديد تاريخ ووقت موعد التركيب"` (لـ `installation_scheduled`). يُمنع تكرار رقم ترشيح نشط (`no_answer` أو `installation_scheduled`) داخل المنظمة بعد توحيد صيغة الهاتف. تظهر إشارة إلى الترشيح القائم لمن يملك صلاحية رؤيته. مدة المكالمة بالثواني وتسجيلها اختياريان في نموذج الإضافة؛ وجود أحدهما ينشئ مكالمة مربوطة بالترشيح (الرقم والاسم والملاحظات والمدة والملف).
   - المكالمة: يجب ربط السجل بعميل أو ترشيح أو حالة عقد داخل المنظمة. التسجيل اختياري، ويقبل `mp3/wav/flac` حتى 10 MB. يُحفظ التسجيل في تخزين خاص ويُتاح للمخولين. `CallStatementForm` (`outcome`, `next_action`, `priority`, `follow_up_date`, `notes`) اختياري. إنشاء مهمة من الإفادة يطلب المطلوب التالي وموظفاً. نافذة التسجيل تتقيد بارتفاع الشاشة ويُمرَّر محتواها.
 - **مهمة الدعم الفني (`SupportTask`):** `executed_at` إلزامي عند `completed` (`"تاريخ التنفيذ مطلوب عند إتمام المهمة."`).
 - **الدردشة الداخلية (`Chat`):** `recipient_user_id` (`different:current_user_id`), `body` (`max:5000`).
@@ -436,7 +439,7 @@
   - **ممنوع الإرجاع:** إذا كانت `cancelled` بالفعل أو صدر أمر دفع/استرداد (`disbursement_amount > 0` أو وجود `PaymentTransaction`).
 - **`OwnershipTransferStatus`:** `pending_installation`, `completed` (التنفيذ الحالي يُكمل النقل فورياً بحالة `completed` عند `completeImmediately`).
   - **توقيت النقل:** عند **تأكيد** عقد نقل الملكية (الـ checkout / `ConfirmContractAction`) يُنفَّذ فوراً: تجميد الأقساط غير المسددة على المصدر، نسخ المتبقي مع الرسوم على عقد النقل، ونقل ملكية الجهاز للمالك الجديد — حتى إن كانت مراجعة الفواتير مفعّلة؛ الاعتماد للمراجعة التشغيلية فقط ولا يؤخر النسخ أو نقل الجهاز. إعادة استدعاء الاعتماد لعقد نقل ملكية معتمد بلا سجل `OwnershipTransfer` مكتمل تُكمل النقل إن لزم (إصلاح الحالات العالقة)، وأمر الصيانة `sales:repair-stuck-ownership-transfers`.
-  - **الأقساط:** عند التأكيد تُجمَّد الأقساط غير المسددة على التعاقد الأصلي بوسم **تم نقل ملكية** (المسددة تبقى تاريخياً للعرض فقط ولا تُحصَّل)، ويُنسخ المتبقي بجدول جديد مع أقساط رسوم نقل الملكية على **عقد نقل الملكية**. بنود رسوم النقل تبقى أسطرًا منفصلة في الفاتورة (نقل / اشتراك / فك / تركيب)، بينما جدول أقساط الرسوم واحد على **إجمالي الرسوم** وليس خطة لكل خدمة. التحصيل تحت المالك الجديد عبر عقد النقل فقط. في `/installments` يظهر عقد النقل بأقساطه القابلة للتحصيل، وتُستبعد أقساط المصدر المجمَّدة من قائمة التحصيل العادية. تبويب الأقساط في `/contracts/:id` لعقد النقل يعرض أقساط الجهاز المنقولة ثم أقساط الرسوم (مع رابط اختياري للتعاقد الأصلي للعرض التاريخي).
+  - **الأقساط:** عند التأكيد تُجمَّد الأقساط غير المسددة على التعاقد الأصلي بوسم **تم نقل ملكية** (المسددة تبقى تاريخياً للعرض فقط ولا تُحصَّل)، ويُنسخ المتبقي بجدول جديد يبدأ من **تاريخ أول قسط للمتبقي القديم** (نفس دورية العقد السابق)، ثم تبدأ أقساط رسوم نقل الملكية في الفترة التالية لآخر قسط منقول وبدورية الرسوم، حتى يسدد العميل القديم أولاً. إن كانت الرسوم كاش بلا تاريخ مختار، يبقى أول قسط منقول بعد تاريخ النقل بفترة العقد السابق. الجدولان يظهران على **عقد نقل الملكية**. بنود رسوم النقل تبقى أسطرًا منفصلة في الفاتورة (نقل / اشتراك / فك / تركيب)، بينما جدول أقساط الرسوم واحد على **إجمالي الرسوم** وليس خطة لكل خدمة. التحصيل تحت المالك الجديد عبر عقد النقل فقط. في `/installments` يظهر عقد النقل بأقساطه القابلة للتحصيل، وتُستبعد أقساط المصدر المجمَّدة من قائمة التحصيل العادية. تبويب الأقساط في `/contracts/:id` لعقد النقل يعرض أقساط الجهاز المنقولة ثم أقساط الرسوم (مع رابط اختياري للتعاقد الأصلي للعرض التاريخي).
 
 ### 5.3 دورة حياة وحدات المخزون وحركات الأجهزة (`ProductUnit`, `DeviceMovement`, `StockTransfer`)
 - **`ProductUnitState`:** `available`, `sold`, `maintenance`, `in_transfer`, `pending`, `returned`, `exchanged`.
@@ -492,9 +495,9 @@
 
 ### 6.1 إنشاء وتأكيد وتعديل وحذف التعاقدات (`POS & Contracts`)
 1. **إنشاء عقد GPS (`PosCheckoutAction` + `ConfirmContractAction`):**
-   - **الخطوات:** اختيار العميل وفرع/موزع/مندوب ← إضافة البنود (أجهزة من المخزن أو تجديد أو خارجي أو خدمة أو نقل ملكية) ← تطبيق العرض الترويجي الأفضل (`PromotionResolverService`) ← تحديد طريقة الدفع (كاش/تقسيط، مقدم، رصيد موزع، حساب تحويل ورقم محوّل) ← التأكيد.
+   - **الخطوات:** اختيار العميل وفرع/موزع/مندوب ← إضافة البنود (أجهزة من المخزن أو تجديد أو خارجي أو خدمة أو نقل ملكية) ← إن كان العميل قادماً من ترشيح مرتبط بعرض يظهر تنبيه للقراءة فقط ولا يغيّر السعر ← عند تجديد الاشتراك أو خدمة مطابقة يمكن اختيار كوبون صالح لتصفير البند ← تحديد طريقة الدفع (كاش/تقسيط، مقدم، رصيد موزع، حساب تحويل ورقم محوّل) ← التأكيد.
    - **تجديد الاشتراك لجهاز غير موجود في السيستم:** اختيار العميل ← **تسجيل جهاز غير موجود في السيستم** ← إدخال **السريال** و**السريال الفعلي** ورقم الشريحة واسم المستخدم ← **تسجيل الجهاز وربطه بالعميل** ← ثم تحديد نوع الاشتراك والدفع وإكمال التجديد (لا تُدخل بيانات السيريال مرتين في بطاقة الجهاز).
-   - **التأثيرات الجانبية:** تحويل الوحدات إلى `sold` وتعيين `owner_customer_id` و `sales_invoice_id` ← خصم مخزون الإكسسوارات ← ضبط `status = confirmed` و `review_status = pending` (إن كان `require_invoice_review = true`) ← إنشاء `InstallmentPlan` (ملاحظة: لبنود الأجهزة بدون `custom_schedule` لا تُولّد `InstallmentItem` إلا عند تنفيذ مهمة التركيب) ← تسجيل عمولة الموزع وإشعار الترقية إن وصل للعتبة ← تخصيص هدف المبيعات (`achieved_count + 1`) ← تسجيل `PaymentTransaction` ← إطلاق `SalesInvoiceCreated` (ينشئ `SupportTask` للتركيب/الفك ويرحّل قيد المبيعات محاسبياً في السحابة) ← إطلاق `PaymentStatusUpdated` (يرحّل قيد الدفع) ← إرسال واتساب الترحيب (`contract_welcome`) ← إن كان العقد نقل ملكية: تنفيذ التجميد والنسخ ونقل الجهاز فوراً عند التأكيد حتى مع تفعيل مراجعة الفواتير.
+   - **التأثيرات الجانبية:** تحويل الوحدات إلى `sold` وتعيين `owner_customer_id` و `sales_invoice_id` ← لتعاقد جديد يُنشأ إذن صرف للعميل حتى لو آخر إذن عهدة كان صرفاً مغلقاً بلا استلام؛ الصرف اليدوي من شاشة العهدة يظل يطلب إذن استلام أولاً ← خصم مخزون الإكسسوارات ← ضبط `status = confirmed` و `review_status = pending` (إن كان `require_invoice_review = true`) ← إنشاء `InstallmentPlan` (ملاحظة: لبنود الأجهزة بدون `custom_schedule` لا تُولّد `InstallmentItem` إلا عند تنفيذ مهمة التركيب) ← تسجيل عمولة الموزع وإشعار الترقية إن وصل للعتبة ← تخصيص هدف المبيعات (`achieved_count + 1`) ← تسجيل `PaymentTransaction` ← إطلاق `SalesInvoiceCreated` (ينشئ `SupportTask` للتركيب/الفك ويرحّل قيد المبيعات محاسبياً في السحابة) ← إطلاق `PaymentStatusUpdated` (يرحّل قيد الدفع) ← إرسال واتساب الترحيب (`contract_welcome`) ← إن كان العقد نقل ملكية: تنفيذ التجميد والنسخ ونقل الجهاز فوراً عند التأكيد حتى مع تفعيل مراجعة الفواتير.
 2. **بيع الخدمات (`ServiceSaleCheckoutAction`) وبيع الإكسسوارات (`AccessorySaleCheckoutAction`):**
    - تؤكد الفاتورة فوراً دون انتظار مراجعة، وتولّد الأقساط وتخصم الإكسسوارات وتسجل الدفعات وعمولة الموزع مباشرة.
    - **تعاقد خدمات `/pos/services` — خدمة البرمجة (`programming` / `SRV-SIM` عبر `PosCheckoutAction`):** اختيار جهاز العميل من القائمة ← اختيار **برمجة** ← تظهر **الشريحة الحالية** وحقل إلزامي **الشريحة الجديدة** (يجب أن تختلف عن الحالية) ← عند التسجيل يُحدَّث `ProductUnit.sim_number` ويُحفظ على سطر الفاتورة `sim_number` (بعد) و`previous_sim_number` (قبل) ← إيصال الخدمة يعرض **الشريحة قبل** و**الشريحة بعد**.
@@ -505,7 +508,7 @@
 4. **تحويل الكاش إلى تقسيط (`ConvertCashToInstallmentAction`):**
    - فحص الأهلية (`confirmed`, `cash`, غير منقول الملكية, `financed_amount > 0`) ← إعادة تسعير البنود بسعر التقسيط ← حذف الخطط القديمة وتحديث الفاتورة والبنود إلى `installment` ← توليد جدول أقساط جديد (`monthly` أو `weekly`).
 5. **نقل الملكية (`OwnershipTransferService`):**
-   - البحث عن العقد المصدر (`serial_number`/`customer_id`/`invoice_number`) ← إن لم يوجد للمالك السابق تعاقد أو جهاز، تُستكمل بيانات الجهاز من نفس الشاشة (**السريال السوفت**، **السريال الفعلي**، الشريحة، اسم المستخدم، نوع الاشتراك، والأقساط المتبقية) فيُنشأ جهاز وتعاقد قديم ويُختار مصدرًا للنقل. إضافة عميل من نفس الشاشة مع بيانات جهاز قديم تسجّل الجهاز على العميل ثم تختاره مصدرًا؛ إن مُنع التسجيل يظهر السبب ويبقى العميل محفوظًا لإعادة المحاولة دون إنشاء عميل آخر ← التحقق من عدم النقل سابقاً وتطابق السيريال واختلاف المالك ← حفظ `rollback_snapshot` و `paid_installments_snapshot` ← عند التأكيد: تجميد الأقساط غير المسددة على المصدر بوسم **تم نقل ملكية** ← نسخ المتبقي بجدول جديد مع رسوم النقل على عقد نقل الملكية ← نقل `ProductUnit.owner_customer_id` وبيانات الجهاز للعميل الجديد (دون إعادة تعيين `sourceInvoice.customer_id` لنقل الدين القابل للتحصيل) ← ترقية الاشتراك لـ `permanent` إن تضمنها عقد النقل.
+   - البحث عن العقد المصدر (`serial_number`/`customer_id`/`invoice_number`) ← إن لم يوجد للمالك السابق تعاقد أو جهاز، تُستكمل بيانات الجهاز من نفس الشاشة (**السريال السوفت**، **السريال الفعلي**، الشريحة، اسم المستخدم، نوع الاشتراك، والأقساط المتبقية) فيُنشأ جهاز وتعاقد قديم ويُختار مصدرًا للنقل. إضافة عميل من نفس الشاشة مع بيانات جهاز قديم تسجّل الجهاز على العميل ثم تختاره مصدرًا؛ إن مُنع التسجيل يظهر السبب ويبقى العميل محفوظًا لإعادة المحاولة دون إنشاء عميل آخر ← التحقق من عدم النقل سابقاً وتطابق السيريال واختلاف المالك ← حفظ `rollback_snapshot` و `paid_installments_snapshot` ← عند التأكيد: تجميد الأقساط غير المسددة على المصدر بوسم **تم نقل ملكية** ← نسخ المتبقي ليبدأ من تاريخ أول قسط المختار، ثم جدولة رسوم النقل بعد آخر قسط منقول على عقد نقل الملكية ← نقل `ProductUnit.owner_customer_id` وبيانات الجهاز للعميل الجديد (دون إعادة تعيين `sourceInvoice.customer_id` لنقل الدين القابل للتحصيل) ← ترقية الاشتراك لـ `permanent` إن تضمنها عقد النقل.
    - **أين تظهر الأقساط بعد التأكيد؟** على **عقد نقل الملكية** تحت المالك الجديد (المتبقي المنسوخ + رسوم النقل). التعاقد الأصلي يحتفظ بالمسدد تاريخياً والمتبقي مجمّداً بوسم **تم نقل ملكية**. المراجعة لا تؤخر النسخ. إن لزم التراجع استخدم حذف عقد النقل أو تعديل المصدر، مع قيد عدم وجود تحصيل على أقساط عقد النقل.
 6. **حذف العقد الكامل (`DeleteContractAction` — صلاحية `sales.invoices.delete`):**
    - فحص الموانع (عدم وجود مصروف عمولة نشط، أو عقود مرتبطة، أو `ContractCase` مكتمل) ← التراجع عن نقل الملكية ← عكس حسابات التحصيل والقيود المحاسبية ووسم المدفوعات `voided` ← عكس عمولة الموزع وأهداف المبيعات وعمولات CRM ← استعادة الإكسسوارات وإرجاع أجهزة `new_contract` إلى `available` + `bucket = new` ← إغلاق التصالحات وحذف الأقساط والمهام والتقييمات ← تحويل الفاتورة إلى `cancelled` وحذفها ناعماً.
@@ -515,7 +518,7 @@
 2. **إكمال الدعم (`CompleteSupportCaseAction`):** إنشاء `SupportTask` نوع `support` وإغلاق الحالة `completed`.
 3. **إكمال الإلغاء (`ProcessCancelCaseAction`):** حساب المقدمات القابلة للرد ← التحقق من `customer_received_refund = true` وطريقة الرد ← استرداد كل دفعة عبر `RefundPaymentAction` ← إرجاع الجهاز للمخزن `available` + `new` ← إلغاء مهام الدعم المفتوحة ← تحويل العقد إلى `cancelled`.
 4. **إكمال الاسترجاع (`ProcessReturnCaseAction`):** حساب مديونية الجهاز والمدفوع ← حساب `disbursement_amount = max(0, totalPaid - deviceDebt)` وإنشاء `PaymentTransaction` سالب (`contract_disbursement`) عند `> 0` ← إرجاع الجهاز بحالة `returned` ← تحويل العقد إلى `returned`.
-5. **إكمال الاستبدال (`ProcessExchangeCaseAction`):** التحقق من توفر البديل ← إرجاع القديم إلى `available`/`new` (`good`) أو `maintenance`/`custody_maintenance` (`faulty`) ← ربط الجديد بحالة `sold` على سطر الفاتورة ← إنشاء `ContractDeviceExchange` ← تحويل العقد إلى `exchanged`.
+5. **إكمال الاستبدال (`ProcessExchangeCaseAction`):** إدخال السيريال الحقيقي (والسيريال الفعلي اختيارياً) ← خصم وحدة متاحة من مخزن الفرع (وحدات المخزون بلا سيريال حقيقي) ← كتابة السيريال عليها ونقل اليوزر ورقم الشريحة وملكية العميل من الجهاز الحالي بعد مسحهم منه ← إرجاع القديم إلى `available`/`new` (`good`) أو `maintenance`/`custody_maintenance` (`faulty`) ← الوحدة المخصومة تصبح `sold` على سطر الفاتورة ← إنشاء `ContractDeviceExchange` ← تحويل العقد إلى `exchanged`. لو المخزون فاضي يُرفض الاستبدال. التراجع يعيد الهوية للجهاز القديم ويرجع الوحدة المخصومة للمخزون برقم `356…` جديد ومن غير السيريال الحقيقي.
 6. **الإرجاع (`RevertContractCaseAction`):** التحقق من عدم وجود أمر دفع/استرداد ← عكس حركة الأجهزة أو إلغاء مهام الدعم ← إعادة الوحدة إلى `sold` والعقد إلى `active` واستئناف الأقساط إن لم توجد حالات مفتوحة أخرى.
 
 ### 6.3 مسار المخزون وحركات الأجهزة والعهد والصيانة
@@ -527,8 +530,8 @@
 1. **التحصيل (`CollectInstallmentAction` / `CollectExternalInstallmentAction`):**
    - قفل السجلات (`lockForUpdate`) ← فحص التعليق والتصالح وإجراءات التحصيل النشطة (إن وُجدت بلا `clear_collection_action = true` يُرفض بـ HTTP `409`؛ ومعه تُحذف الإجراءات وتُفعل البوابة) ← توزيع المبلغ على القسط المختار ثم الأقساط التالية (عند تفعيل `apply_excess_to_following`) ← اقتطاع رصيد الموزع أولاً ثم النقدي/التحويل ← تطبيق الأصل ثم غرامة التأخير ← تحديث حساب التحصيل والفاتورة ← إلزام `collection_reminder_at` (`> today`) إن بقيت أقساط متأخرة ← إطلاق `PaymentStatusUpdated` (ترحيل محاسبي) + سجل تدقيق + واتساب `installment_paid` + وضع `collection_review_status = pending`.
 2. **الاسترداد (`RefundPaymentAction`) والإلغاء (`Void`):** إنشاء سند سالب (`refund_of_id`) ← تحديث `refunded_amount` وحالة السند ← عكس القسط وحساب التحصيل ورصيد الموزع والفاتورة ← ترحيل قيد محاسبي عكسي (`sell_payment_refund`) + سجل تدقيق.
-3. **إتمام مهمة الدعم الفني (`SupportTaskService`):** إلزام `executed_at` ← تفعيل/إعادة جدولة أقساط العقد من `executed_at + interval` (يُمنع إذا كان أي قسط مدفوعاً) ← إنشاء طلب تقييم خدمة (`ServiceEvaluationRequest`) ← لمهام التركيب: صرف الأجهزة المعلّمة `customer_received` بـ `CustodyVoucher`، تطبيق عمولة التركيب للفني/الموزع (تُخصم أولاً من أقدم قسط غير مدفوع له والمتبقي لرصيد عمولته)، وتحويل `ReferralLead` من `installation_scheduled` إلى `installed`.
-4. **المصروفات (`Expenses`):** عند التقديم (`Submit`) يُعيّن `paid_at` ويُنفّذ ربط عقود الموزع أو إنشاء `EmployeeDebt` فوراً مع بقاء `status = pending` ← عند الاعتماد يتحول لـ `paid` ← عند صرف راتب الموظف (`paid`) يُخصم القسط المحدد من `EmployeeDebt.remaining_balance` حتى يتحول إلى `settled`.
+3. **إتمام مهمة الدعم الفني (`SupportTaskService`):** إلزام `executed_at` ← تفعيل/إعادة جدولة أقساط العقد من `executed_at + interval` (يُمنع إذا كان أي قسط مدفوعاً) ← إنشاء طلب تقييم خدمة (`ServiceEvaluationRequest`) ← لمهام التركيب: صرف الأجهزة المعلّمة `customer_received` بـ `CustodyVoucher`، تطبيق عمولة التركيب للفني/الموزع (تُخصم أولاً من أقدم قسط غير مدفوع له والمتبقي لرصيد عمولته)، وتحويل `ReferralLead` من `installation_scheduled` إلى `installed`. عند هذا التحول تُحتسب مكافأة العرض المرتبط بالترشيح مرة واحدة للعميل المُرشِّح.
+4. **المصروفات (`Expenses`):** عند التقديم (`Submit`) يُعيّن `paid_at` ويُنفّذ ربط عقود الموزع أو إنشاء `EmployeeDebt` فوراً مع بقاء `status = pending` ← عند الاعتماد يتحول لـ `paid` ← صرف عمولة العميل مع خيار السحب من الرصيد يخصم الرصيد عند الاعتماد فقط ← عند صرف راتب الموظف (`paid`) يُخصم القسط المحدد من `EmployeeDebt.remaining_balance` حتى يتحول إلى `settled`.
 
 ### 6.5 مسار المحاسبة و HRM و CRM والبوابة
 - **المحاسبة:** تهيئة الـ 20 حساباً افتراضياً ← توليد 4 حسابات لكل فرع وضبط `accounting_default_map` ← الترحيل التلقائي عند إنشاء/تعديل فاتورة (`sell`)، الدفع (`sell_payment` مع توجيه ذكي لحساب التحصيل المربوط)، والاسترداد (`sell_payment_refund`).
@@ -573,18 +576,20 @@
 #### قائمة أدوات العرض وأيقونة المساعد في الشريط العلوي
 - **أدوات العرض والإعدادات السريعة:** أيقونة الإعدادات السريعة في الشريط العلوي تفتح قائمة مدمجة للتحكم في **حجم الخط** (تكبير/تصغير أو استعادة الحجم العادي) وزر **تفعيل إشعارات المتصفح** عندما لا يكون الإذن مفعّلاً بعد.
 - **المساعد الذكي (`ChatbotWidget`):** أصبحت أيقونة **المساعد** مدمجة داخل الشريط العلوي بدلاً من الزر العائم أسفل الشاشة حتى لا تغطي الجداول أو أزرار الإجراءات، وتُفتح كنافذة منبثقة أعلى اليسار يمكن إغلاقها بالنقر خارجها أو بالضغط على `Escape`.
+- **عروض الترشيح النشطة:** يظهر تحت الشريط شريط مختصر بأسماء العروض السارية وملخصها لكل المستخدمين داخل النظام.
 
 ---
 
 ## 7. قواعد الحسابات والمنطق المالي والتجاري (Business & Calculation Rules)
 
 ### 7.1 التسعير والعروض الترويجية
-- **العرض الترويجي (`PromotionResolverService`):**
-  - الشروط: `is_active = true`، اليوم ضمن `[start_date, end_date]`، و(`max_uses IS NULL || uses_count < max_uses`).
-  - `eligibleQty < min_quantity` أو `eligibleTotal <= 0` ← الخصم `0`.
-  - نوع `percent`: `discount = eligibleTotal * (discount_value / 100)`.
-  - نوع `fixed`: `discount = min(discount_value, eligibleTotal)`.
-  - اختيار العرض الأفضل: أكبر `discount_total`، وزيادة `uses_count + 1` عند التطبيق في عقد جديد.
+- **العروض الترويجية (`/pricing/promotions`):** مكافأة للعميل الذي يقدّم الترشيح، وليست خصماً على فاتورة التعاقد. الأنواع: `cash_or_installment` (مبلغ عن كل تركيبة مكتملة)، `free_service` (خدمة أو تجديد اشتراك بعد عدد تركيبات)، `gift` (هدية بعد عدد تركيبات). العروض القديمة من نوع نسبة أو مبلغ ثابت أو باقة تبقى في السجل ومتوقفة، ولا تُخصم من التعاقدات الجديدة.
+- **الشريط العلوي:** يعرض ملخص العروض النشطة لكل موظف داخل النظام.
+- **إضافة الترشيح:** يمكن اختيار عرض نشط، بشرط أن يُحسم مصدر الترشيح إلى عميل.
+- **إصدار المكافأة:** عند اكتمال التركيب وتحول الترشيح إلى `installed`. عرض الفلوس يسدّد أقدم قسط مؤهل للعميل المُرشِّح بملاحظة «سداد ناتج عن عمولة من عرض {الاسم}»، والمتبقي رصيد صالح 30 يوماً. عرض الخدمة والهدية يُجمعان خلال 30 يوماً من أول تركيبة في الدورة؛ اكتمال العدد يُصدر كوبوناً أو هدية صالحين 30 يوماً، وانتهاء المهلة يغلق الدورة بلا مكافأة وتبدأ الدورة التالية من التركيبة التالية.
+- **التجديد والخدمات:** يظهر الكوبون الصالح للعميل ويمكن تطبيقه لتصفير البند المطابق. الكوبون أو الهدية المنتهية لا تُقبل.
+- **صرف عمولة العميل:** نوع مصروف `customer_reward_payout` يعرض الرصيد الصالح. خيار «السحب من رصيد العميل» يخصم الرصيد عند اعتماد المصروف فقط، والأقدم صدورًا أولاً. بدون الخيار يُسجل المصروف ولا يتغير الرصيد. رصيد المكافأة مستقل عن رصيد عمولة الموزع.
+- **ملف العميل:** يعرض الرصيد الصالح والكوبونات والهدايا، وزر «تم التسليم» لمن يعدل العميل بعد التحقق من الصلاحية.
 - **تحويل الكاش لتقسيط:**
   - `price_diff = max(0, installmentPrice - cashPrice)` بعد حساب سعر كل سطر حسب كميته وخصمه. تبقى أسعار الأسطر الأصلية إذا كان الفرق صفراً.
   - `new_total = current_total + price_diff`

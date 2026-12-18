@@ -104,6 +104,7 @@ export interface PosFlowDraft {
   feeDiscountAmount: number
   feeDiscountPercent: number
   selectedPromotionId: number | ''
+  customerRewardCouponId: number | ''
   distributorBalanceAmount: number
   selectedCustomerDevice: CustomerContractDevice | null
   serviceManualDevice: boolean
@@ -177,6 +178,7 @@ export function emptyPosFlowDraft(): PosFlowDraft {
     feeDiscountAmount: 0,
     feeDiscountPercent: 0,
     selectedPromotionId: '',
+    customerRewardCouponId: '',
     distributorBalanceAmount: 0,
     selectedCustomerDevice: null,
     serviceManualDevice: false,

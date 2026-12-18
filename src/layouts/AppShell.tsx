@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { ActiveRewardsBar } from '../components/ActiveRewardsBar'
 import { Icon } from '../components/Icon'
 import { BranchSwitcher } from '../components/BranchSwitcher'
 import { MobileBottomNav } from '../components/MobileBottomNav'
@@ -568,6 +569,7 @@ export function AppShell() {
             </div>
           </div>
         </header>
+        <ActiveRewardsBar />
         {showStockTicker ? <BranchStockTickerBar /> : null}
         </div>
 

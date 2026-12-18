@@ -96,7 +96,7 @@ describe('buildRenewalCheckout', () => {
       },
     })
 
-    expect(payload.promotion_id).toBe(4)
+    expect(payload.promotion_id).toBeUndefined()
     expect(payload.payment_method).toBe('wallet')
     expect(payload.collection_payment_account_id).toBe(3)
     expect(payload.sender_transfer_number).toBe('01111111111')

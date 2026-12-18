@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Promotion } from '../../api/types'
+import type { CustomerRewardCoupon } from '../../api/types'
 import { Icon } from '../Icon'
 import { NumericInput } from '../ui/NumericInput'
 
@@ -14,10 +14,10 @@ interface PosContractSummaryProps {
   deviceCount: number
   paidAtCheckout: number
   totalEstimate: number
-  promotions?: Promotion[]
-  selectedPromotionId: number | ''
-  onPromotionChange: (id: number | '') => void
-  showPromotions: boolean
+  referralSummary?: string | null
+  coupons?: CustomerRewardCoupon[]
+  selectedCouponId?: number | ''
+  onCouponChange?: (id: number | '') => void
   devicesOnly?: boolean
   servicesOnly?: boolean
   validationSummary: string[]
@@ -42,10 +42,10 @@ export function PosContractSummary({
   deviceCount,
   paidAtCheckout,
   totalEstimate,
-  promotions = [],
-  selectedPromotionId,
-  onPromotionChange,
-  showPromotions,
+  referralSummary,
+  coupons = [],
+  selectedCouponId = '',
+  onCouponChange,
   devicesOnly = false,
   servicesOnly = false,
   validationSummary,
@@ -76,28 +76,28 @@ export function PosContractSummary({
         </div>
 
         <div className="space-y-sm px-sm py-sm text-sm sm:px-md">
-          {showPromotions && promotions.length > 0 && (
+          {referralSummary ? (
+            <div className="rounded-lg border border-primary/30 bg-primary/5 p-sm text-xs text-on-surface">
+              ترشيح مرتبط بعرض: {referralSummary}
+            </div>
+          ) : null}
+          {coupons.length > 0 && onCouponChange ? (
             <div className="rounded-lg border border-primary/30 bg-primary/5 p-sm">
-              <label className="mb-xs block text-xs font-medium text-on-surface">عروض نشطة</label>
+              <label className="mb-xs block text-xs font-medium text-on-surface">كوبون صالح</label>
               <select
-                value={selectedPromotionId}
-                onChange={(e) =>
-                  onPromotionChange(e.target.value ? Number(e.target.value) : '')
-                }
+                value={selectedCouponId}
+                onChange={(e) => onCouponChange(e.target.value ? Number(e.target.value) : '')}
                 className="w-full rounded-lg border border-outline-variant px-sm py-1.5 text-sm"
               >
-                <option value="">بدون عرض</option>
-                {promotions.map((promo) => (
-                  <option key={promo.id} value={promo.id}>
-                    {promo.name_ar}
-                    {promo.promotion_type === 'percent'
-                      ? ` (${promo.discount_value}%)`
-                      : ` (${Number(promo.discount_value).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م)`}
+                <option value="">بدون كوبون</option>
+                {coupons.map((coupon) => (
+                  <option key={coupon.id} value={coupon.id}>
+                    {coupon.promotion?.name_ar || 'كوبون'} · حتى {coupon.expires_at.slice(0, 10)}
                   </option>
                 ))}
               </select>
             </div>
-          )}
+          ) : null}
 
           {!servicesOnly && devicesSubtotal > 0 ? (
             <div className="flex items-start justify-between gap-sm tabular-nums">

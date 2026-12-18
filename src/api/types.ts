@@ -1270,6 +1270,10 @@ export interface Promotion {
   name_ar: string
   promotion_type: string
   discount_value: number | string
+  required_installations?: number | null
+  reward_service_ids?: number[] | null
+  includes_subscription_renewal?: boolean
+  gift_name?: string | null
   applies_to: string
   start_date: string
   end_date: string
@@ -1277,6 +1281,43 @@ export interface Promotion {
   max_uses?: number | null
   uses_count?: number
   is_active: boolean
+  summary?: string
+}
+
+export interface PromotionStats {
+  completed_installations: number
+  customers_count: number
+  employees_count: number
+  by_employee: Array<{ user_id: number | null; user_name: string; customers: number }>
+}
+
+export interface CustomerRewardCoupon {
+  id: number
+  customer_id: number
+  promotion_id?: number | null
+  service_ids?: number[] | null
+  includes_subscription_renewal: boolean
+  status: 'available' | 'redeemed' | 'expired' | string
+  issued_at: string
+  expires_at: string
+  promotion?: { id: number; name_ar: string } | null
+}
+
+export interface CustomerRewardGift {
+  id: number
+  gift_name: string
+  status: 'available' | 'delivered' | 'expired' | string
+  issued_at: string
+  expires_at: string
+  promotion?: { id: number; name_ar: string } | null
+}
+
+export interface CustomerReferralRewards {
+  available_balance: number
+  credits: Array<{ id: number; amount: string | number; remaining_amount: string | number; issued_at: string; expires_at: string; note?: string | null }>
+  coupons: CustomerRewardCoupon[]
+  gifts: CustomerRewardGift[]
+  referral_promotion?: { id: number; name_ar: string; summary: string } | null
 }
 
 export interface ChatMessage {
@@ -1374,6 +1415,7 @@ export interface CheckoutPayload {
   distributor_id?: number
   sales_user_id?: number
   promotion_id?: number
+  customer_reward_coupon_id?: number
   warehouse_id?: number
   branch_id?: number
   contract_kind?: ContractKind
@@ -1791,6 +1833,7 @@ export interface ReferralLead {
   status: ReferralLeadStatus
   referred_by_customer_id?: number | null
   referred_by_referral_lead_id?: number | null
+  promotion_id?: number | null
   follow_up_at?: string | null
   installation_scheduled_at?: string | null
   installed_at?: string | null

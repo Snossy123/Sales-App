@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../../api/client'
 import type {
@@ -6,7 +6,6 @@ import type {
   CheckoutPayload,
   Customer,
   GpsStock,
-  Promotion,
   SalesInvoice,
   Service,
 } from '../../../api/types'
@@ -14,6 +13,7 @@ import { MyContractsButton } from '../../../components/contracts/MyContractsButt
 import { SalesPageShell } from '../../../components/SalesPageShell'
 import { UninstallDeviceHandoverModal } from '../../../components/UninstallDeviceHandoverModal'
 import { useCheckoutPayment } from '../../../hooks/useCheckoutPayment'
+import { useCustomerReferralRewards } from '../../../hooks/useCustomerReferralRewards'
 import { useAuthStore } from '../../../stores/authStore'
 import { useOrgSettingsStore } from '../../../stores/orgSettingsStore'
 import { PosFlowStepper } from './PosFlowStepper'
@@ -110,27 +110,8 @@ export function PosFlowPage() {
     enabled: Boolean(warehouseId) && draft.action === 'new_device',
   })
 
-  const promotionsQuery = useQuery({
-    queryKey: ['pricing', 'promotions', 'active'],
-    queryFn: async () => {
-      const { data } = await api.get<{ data: Promotion[] }>('/pricing/promotions/active')
-      return data.data ?? []
-    },
-    enabled: draft.action === 'new_device' || draft.action === 'renewal',
-  })
-
-  const hasAutoSelectedPromotion = useRef(Boolean(draft.selectedPromotionId))
-  useEffect(() => {
-    if (draft.action !== 'new_device' && draft.action !== 'renewal') {
-      hasAutoSelectedPromotion.current = false
-      return
-    }
-    const promos = promotionsQuery.data ?? []
-    if (!hasAutoSelectedPromotion.current && promos.length > 0 && !draft.selectedPromotionId) {
-      hasAutoSelectedPromotion.current = true
-      patch({ selectedPromotionId: promos[0].id })
-    }
-  }, [draft.action, draft.selectedPromotionId, promotionsQuery.data, patch])
+  const referralRewardsQuery = useCustomerReferralRewards(draft.selectedCustomer?.id)
+  const usableCoupons = (referralRewardsQuery.data?.coupons ?? []).filter((coupon) => coupon.status === 'available')
 
   const distributorQuery = useQuery({
     queryKey: ['customer', draft.selectedCustomer?.id, 'distributor-profile-pos'],
@@ -250,7 +231,6 @@ export function PosFlowPage() {
           invoice.lines?.some((line) => line.service?.category === 'uninstall'))
       reset()
       resetCheckoutPaymentState()
-      hasAutoSelectedPromotion.current = false
       setSuccess({ invoice, message })
       setSubmitAttempted(false)
       if (hasUninstall) setUninstallInvoice(invoice)
@@ -280,7 +260,6 @@ export function PosFlowPage() {
   const handleReset = () => {
     reset()
     resetCheckoutPaymentState()
-    hasAutoSelectedPromotion.current = false
     setSuccess(null)
     setSubmitAttempted(false)
   }
@@ -324,7 +303,6 @@ export function PosFlowPage() {
           <ActionStep
             value={draft.action}
             onChange={(action) => {
-              hasAutoSelectedPromotion.current = false
               patch({
                 action,
                 deviceLines: action === draft.action ? draft.deviceLines : [],
@@ -355,7 +333,8 @@ export function PosFlowPage() {
           <ReviewStep
             draft={draft}
             totals={totals}
-            promotions={promotionsQuery.data ?? []}
+            referralSummary={referralRewardsQuery.data?.referral_promotion?.summary}
+            coupons={usableCoupons}
             distributorBalanceAvailable={Number(
               draft.selectedCustomer?.distributor_profile?.commission_balance ??
                 distributorQuery.data?.commission_balance ??

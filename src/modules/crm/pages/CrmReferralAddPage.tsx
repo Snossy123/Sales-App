@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { api, getErrorMessage } from '../../../api/client'
-import type { ReferralLead, ReferralReferrerOption } from '../../../api/types'
+import type { Promotion, ReferralLead, ReferralReferrerOption } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
 import { SearchableSelect } from '../../../components/SearchableSelect'
 import { CustomerCreateModal } from '../../../components/customers/CustomerCreateModal'
@@ -48,11 +48,20 @@ export function CrmReferralAddPage() {
   const [addCustomerOpen, setAddCustomerOpen] = useState(false)
   const [referrerSearch, setReferrerSearch] = useState('')
   const [selectedReferrer, setSelectedReferrer] = useState<ReferrerOption | null>(null)
+  const [promotionId, setPromotionId] = useState<number | ''>('')
   const [entries, setEntries] = useState<ReferralEntry[]>(() => [createEmptyEntry()])
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [existingReferralId, setExistingReferralId] = useState<number | null>(null)
   const activeExpandedKey = expandedKey ?? entries[0]?.key ?? ''
+
+  const rewardsQuery = useQuery({
+    queryKey: ['pricing', 'promotions', 'active-rewards'],
+    queryFn: async () => {
+      const { data } = await api.get<{ data: Promotion[] }>('/pricing/promotions/active-rewards')
+      return data.data ?? []
+    },
+  })
 
   const debouncedReferrerSearch = useDebouncedValue(referrerSearch, 300)
   const searchTerm = debouncedReferrerSearch.trim()
@@ -134,6 +143,7 @@ export function CrmReferralAddPage() {
         installation_scheduled_at: isInstallationScheduled ? dateValue : null,
         installed_at: isInstalled ? dateValue : null,
         ...(duration !== '' ? { call_duration: Number(duration) } : {}),
+        ...(promotionId ? { promotion_id: promotionId } : {}),
         ...referrerPayload,
       }
 
@@ -224,6 +234,22 @@ export function CrmReferralAddPage() {
         >
           إضافة عميل كمصدر للترشيح
         </button>
+        <label className="mt-3 block text-sm">
+          العرض الترويجي النشط
+          <select
+            className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+            style={{ borderColor: 'var(--crm-border)', background: 'var(--crm-surface)' }}
+            value={promotionId}
+            onChange={(e) => setPromotionId(e.target.value ? Number(e.target.value) : '')}
+          >
+            <option value="">بدون عرض</option>
+            {(rewardsQuery.data ?? []).map((promotion) => (
+              <option key={promotion.id} value={promotion.id}>
+                {promotion.summary || promotion.name_ar}
+              </option>
+            ))}
+          </select>
+        </label>
       </section>
 
       <CustomerCreateModal

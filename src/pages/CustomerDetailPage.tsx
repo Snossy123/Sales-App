@@ -7,6 +7,7 @@ import { CustomerAttachmentsSection } from '../components/customers/CustomerAtta
 import { CustomerCallTimelineSection } from '../components/customers/CustomerCallTimelineSection'
 import { CustomerComplaintsSection } from '../components/customers/CustomerComplaintsSection'
 import { CustomerContractsSection } from '../components/customers/CustomerContractsSection'
+import { CustomerReferralRewardsSection } from '../components/customers/CustomerReferralRewardsSection'
 import { CustomerDeviceHistorySection } from '../components/customers/CustomerDeviceHistorySection'
 import { CustomerInstallationsSection } from '../components/customers/CustomerInstallationsSection'
 import { CustomerOwnershipTransfersSection } from '../components/customers/CustomerOwnershipTransfersSection'
@@ -507,6 +508,10 @@ export function CustomerDetailPage() {
                   </section>
                 )}
 
+                <CustomerReferralRewardsSection
+                  customerId={customer.id}
+                  canDeliver={canManage || userCanCrud(user, 'customers', 'edit')}
+                />
                 <CustomerDeviceHistorySection
                   customerId={customer.id}
                   invoices={invoices}
