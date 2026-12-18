@@ -693,6 +693,8 @@ export function ContractProblemWizard({
           <div className="space-y-md">
             {previewQuery.isLoading ? (
               <p className="text-sm text-on-surface-variant">جاري حساب المبالغ…</p>
+            ) : previewQuery.isError ? (
+              <p role="alert" className="text-sm text-error">{getErrorMessage(previewQuery.error)}</p>
             ) : previewQuery.data ? (
               <dl className="space-y-2 rounded-lg border border-outline-variant bg-surface-container-low p-sm text-sm">
                 <div className="flex justify-between">
@@ -844,7 +846,9 @@ export function ContractProblemWizard({
                   </div>
                 ) : null}
               </dl>
-            ) : null}
+            ) : (
+              <p className="text-sm text-on-surface-variant">جاري تجهيز حالة الاسترجاع…</p>
+            )}
             {error && <p className="text-sm text-error">{getErrorMessage(error)}</p>}
             <div className="flex justify-between gap-sm">
               <button type="button" onClick={onClose} className="rounded-lg border border-outline-variant px-md py-sm text-sm">
