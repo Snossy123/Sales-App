@@ -16,9 +16,12 @@ import { ContractPrintActions } from './ContractPrintActions'
 import { ContractActionsMenu } from './ContractActionsMenu'
 import { userHasPermission } from '../../lib/access'
 import {
+  canCancelContract,
+  canConvertContractToProblems,
   canExchangeContract,
   canRejectContract,
   canReturnContract,
+  canSupportContract,
   type ContractProblemCaseType,
 } from '../../lib/contractCases'
 import { canConvertCashToInstallment, canEditContract, canOperateContract, contractEditPath, isClosedContract } from '../../lib/contractEdit'
@@ -239,6 +242,15 @@ export function defaultContractListActions(
           رفض
         </Link>
       )}
+      {onOpenProblems && canSupportContract(user ?? null, row) && (
+        <button
+          type="button"
+          onClick={() => onOpenProblems(row, 'support')}
+          className="text-sm font-medium text-error hover:underline whitespace-nowrap"
+        >
+          دعم فني
+        </button>
+      )}
       {onOpenProblems && canExchangeContract(user ?? null, row) && (
         <button
           type="button"
@@ -257,7 +269,16 @@ export function defaultContractListActions(
           استرجاع
         </button>
       )}
-      {onOpenProblems && canOperateContract(user ?? null, row) && (
+      {onOpenProblems && canCancelContract(user ?? null, row) && (
+        <button
+          type="button"
+          onClick={() => onOpenProblems(row, 'cancel')}
+          className="text-sm font-medium text-error hover:underline whitespace-nowrap"
+        >
+          إلغاء التعاقد
+        </button>
+      )}
+      {onOpenProblems && canConvertContractToProblems(user ?? null, row) && (
         <button
           type="button"
           onClick={() => onOpenProblems(row)}

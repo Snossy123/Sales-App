@@ -20,9 +20,12 @@ import { userCanPerform } from '../lib/access'
 import { contractSourceLabel, fmtInvoiceContractDateTime } from '../lib/contractFields'
 import { contractKindLabel } from '../lib/contractKinds'
 import {
+  canCancelContract,
+  canConvertContractToProblems,
   canExchangeContract,
   canRejectContract,
   canReturnContract,
+  canSupportContract,
   type ContractProblemCaseType,
 } from '../lib/contractCases'
 import { canConvertCashToInstallment, canEditContract, canOperateContract, contractEditPath, isClosedContract } from '../lib/contractEdit'
@@ -107,6 +110,9 @@ export function ContractDetailPage() {
   const canReject = canRejectContract(user, invoice)
   const canExchange = canExchangeContract(user, invoice)
   const canReturn = canReturnContract(user, invoice)
+  const canSupport = canSupportContract(user, invoice)
+  const canCancel = canCancelContract(user, invoice)
+  const canConvertToProblems = canConvertContractToProblems(user, invoice)
 
   const openWizard = (caseType?: ContractProblemCaseType) => {
     setWizardCaseType(caseType ?? null)
@@ -180,6 +186,16 @@ export function ContractDetailPage() {
               رفض
             </Link>
           )}
+          {canSupport && invoice && (
+            <button
+              type="button"
+              onClick={() => openWizard('support')}
+              className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg bg-error px-md py-sm text-sm font-medium text-on-error hover:bg-error/90"
+            >
+              <Icon name="support_agent" size={18} />
+              دعم فني
+            </button>
+          )}
           {canExchange && invoice && (
             <button
               type="button"
@@ -200,7 +216,17 @@ export function ContractDetailPage() {
               استرجاع
             </button>
           )}
-          {invoice && canOperate && (
+          {canCancel && invoice && (
+            <button
+              type="button"
+              onClick={() => openWizard('cancel')}
+              className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg border border-error px-md py-sm text-sm font-medium text-error hover:bg-error/5"
+            >
+              <Icon name="cancel" size={18} />
+              إلغاء التعاقد
+            </button>
+          )}
+          {invoice && canConvertToProblems && (
             <button
               type="button"
               onClick={() => openWizard()}

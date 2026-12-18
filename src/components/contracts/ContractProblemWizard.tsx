@@ -107,6 +107,12 @@ type WizardDraft = {
   scheduledAt: string
   refundVia: 'cash' | 'account'
   refundAccountId: number | ''
+  settlementTerm: 'cash' | 'installment'
+  debtPaymentMethod: 'cash' | 'wallet' | 'instapay' | 'bank_transfer'
+  debtAccountId: number | ''
+  senderTransferNumber: string
+  installmentCount: string
+  firstDueDate: string
 }
 
 function applyWizardDraft(
@@ -125,6 +131,12 @@ function applyWizardDraft(
     setScheduledAt: (value: string) => void
     setRefundVia: (value: 'cash' | 'account') => void
     setRefundAccountId: (value: number | '') => void
+    setSettlementTerm: (value: 'cash' | 'installment') => void
+    setDebtPaymentMethod: (value: 'cash' | 'wallet' | 'instapay' | 'bank_transfer') => void
+    setDebtAccountId: (value: number | '') => void
+    setSenderTransferNumber: (value: string) => void
+    setInstallmentCount: (value: string) => void
+    setFirstDueDate: (value: string) => void
   },
 ) {
   setters.setStep(draft.step)
@@ -140,6 +152,12 @@ function applyWizardDraft(
   setters.setScheduledAt(draft.scheduledAt)
   setters.setRefundVia(draft.refundVia)
   setters.setRefundAccountId(draft.refundAccountId)
+  setters.setSettlementTerm(draft.settlementTerm ?? 'cash')
+  setters.setDebtPaymentMethod(draft.debtPaymentMethod ?? 'cash')
+  setters.setDebtAccountId(draft.debtAccountId ?? '')
+  setters.setSenderTransferNumber(draft.senderTransferNumber ?? '')
+  setters.setInstallmentCount(draft.installmentCount ?? '3')
+  setters.setFirstDueDate(draft.firstDueDate ?? '')
 }
 
 export function ContractProblemWizard({
@@ -165,6 +183,12 @@ export function ContractProblemWizard({
   const [refundReference, setRefundReference] = useState('')
   const [refundVia, setRefundVia] = useState<'cash' | 'account'>('cash')
   const [refundAccountId, setRefundAccountId] = useState<number | ''>('')
+  const [settlementTerm, setSettlementTerm] = useState<'cash' | 'installment'>('cash')
+  const [debtPaymentMethod, setDebtPaymentMethod] = useState<'cash' | 'wallet' | 'instapay' | 'bank_transfer'>('cash')
+  const [debtAccountId, setDebtAccountId] = useState<number | ''>('')
+  const [senderTransferNumber, setSenderTransferNumber] = useState('')
+  const [installmentCount, setInstallmentCount] = useState('3')
+  const [firstDueDate, setFirstDueDate] = useState('')
   const deviceLine = invoice.lines?.find((l) => l.product_unit_id)
   const warehouseId = invoice.warehouse_id
 
@@ -186,6 +210,12 @@ export function ContractProblemWizard({
         setScheduledAt,
         setRefundVia,
         setRefundAccountId,
+        setSettlementTerm,
+        setDebtPaymentMethod,
+        setDebtAccountId,
+        setSenderTransferNumber,
+        setInstallmentCount,
+        setFirstDueDate,
       })
       return
     }
@@ -201,6 +231,12 @@ export function ContractProblemWizard({
     setRefundReference('')
     setRefundVia('cash')
     setRefundAccountId('')
+    setSettlementTerm('cash')
+    setDebtPaymentMethod('cash')
+    setDebtAccountId('')
+    setSenderTransferNumber('')
+    setInstallmentCount('3')
+    setFirstDueDate('')
     if (initialCaseType) {
       setCaseType(initialCaseType)
       setStep(1)
@@ -225,6 +261,12 @@ export function ContractProblemWizard({
       scheduledAt,
       refundVia,
       refundAccountId,
+      settlementTerm,
+      debtPaymentMethod,
+      debtAccountId,
+      senderTransferNumber,
+      installmentCount,
+      firstDueDate,
     }),
     [
       step,
@@ -240,6 +282,12 @@ export function ContractProblemWizard({
       scheduledAt,
       refundVia,
       refundAccountId,
+      settlementTerm,
+      debtPaymentMethod,
+      debtAccountId,
+      senderTransferNumber,
+      installmentCount,
+      firstDueDate,
     ],
   )
 
@@ -301,7 +349,7 @@ export function ContractProblemWizard({
       const { data } = await api.get<{ data: CollectionPaymentAccount[] }>('/collection-accounts/active')
       return data.data ?? []
     },
-    enabled: open && step === 2 && caseType === 'cancel' && refundVia === 'account',
+    enabled: open && ((step === 2 && caseType === 'cancel' && refundVia === 'account') || (step === 2 && caseType === 'return' && debtPaymentMethod !== 'cash')),
   })
 
   useEffect(() => {
@@ -356,10 +404,26 @@ export function ContractProblemWizard({
   const completeReturnMutation = useMutation({
     mutationFn: async () => {
       if (!openedCase) throw new Error('لم تُفتح الحالة')
-      const { data } = await api.post(`/contract-cases/${openedCase.id}/complete-return`, {
+      const paid = Number(previewQuery.data?.total_paid ?? 0)
+      const debt = deviceDebt !== '' ? Number(deviceDebt) : Number(previewQuery.data?.device_debt_amount ?? 0)
+      const collectionAmount = Math.max(0, debt - paid)
+      const payload: Record<string, unknown> = {
         device_debt_amount: deviceDebt !== '' ? Number(deviceDebt) : undefined,
         notes: notes.trim() || undefined,
-      })
+      }
+      if (collectionAmount > 0.009) {
+        payload.settlement_term = settlementTerm
+        payload.payment_method = debtPaymentMethod
+        if (debtPaymentMethod !== 'cash') {
+          payload.collection_payment_account_id = debtAccountId || undefined
+          payload.sender_transfer_number = senderTransferNumber.trim() || undefined
+        }
+        if (settlementTerm === 'installment') {
+          payload.installment_count = Number(installmentCount)
+          payload.first_due_date = firstDueDate
+        }
+      }
+      const { data } = await api.post(`/contract-cases/${openedCase.id}/complete-return`, payload)
       return data
     },
     onSuccess: finishWizard,
@@ -425,6 +489,15 @@ export function ContractProblemWizard({
   if (!open) return null
 
   const downPaymentAmount = Number(cancelPreviewQuery.data?.down_payment_amount ?? 0)
+  const returnCollectionAmount = Math.max(
+    0,
+    Number(deviceDebt || previewQuery.data?.device_debt_amount || 0) - Number(previewQuery.data?.total_paid ?? 0),
+  )
+  const returnSettlementReady =
+    returnCollectionAmount <= 0.009 ||
+    ((debtPaymentMethod === 'cash' || (Boolean(debtAccountId) && senderTransferNumber.trim() !== '')) &&
+      (settlementTerm === 'cash' || (Number(installmentCount) >= 1 && firstDueDate !== '')))
+  const cancelBlocked = caseType === 'cancel' && cancelPreviewQuery.data?.allowed === false
   const canCompleteCancel =
     cancelPreviewQuery.isSuccess && cancelPreviewQuery.data?.allowed === true &&
     (downPaymentAmount <= 0 ||
@@ -455,7 +528,7 @@ export function ContractProblemWizard({
         }`}
       >
         <div className="mb-md flex items-center justify-between">
-          <h2 className="text-lg font-semibold">تحويل العقد للمشاكل</h2>
+          <h2 className="text-lg font-semibold">{invoice.contract_status === 'in_problem' ? 'حل مشكلة العقد' : 'تحويل العقد للمشاكل'}</h2>
           <button type="button" onClick={onClose} className="rounded p-1 hover:bg-surface-container-low">
             <Icon name="close" size={22} />
           </button>
@@ -505,6 +578,9 @@ export function ContractProblemWizard({
                 className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
               />
             </div>
+            {cancelBlocked ? (
+              <p className="text-sm text-error">لا يمكن إلغاء التعاقد بعد تنفيذ الفني — استخدم الاسترجاع.</p>
+            ) : null}
             {error && <p role="alert" className="text-sm text-error">{getErrorMessage(error)}</p>}
             <div className="flex justify-between gap-sm">
               <button
@@ -516,7 +592,7 @@ export function ContractProblemWizard({
               </button>
               <button
                 type="button"
-                disabled={!reason.trim() || pending}
+                disabled={!reason.trim() || pending || cancelBlocked}
                 onClick={() => openCaseMutation.mutate()}
                 className="rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary disabled:opacity-50"
               >
@@ -595,6 +671,91 @@ export function ContractProblemWizard({
                     ج.م
                   </dd>
                 </div>
+                {returnCollectionAmount > 0.009 ? (
+                  <div className="space-y-sm border-t border-outline-variant pt-sm">
+                    <div className="flex justify-between">
+                      <dt className="font-medium text-on-surface">المطلوب تحصيله من العميل</dt>
+                      <dd className="tabular-nums font-bold text-error">
+                        {returnCollectionAmount.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+                      </dd>
+                    </div>
+                    <div>
+                      <p className="mb-xs text-on-surface-variant">طريقة السداد</p>
+                      <div className="flex flex-wrap gap-sm">
+                        <label className="flex items-center gap-1">
+                          <input type="radio" name="settlementTerm" checked={settlementTerm === 'cash'} onChange={() => setSettlementTerm('cash')} />
+                          فوري
+                        </label>
+                        <label className="flex items-center gap-1">
+                          <input type="radio" name="settlementTerm" checked={settlementTerm === 'installment'} onChange={() => setSettlementTerm('installment')} />
+                          قسط
+                        </label>
+                      </div>
+                    </div>
+                    <label className="block">
+                      <span className="mb-xs block text-on-surface-variant">طريقة الدفع</span>
+                      <select
+                        value={debtPaymentMethod}
+                        onChange={(e) => setDebtPaymentMethod(e.target.value as 'cash' | 'wallet' | 'instapay' | 'bank_transfer')}
+                        className="w-full rounded border border-outline-variant px-sm py-2"
+                      >
+                        <option value="cash">نقدي</option>
+                        <option value="wallet">محفظة</option>
+                        <option value="instapay">انستا</option>
+                        <option value="bank_transfer">تحويل بنكي</option>
+                      </select>
+                    </label>
+                    {debtPaymentMethod !== 'cash' ? (
+                      <>
+                        <select
+                          value={debtAccountId}
+                          onChange={(e) => setDebtAccountId(e.target.value ? Number(e.target.value) : '')}
+                          className="w-full rounded border border-outline-variant px-sm py-2"
+                        >
+                          <option value="">اختر حساب التحصيل</option>
+                          {(accountsQuery.data ?? []).filter((account) => account.payment_method === debtPaymentMethod).map((account) => (
+                            <option key={account.id} value={account.id}>
+                              {account.beneficiary_name}
+                              {account.phone ? ` — ${account.phone}` : ''}
+                              {account.bank_name ? ` — ${account.bank_name}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                        <label className="block">
+                          <span className="mb-xs block text-on-surface-variant">رقم التحويل من العميل</span>
+                          <input
+                            value={senderTransferNumber}
+                            onChange={(e) => setSenderTransferNumber(e.target.value)}
+                            className="w-full rounded border border-outline-variant px-sm py-2"
+                          />
+                        </label>
+                      </>
+                    ) : null}
+                    {settlementTerm === 'installment' ? (
+                      <div className="grid gap-sm sm:grid-cols-2">
+                        <label className="block">
+                          <span className="mb-xs block text-on-surface-variant">عدد الأقساط</span>
+                          <NumericInput
+                            type="number"
+                            min={1}
+                            value={installmentCount}
+                            onChange={(e) => setInstallmentCount(e.target.value)}
+                            className="w-full rounded border border-outline-variant px-sm py-2 tabular-nums"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-xs block text-on-surface-variant">تاريخ أول قسط</span>
+                          <input
+                            type="date"
+                            value={firstDueDate}
+                            onChange={(e) => setFirstDueDate(e.target.value)}
+                            className="w-full rounded border border-outline-variant px-sm py-2"
+                          />
+                        </label>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </dl>
             ) : null}
             {error && <p className="text-sm text-error">{getErrorMessage(error)}</p>}
@@ -604,7 +765,7 @@ export function ContractProblemWizard({
               </button>
               <button
                 type="button"
-                disabled={pending}
+                disabled={pending || !previewQuery.isSuccess || !returnSettlementReady}
                 onClick={() => completeReturnMutation.mutate()}
                 className="rounded-lg bg-error px-md py-sm text-sm font-medium text-on-error disabled:opacity-50"
               >

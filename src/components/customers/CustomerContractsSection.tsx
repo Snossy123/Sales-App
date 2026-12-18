@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import type { InstallmentItem, SalesInvoice } from '../../api/types'
 import {
+  canCancelContract,
+  canConvertContractToProblems,
   canExchangeContract,
   canRejectContract,
   canReturnContract,
+  canSupportContract,
   type ContractProblemCaseType,
 } from '../../lib/contractCases'
 import { canConvertCashToInstallment, canOperateContract } from '../../lib/contractEdit'
@@ -205,6 +208,19 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                         رفض
                       </Link>
                     )}
+                    {canSupportContract(user, invoice) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProblemInvoice(invoice)
+                          setProblemCaseType('support')
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-error px-md py-sm text-sm font-medium text-on-error hover:bg-error/90"
+                      >
+                        <Icon name="support_agent" size={18} />
+                        دعم فني
+                      </button>
+                    )}
                     {canExchangeContract(user, invoice) && (
                       <button
                         type="button"
@@ -231,7 +247,20 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                         استرجاع
                       </button>
                     )}
-                    {canOperate && (
+                    {canCancelContract(user, invoice) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProblemInvoice(invoice)
+                          setProblemCaseType('cancel')
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-error px-md py-sm text-sm font-medium text-error hover:bg-error/5"
+                      >
+                        <Icon name="cancel" size={18} />
+                        إلغاء التعاقد
+                      </button>
+                    )}
+                    {canConvertContractToProblems(user, invoice) && (
                     <button
                       type="button"
                       onClick={() => {

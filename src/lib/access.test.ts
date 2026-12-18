@@ -345,6 +345,9 @@ describe('contract action access', () => {
     }
     expect(canReturnContract(sales, invoice)).toBe(true)
     expect(canExchangeContract(collector, invoice)).toBe(true)
+    const inProblem = { ...invoice, contract_status: 'in_problem' } as SalesInvoice
+    expect(canReturnContract(sales, inProblem)).toBe(true)
+    expect(canExchangeContract(collector, inProblem)).toBe(true)
     expect(canAccessRoute('/problems', sales)).toBe(false)
   })
 })
