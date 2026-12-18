@@ -15,7 +15,6 @@ import { useAuthStore } from '../../stores/authStore'
 
 const EXPENSE_TYPES = [
   { value: 'petty_cash', label: 'مصروفات نثرية' },
-  { value: 'distributor_payout', label: 'صرف عمولة الموزع' },
   { value: 'employee_payout', label: 'صرف عمولة الموظف / نسبة تركيب خارجي' },
   { value: 'employee_advance', label: 'سلفة موظف' },
   { value: 'customer_reward_payout', label: 'صرف عمولة عميل' },
@@ -77,10 +76,14 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
     contractIds: expense.contract_ids ?? [],
   } : readProcedureDraft<ExpenseDraft>(PROCEDURE_DRAFT_IDS.expense, userId)
   const [expenseType, setExpenseType] = useState(() =>
-    saved?.expenseType === 'operating' ? 'distributor_payout'
+    saved?.expenseType === 'operating' || saved?.expenseType === 'distributor_payout'
+      ? (expense ? 'distributor_payout' : 'customer_reward_payout')
       : saved?.expenseType === 'employee_debt' ? 'employee_advance'
       : (saved?.expenseType ?? 'petty_cash'),
   )
+  const expenseTypeOptions = expense && (expense.expense_type === 'operating' || expense.expense_type === 'distributor_payout')
+    ? [...EXPENSE_TYPES, { value: 'distributor_payout', label: 'صرف عمولة الموزع' }]
+    : EXPENSE_TYPES
   const [amount, setAmount] = useState(() => initialAmount ?? saved?.amount ?? '')
   const [notes, setNotes] = useState(() => saved?.notes ?? '')
   const [branchId, setBranchId] = useState<number | ''>(
@@ -90,6 +93,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
   const [employeeId, setEmployeeId] = useState<number | ''>(() => saved?.employeeId ?? '')
   const [customerId, setCustomerId] = useState<number | ''>(() => saved?.customerId ?? '')
   const [customerSearch, setCustomerSearch] = useState('')
+  const [customerMenuOpen, setCustomerMenuOpen] = useState(false)
   const [drawFromBalance, setDrawFromBalance] = useState(() => saved?.drawFromBalance ?? false)
 
   const [contractIds, setContractIds] = useState<number[]>(() => saved?.contractIds ?? [])
@@ -182,7 +186,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
       } while (page <= lastPage)
       return contracts
     },
-    enabled: open && !expense && Boolean(branchId),
+    enabled: open && !expense && Boolean(branchId) && expenseType !== 'employee_advance',
   })
 
   const needsCustomer = expenseType === 'customer_reward_payout'
@@ -231,7 +235,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
         employee_id: expenseType === 'employee_payout' || expenseType === 'employee_advance' ? employeeId || null : null,
         customer_id: expenseType === 'customer_reward_payout' ? customerId || null : null,
         draw_from_customer_balance: expenseType === 'customer_reward_payout' && drawFromBalance,
-        contract_ids: needsCustomer ? [] : contractIds,
+        contract_ids: needsCustomer || expenseType === 'employee_advance' ? [] : contractIds,
       }
       const { data } = expense
         ? await api.put(`/review/expenses/${expense.id}`, payload)
@@ -262,6 +266,8 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
       setDistributorId('')
       setEmployeeId('')
       setCustomerId('')
+      setCustomerSearch('')
+      setCustomerMenuOpen(false)
       setDrawFromBalance(false)
       setContractIds([])
       onSuccess?.()
@@ -271,6 +277,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
   const needsDistributor = expenseType === 'distributor_payout'
   const needsEmployee = expenseType === 'employee_payout' || expenseType === 'employee_advance'
   const needsAdvance = expenseType === 'employee_advance'
+  const needsContracts = !needsAdvance
   const availableReward = rewardBalanceQuery.data?.available_balance ?? 0
   const canSubmit =
     Boolean(branchId && amount) &&
@@ -301,10 +308,12 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
                 setDistributorId('')
                 setEmployeeId('')
                 setCustomerId('')
+                setCustomerSearch('')
+                setCustomerMenuOpen(false)
                 setDrawFromBalance(false)
               }}
             >
-              {EXPENSE_TYPES.map((t) => (
+              {expenseTypeOptions.map((t) => (
                 <option key={t.value} value={t.value}>
                   {t.label}
                 </option>
@@ -350,23 +359,68 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
           )}
           {needsCustomer && (
             <div className="space-y-2">
-              <label className="mb-1 block text-sm">العميل</label>
-              <input
-                className="w-full rounded-lg border border-outline-variant px-3 py-2 text-sm"
-                placeholder="ابحث باسم العميل"
-                value={customerSearch}
-                onChange={(e) => setCustomerSearch(e.target.value)}
-              />
-              <select
-                className="w-full rounded-lg border border-outline-variant px-3 py-2 text-sm"
-                value={customerId}
-                onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : '')}
+              <label htmlFor="expense-customer-search" className="mb-1 block text-sm">العميل</label>
+              <div
+                className="relative"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setCustomerMenuOpen(false)
+                  }
+                }}
               >
-                <option value="">اختر العميل</option>
-                {(customersQuery.data ?? []).map((customer) => (
-                  <option key={customer.id} value={customer.id}>{customer.name}</option>
-                ))}
-              </select>
+                <input
+                  id="expense-customer-search"
+                  role="combobox"
+                  aria-expanded={customerMenuOpen}
+                  aria-controls="expense-customer-options"
+                  aria-autocomplete="list"
+                  autoComplete="off"
+                  className="w-full rounded-lg border border-outline-variant px-3 py-2 text-sm"
+                  placeholder="ابحث باسم العميل"
+                  value={customerSearch}
+                  onFocus={() => setCustomerMenuOpen(true)}
+                  onChange={(e) => {
+                    setCustomerSearch(e.target.value)
+                    setCustomerId('')
+                    setCustomerMenuOpen(true)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setCustomerMenuOpen(false)
+                  }}
+                />
+                {customerMenuOpen && (
+                  <ul
+                    id="expense-customer-options"
+                    role="listbox"
+                    className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-outline-variant bg-surface py-1 shadow-lg"
+                  >
+                    {customersQuery.isFetching && (
+                      <li className="px-3 py-2 text-sm text-on-surface-variant">جاري البحث...</li>
+                    )}
+                    {!customersQuery.isFetching && (customersQuery.data ?? []).length === 0 && (
+                      <li className="px-3 py-2 text-sm text-on-surface-variant">لا يوجد عميل مطابق</li>
+                    )}
+                    {(customersQuery.data ?? []).map((customer) => (
+                      <li key={customer.id}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={customerId === customer.id}
+                          className="w-full px-3 py-2 text-start text-sm hover:bg-surface-container"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            setCustomerId(customer.id)
+                            setCustomerSearch(customer.name)
+                            setCustomerMenuOpen(false)
+                          }}
+                        >
+                          {customer.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <p className="text-sm text-on-surface-variant">
                 الرصيد الصالح: {availableReward.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
               </p>
@@ -412,6 +466,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
               اختر العقود المستحق عنها العمولة. سيتم تسجيل مصدرها باسم الموزع المختار وتسجيل الصرف كمصروف دون تغيير رصيده.
             </p>
           )}
+          {needsContracts && (
           <div>
             <details className="rounded-lg border border-outline-variant">
               <summary className="cursor-pointer px-3 py-2 text-sm">
@@ -445,6 +500,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
               </div>
             </details>
           </div>
+          )}
           <div>
             <label className="mb-1 block text-sm">ملاحظات / السبب</label>
             <TextArea

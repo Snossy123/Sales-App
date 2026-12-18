@@ -181,6 +181,7 @@ export function ReviewExpenseDetailPage() {
                 <dd>{expense.notes ?? '—'}</dd>
               </div>
             </dl>
+            {expense.expense_type !== 'employee_advance' && (
             <section aria-labelledby="expense-contracts-heading" className="space-y-2">
               <h2 id="expense-contracts-heading" className="text-sm font-medium">العقود المرتبطة بالمصروف</h2>
               {expense.contracts?.length ? (
@@ -212,6 +213,7 @@ export function ReviewExpenseDetailPage() {
                 <p className="text-sm text-on-surface-variant">لا توجد عقود مرتبطة بهذا المصروف</p>
               )}
             </section>
+            )}
             {pending && canApprove && (
               <div className="flex gap-2 pt-2">
                 <button
