@@ -163,6 +163,31 @@ export function previewExcessAllocation(
   return preview
 }
 
+function isOverdueCollectionRow(row: InstallmentCollectionRow, today: string): boolean {
+  if (row.status === 'paid' || row.is_suspended || row.suspended_at) return false
+  return row.status === 'overdue' || String(row.due_date).slice(0, 10) < today
+}
+
+/** Overdue installments that still have a balance after applying this collection amount. */
+export function remainingOverdueAfterCollection(
+  selected: InstallmentCollectionRow,
+  amount: number,
+  contractRows: InstallmentCollectionRow[],
+  today: string,
+): InstallmentCollectionRow[] {
+  const preview = previewExcessAllocation(selected, amount, contractRows)
+  const remainingById = new Map(preview.map((item) => [item.installmentId, item.remainingAfter]))
+  const rows = contractRows.some((row) => row.id === selected.id) ? contractRows : [selected, ...contractRows]
+  const invoiceId = Number(selected.sales_invoice_id ?? 0)
+
+  return rows.filter((row) => {
+    if (row.id !== selected.id && Number(row.sales_invoice_id ?? 0) !== invoiceId) return false
+    if (!isOverdueCollectionRow(row, today)) return false
+    const remaining = remainingById.has(row.id) ? remainingById.get(row.id)! : rowTotalDue(row)
+    return remaining > 0.009
+  })
+}
+
 function dateOnly(value: string | undefined): string {
   return String(value ?? '').slice(0, 10)
 }

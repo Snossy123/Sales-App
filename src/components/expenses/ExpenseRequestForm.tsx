@@ -17,6 +17,7 @@ const EXPENSE_TYPES = [
   { value: 'petty_cash', label: 'مصروفات نثرية' },
   { value: 'distributor_payout', label: 'صرف عمولة الموزع' },
   { value: 'employee_payout', label: 'صرف عمولة الموظف / نسبة تركيب خارجي' },
+  { value: 'employee_advance', label: 'سلفة موظف' },
   { value: 'customer_reward_payout', label: 'صرف عمولة عميل' },
 ];
 
@@ -28,6 +29,7 @@ export interface EditableExpenseRequest {
   notes?: string | null
   distributor_id?: number | null
   employee_id?: number | null
+  payroll_deduction_amount?: string | number | null
   contract_ids?: number[]
 }
 
@@ -76,7 +78,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
   } : readProcedureDraft<ExpenseDraft>(PROCEDURE_DRAFT_IDS.expense, userId)
   const [expenseType, setExpenseType] = useState(() =>
     saved?.expenseType === 'operating' ? 'distributor_payout'
-      : saved?.expenseType === 'employee_debt' ? 'employee_payout'
+      : saved?.expenseType === 'employee_debt' ? 'employee_advance'
       : (saved?.expenseType ?? 'petty_cash'),
   )
   const [amount, setAmount] = useState(() => initialAmount ?? saved?.amount ?? '')
@@ -161,7 +163,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
       })
       return data.data ?? []
     },
-    enabled: open && !expense && expenseType === 'employee_payout' && Boolean(branchId),
+    enabled: open && !expense && (expenseType === 'employee_payout' || expenseType === 'employee_advance') && Boolean(branchId),
   })
 
   const contractsQuery = useQuery({
@@ -226,7 +228,7 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
         amount: Number(amount),
         notes: notes || null,
         distributor_id: expenseType === 'distributor_payout' ? distributorId || null : null,
-        employee_id: expenseType === 'employee_payout' ? employeeId || null : null,
+        employee_id: expenseType === 'employee_payout' || expenseType === 'employee_advance' ? employeeId || null : null,
         customer_id: expenseType === 'customer_reward_payout' ? customerId || null : null,
         draw_from_customer_balance: expenseType === 'customer_reward_payout' && drawFromBalance,
         contract_ids: needsCustomer ? [] : contractIds,
@@ -249,6 +251,9 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
       void queryClient.invalidateQueries({ queryKey: ['expense-edit-options'] })
       void queryClient.invalidateQueries({ queryKey: ['my-expense-requests-today'] })
       void queryClient.invalidateQueries({ queryKey: ['daily-branch-reports'] })
+      if (expenseType === 'employee_advance') {
+        void queryClient.invalidateQueries({ queryKey: ['hrm', 'debts'] })
+      }
       if (expense) void queryClient.invalidateQueries({ queryKey: ['review-expense', String(expense.id)] })
       if (!expense) useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.expense, userId)
       setExpenseType('petty_cash')
@@ -264,12 +269,14 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
   })
 
   const needsDistributor = expenseType === 'distributor_payout'
-  const needsEmployee = expenseType === 'employee_payout'
+  const needsEmployee = expenseType === 'employee_payout' || expenseType === 'employee_advance'
+  const needsAdvance = expenseType === 'employee_advance'
   const availableReward = rewardBalanceQuery.data?.available_balance ?? 0
   const canSubmit =
     Boolean(branchId && amount) &&
     (!needsDistributor || Boolean(distributorId)) &&
     (!needsEmployee || Boolean(employeeId)) &&
+    (!needsAdvance || Boolean(notes.trim())) &&
     (!needsCustomer || Boolean(customerId)) &&
     (!needsCustomer || !drawFromBalance || Number(amount) <= availableReward + 0.009) &&
     !hasBlockedSelection &&
@@ -385,6 +392,11 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
                 ))}
               </select>
             </div>
+          )}
+          {needsAdvance && (
+            <p className="text-sm text-on-surface-variant">
+              المبلغ يُخصم بالكامل من راتب الموظف آخر الشهر.
+            </p>
           )}
           <div>
             <label className="mb-1 block text-sm">المبلغ</label>

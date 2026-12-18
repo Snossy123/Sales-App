@@ -23,6 +23,7 @@ interface ExpenseDetail extends EditableExpenseRequest {
   notes?: string
   branch?: { name?: string }
   employee?: { name?: string }
+  payroll_deduction_amount?: string | number | null
   distributor?: { name?: string }
   creator?: { name?: string }
   contracts?: Array<{
@@ -38,6 +39,7 @@ const TYPE_LABELS: Record<string, string> = {
   petty_cash: 'نثرية',
   distributor_payout: 'صرف عمولة',
   employee_payout: 'صرف عمولة الموظف / نسبة تركيب خارجي',
+  employee_advance: 'سلفة موظف',
   customer_reward_payout: 'صرف عمولة عميل',
 }
 
@@ -166,6 +168,12 @@ export function ReviewExpenseDetailPage() {
                 <div>
                   <dt className="text-xs text-on-surface-variant">الموظف</dt>
                   <dd>{expense.employee.name}</dd>
+                </div>
+              )}
+              {expense.expense_type === 'employee_advance' && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-on-surface-variant">خصم الراتب</dt>
+                  <dd>يُخصم المبلغ بالكامل من راتب آخر الشهر</dd>
                 </div>
               )}
               <div className="sm:col-span-2">

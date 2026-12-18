@@ -17,6 +17,7 @@ import {
   firstDueStatus,
   getCurrentInstallment,
   previewExcessAllocation,
+  remainingOverdueAfterCollection,
   rowRemaining,
   tierSortOrder,
   type InstallmentCollectionRow,
@@ -73,6 +74,104 @@ describe('collectionHelpers', () => {
       { installmentId: 1, sequence: 1, amount: 100, remainingAfter: 0 },
       { installmentId: 2, sequence: 2, amount: 150, remainingAfter: 50 },
     ])
+  })
+
+  it('keeps later overdue installments when the amount covers only the current one', () => {
+    const selected = makeRow({
+      id: 1,
+      sales_invoice_id: 10,
+      sequence: 1,
+      due_date: '2026-10-01',
+      status: 'overdue',
+      total_due: 112.5,
+      remaining: 112.5,
+    })
+    const later = makeRow({
+      id: 2,
+      sales_invoice_id: 10,
+      sequence: 2,
+      due_date: '2026-10-15',
+      status: 'overdue',
+      total_due: 425,
+      remaining: 425,
+    })
+
+    expect(
+      remainingOverdueAfterCollection(selected, 112.5, [selected, later], '2026-12-18').map((row) => row.id),
+    ).toEqual([2])
+  })
+
+  it('clears every overdue installment when the amount covers them after excess allocation', () => {
+    const selected = makeRow({
+      id: 1,
+      sales_invoice_id: 10,
+      sequence: 1,
+      due_date: '2026-10-01',
+      status: 'overdue',
+      total_due: 100,
+      remaining: 100,
+    })
+    const later = makeRow({
+      id: 2,
+      sales_invoice_id: 10,
+      sequence: 2,
+      due_date: '2026-11-01',
+      status: 'overdue',
+      total_due: 200,
+      remaining: 200,
+    })
+
+    expect(remainingOverdueAfterCollection(selected, 300, [selected, later], '2026-12-18')).toEqual([])
+  })
+
+  it('keeps a following overdue installment that is only partly covered', () => {
+    const selected = makeRow({
+      id: 1,
+      sales_invoice_id: 10,
+      sequence: 1,
+      due_date: '2026-10-01',
+      status: 'overdue',
+      total_due: 100,
+      remaining: 100,
+    })
+    const partial = makeRow({
+      id: 2,
+      sales_invoice_id: 10,
+      sequence: 2,
+      due_date: '2026-10-15',
+      status: 'overdue',
+      total_due: 200,
+      remaining: 200,
+    })
+
+    expect(
+      remainingOverdueAfterCollection(selected, 150, [selected, partial], '2026-12-18').map((row) => row.id),
+    ).toEqual([2])
+  })
+
+  it('ignores future installments and keeps the current installment when it stays overdue', () => {
+    const selected = makeRow({
+      id: 1,
+      sales_invoice_id: 10,
+      sequence: 1,
+      due_date: '2026-10-01',
+      status: 'overdue',
+      total_due: 100,
+      remaining: 100,
+    })
+    const future = makeRow({
+      id: 2,
+      sales_invoice_id: 10,
+      sequence: 2,
+      due_date: '2027-01-01',
+      status: 'pending',
+      total_due: 200,
+      remaining: 200,
+    })
+
+    expect(
+      remainingOverdueAfterCollection(selected, 40, [selected, future], '2026-12-18').map((row) => row.id),
+    ).toEqual([1])
   })
 
   it('picks the earliest unpaid due date and skips paid or suspended installments', () => {

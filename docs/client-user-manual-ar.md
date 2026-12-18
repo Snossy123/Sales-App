@@ -376,7 +376,7 @@
 - **تحصيل الأقساط (`/installments`):** مدير النظام ومدير الإدارة ومدير الفرع يختارون أكثر من محصل من فلتر «المحصل»، بما في ذلك «غير معيَّن»؛ وتركه فارغًا يعرض كل المحصلين. موظف التحصيل لا يرى هذا الفلتر، والقائمة وأرقام الفرع تقتصر على العقود المعيّنة له والعقود غير المعيّنة لأي محصل.
 - **خطة وبنود الأقساط (`InstallmentPlan`, `InstallmentItem`, `InstallmentReconciliation`):**
   - التحصيل: إلزامي `installment_item_id`, `amount` (>=0.01). اختياري/شرطي: `payment_method` (`cash, bank_transfer, card, wallet, instapay, distributor_balance`), `distributor_balance_amount` (>=0), `collection_payment_account_id`, `sender_transfer_number` (max:50), `apply_excess_to_following`, `clear_collection_action`, `collection_reminder_at`, `collection_notes` (max:2000 مع التأجيل).
-  - عند تأجيل باقي الأقساط المتأخرة أثناء التحصيل، تظهر خانة ملاحظات اختيارية. تُحفظ الملاحظة على العقد والأقساط غير المدفوعة وفي سجل المتابعة؛ وعند تركها فارغة يظهر النص الافتراضي في سجل المتابعة.
+  - ميعاد تأجيل باقي الأقساط المتأخرة يُطلب أثناء التحصيل فقط إذا بقي بعد المبلغ قسط متأخر عليه رصيد. إذا غطى المبلغ كل الأقساط المتأخرة، بما فيها توزيع الزيادة على الأقساط التالية، لا تظهر الخانة ولا يُرسل تاريخ. عند ظهور التأجيل، تظهر خانة ملاحظات اختيارية. تُحفظ الملاحظة على العقد والأقساط غير المدفوعة وفي سجل المتابعة؛ وعند تركها فارغة يظهر النص الافتراضي في سجل المتابعة.
   - التعليق (`suspend`): إلزامي `branch_id`, `collection_reminder_at` (`after:now`)؛ وشرطي: `suspend_mode` (`not_installed|receive_device|vehicle_impounded`), `resume_from_date` (`>= today` مع `vehicle_impounded`), `serial_code` (مع `receive_device`).
   - الترحيل (`defer`): `new_first_due_date` (`>= today`) للعقود المتأخرة فقط (`"ترحيل الأقساط متاح للعقود المتأخرة فقط."`).
   - متابعة التحصيل: `new_payment_date` يجب أن يساوي **اليوم الحالي فقط** (`"ميعاد الدفع الجديد يجب أن يكون خلال اليوم الحالي فقط."`)؛ `postponed` يجب أن يكون **بعد اليوم** (`"ميعاد التأجيل يجب أن يكون بعد اليوم (غدًا أو لاحقًا)."`).
@@ -387,8 +387,9 @@
   - إلزامي: `payment_method` (`wallet|instapay|bank_transfer`), `beneficiary_name` (max:150).
   - شرطي متعاكس (`prohibitedIf`): لـ `wallet`/`instapay` ← `phone` إجباري و `account_number`/`bank_name` ممنوعان؛ لـ `bank_transfer` ← `account_number`/`bank_name` إجباريان و `phone` ممنوع. اختياري: `amount_limit` (>=0.01).
 - **المصروفات (`ExpenseRequest` — `EXP-000001`) ومديونيات الموظفين (`EmployeeDebt`):**
-  - إلزامي: `branch_id`, `expense_type` (`operating|petty_cash|distributor_payout|employee_payout|customer_reward_payout`), `amount` (>=0.01).
-  - شرطي: `petty_cash` يوجب `notes` (`"الملاحظة إلزامية للمصروف النثري."`)؛ `employee_payout` يوجب `employee_id` و `notes` (`"يجب ذكر سبب المديونية."`)؛ `operating`/`distributor_payout` يوجب `distributor_id` مع منع الصرف إن كان للموزع أقساط متأخرة كعميل (`"الموزع لديه أقساط متأخرة كعميل."`)؛ `customer_reward_payout` يوجب `customer_id` ويعرض الرصيد الصالح. خيار **السحب من رصيد العميل؟** يمنع مبلغاً أكبر من الرصيد، والخصم يتم عند اعتماد المصروف فقط.
+  - إلزامي: `branch_id`, `expense_type` (`operating|petty_cash|distributor_payout|employee_payout|employee_advance|customer_reward_payout`), `amount` (>=0.01).
+  - شرطي: `petty_cash` يوجب `notes` (`"الملاحظة إلزامية للمصروف النثري."`)؛ `employee_payout` يوجب `employee_id` ولا ينشئ سلفة أو خصم راتب؛ `employee_advance` يوجب `employee_id` و `notes` (`"يجب ذكر سبب السلفة."`) وينشئ `EmployeeDebt` بخصم يساوي المبلغ كاملاً من راتب آخر الشهر؛ `operating`/`distributor_payout` يوجب `distributor_id` مع منع الصرف إن كان للموزع أقساط متأخرة كعميل (`"الموزع لديه أقساط متأخرة كعميل."`)؛ `customer_reward_payout` يوجب `customer_id` ويعرض الرصيد الصالح. خيار **السحب من رصيد العميل؟** يمنع مبلغاً أكبر من الرصيد، والخصم يتم عند اعتماد المصروف فقط.
+  - سلفة المصروف مبلغ يومي صغير (مثل الأكل) يُخصم بالكامل آخر الشهر، وتظهر في قائمة المصروفات وفي تبويب السلف. سلفة الموارد البشرية عبر `POST /hrm/debts` تبقى بقسط شهري مستقل ولا تنشئ مصروفاً.
   - منع تكرار عمولة نفس العقد: `"تم تسجيل عمولة من نفس النوع على أحد العقود المختارة بالفعل. لا يمكن صرفها مرة أخرى."`.
 - **تقييم العملاء (`ServiceEvaluationQuestion/Request`):** سؤال `question_ar` (max:500), `answer_type` (`text|rating|yes_no`)؛ تقييم `overall_rating` (1..5), `status` (`pending|completed|unreachable`).
 - **البيان اليومي للفرع (`DailyBranchReport`):** فريد لكل `(organization_id, branch_id, report_date)` (يعمل بآلية Upsert).
@@ -459,15 +460,15 @@
   - **شرائح العرض (`displayTier`) مرتبة بالأولوية:** `overdue` (0) → `grace` (1) → `upcoming` (2) → `paid` (3) → `suspended` (4).
 - **`CollectionStatus` (متابعة التحصيل):** `responded` (تم الرد)، `postponed` (تأجيلات)، `new_payment_date` (مواعيد جديدة للدفع)، `no_answer` (لم يتم الرد). تنتهي صلاحية التذكيرات و `no_answer` تلقائياً بانتهاء اليوم عبر `ExpireCollectionRemindersService`.
 - **`InstallmentReconciliation.status`:** `open` ← `closed`. أثناء `open` يُمنع التحصيل والاسترداد على القسط.
-- **`CollectionReviewStatus` (`sales_invoices.collection_review_status`):** أي تحصيل أو تسجيل دفعة يعيدها إلى `pending` ← تأكيد المراجع ينقلها إلى `reviewed`.
+- **`CollectionReviewStatus` (`sales_invoices.collection_review_status`):** أي تحصيل أو تسجيل دفعة يعيدها إلى `pending` ← تأكيد المراجع ينقلها إلى `reviewed`. متابعة **لم يتم الرد** (`no_answer`) و**مواعيد لم يتم الرد** لا تدخل طابور مراجعة التحصيلات (`/review/collections`) ولا تحتاج تأكيد مراجعة، حتى لو كان للعقد موعد في نفس اليوم. التحصيل وباقي المتابعات وإجراءات التحصيل تبقى في الطابور.
 - **`PaymentTransactionStatus`:** `active` ← `refunded` (عند استرداد كامل المبلغ) أو `voided` (عند حذف العقد الكامل). الاسترداد الجزئي يبقي الحالة `active` مع زيادة `refunded_amount`.
 - **`PaymentSource`:** `installment`, `external`, `down_payment`, `pos_cash`, `transportation_fee`, `distributor_balance`, `contract_disbursement`, `verification`.
 - **`CustomerCollectionActionType`:** `device_disable_note`, `whatsapp_warning`, `portal_login_disabled` وإلغاؤها: `device_disable_note_cancelled`, `whatsapp_warning_cancelled`, `portal_login_enabled`.
 
 ### 5.5 دورة حياة المصروفات ومديونيات الموظفين والتقييمات (`Expenses`, `EmployeeDebt`, `Evaluations`)
 - **`ExpenseRequestStatus`:** `draft` / `pending` ← `paid` (عند الاعتماد عبر `ApproveExpenseRequestAction`) أو `rejected` (عند الرفض).
-  - *حالة خاصة فعلية:* عند التقديم (`Submit`) يُعيّن `paid_at = now()` ويُنفذ الأثر المالي/المديونية فوراً مع بقاء `status = pending`؛ وعند التعديل (`Update`) تعود الحالة إلى `pending`.
-  - **تسوية الأثر:** يُمنع تعديل المصروف بعد اعتماده. عند تعديل إسناد عمولة معلّقة، يستعيد النظام الإسناد والعدّادات السابقة قبل تطبيق التغيير. وعند الرفض، يُلغى تسجيل الصرف ويُعكس إسناد العقود أو تُزال المديونية غير المستخدمة، بحسب نوع المصروف.
+  - *حالة خاصة فعلية:* عند التقديم (`Submit`) يُعيّن `paid_at = now()` ويُنفذ الأثر المالي فوراً مع بقاء `status = pending`؛ سلفة الموظف (`employee_advance`) تنشئ `EmployeeDebt` عند التقديم. وعند التعديل (`Update`) تعود الحالة إلى `pending`.
+  - **تسوية الأثر:** يُمنع تعديل المصروف بعد اعتماده. عند تعديل إسناد عمولة معلّقة، يستعيد النظام الإسناد والعدّادات السابقة قبل تطبيق التغيير. وعند الرفض، يُلغى تسجيل الصرف ويُعكس إسناد العقود أو تُزال سلفة الموظف غير المستخدمة، بحسب نوع المصروف.
   - **حالات تتطلب تسوية مسبقة:** يُرفض عكس عمولة قديمة تفتقر إلى بيانات الإسناد الأصلي، أو إلغاء مديونية مرتبطة بخصم راتب، إلى حين مراجعة البيانات المرتبطة.
 - **`EmployeeDebtStatus`:** `active` ← `settled` (عند وصول `remaining_balance <= 0.009` بعد صرف الراتب).
 - **`ServiceEvaluationRequest.status`:** `pending` ← `completed` | `unreachable` (نهائية — يُمنع إعادة التسجيل بعد الخروج من `pending`).
@@ -528,10 +529,10 @@
 
 ### 6.4 مسار التحصيل والأقساط والمدفوعات والمراجعة والمصروفات
 1. **التحصيل (`CollectInstallmentAction` / `CollectExternalInstallmentAction`):**
-   - قفل السجلات (`lockForUpdate`) ← فحص التعليق والتصالح وإجراءات التحصيل النشطة (إن وُجدت بلا `clear_collection_action = true` يُرفض بـ HTTP `409`؛ ومعه تُحذف الإجراءات وتُفعل البوابة) ← توزيع المبلغ على القسط المختار ثم الأقساط التالية (عند تفعيل `apply_excess_to_following`) ← اقتطاع رصيد الموزع أولاً ثم النقدي/التحويل ← تطبيق الأصل ثم غرامة التأخير ← تحديث حساب التحصيل والفاتورة ← إلزام `collection_reminder_at` (`> today`) إن بقيت أقساط متأخرة ← إطلاق `PaymentStatusUpdated` (ترحيل محاسبي) + سجل تدقيق + واتساب `installment_paid` + وضع `collection_review_status = pending`.
+   - قفل السجلات (`lockForUpdate`) ← فحص التعليق والتصالح وإجراءات التحصيل النشطة (إن وُجدت بلا `clear_collection_action = true` يُرفض بـ HTTP `409`؛ ومعه تُحذف الإجراءات وتُفعل البوابة) ← توزيع المبلغ على القسط المختار ثم الأقساط التالية (عند تفعيل `apply_excess_to_following`) ← اقتطاع رصيد الموزع أولاً ثم النقدي/التحويل ← تطبيق الأصل ثم غرامة التأخير ← تحديث حساب التحصيل والفاتورة ← إلزام `collection_reminder_at` (`> today`) إن بقيت أقساط متأخرة ← إطلاق `PaymentStatusUpdated` (ترحيل محاسبي) + سجل تدقيق + واتساب `installment_paid` + وضع `collection_review_status = pending`. في **مراجعة التحصيلات** لا تُعرض عقود يوم النشاط إذا كان نشاطها فقط **لم يتم الرد** أو **مواعيد لم يتم الرد**؛ هذان الإجراءان لا يحتاجان تأكيد مراجعة.
 2. **الاسترداد (`RefundPaymentAction`) والإلغاء (`Void`):** إنشاء سند سالب (`refund_of_id`) ← تحديث `refunded_amount` وحالة السند ← عكس القسط وحساب التحصيل ورصيد الموزع والفاتورة ← ترحيل قيد محاسبي عكسي (`sell_payment_refund`) + سجل تدقيق.
 3. **إتمام مهمة الدعم الفني (`SupportTaskService`):** إلزام `executed_at` ← تفعيل/إعادة جدولة أقساط العقد من `executed_at + interval` (يُمنع إذا كان أي قسط مدفوعاً) ← إنشاء طلب تقييم خدمة (`ServiceEvaluationRequest`) ← لمهام التركيب: صرف الأجهزة المعلّمة `customer_received` بـ `CustodyVoucher`، تطبيق عمولة التركيب للفني/الموزع (تُخصم أولاً من أقدم قسط غير مدفوع له والمتبقي لرصيد عمولته)، وتحويل `ReferralLead` من `installation_scheduled` إلى `installed`. عند هذا التحول تُحتسب مكافأة العرض المرتبط بالترشيح مرة واحدة للعميل المُرشِّح.
-4. **المصروفات (`Expenses`):** عند التقديم (`Submit`) يُعيّن `paid_at` ويُنفّذ ربط عقود الموزع أو إنشاء `EmployeeDebt` فوراً مع بقاء `status = pending` ← عند الاعتماد يتحول لـ `paid` ← صرف عمولة العميل مع خيار السحب من الرصيد يخصم الرصيد عند الاعتماد فقط ← عند صرف راتب الموظف (`paid`) يُخصم القسط المحدد من `EmployeeDebt.remaining_balance` حتى يتحول إلى `settled`.
+4. **المصروفات (`Expenses`):** عند التقديم (`Submit`) يُعيّن `paid_at` ويُنفّذ ربط عقود الموزع فوراً مع بقاء `status = pending` ← سلفة الموظف (`employee_advance`) تنشئ `EmployeeDebt` ويُخصم مبلغها كاملاً من راتب آخر الشهر ← صرف عمولة الموظف لا ينشئ سلفة ← عند الاعتماد يتحول لـ `paid` ← صرف عمولة العميل مع خيار السحب من الرصيد يخصم الرصيد عند الاعتماد فقط ← عند صرف راتب الموظف (`paid`) يُخصم القسط المحدد من `EmployeeDebt.remaining_balance` حتى يتحول إلى `settled`.
 
 ### 6.5 مسار المحاسبة و HRM و CRM والبوابة
 - **المحاسبة:** تهيئة الـ 20 حساباً افتراضياً ← توليد 4 حسابات لكل فرع وضبط `accounting_default_map` ← الترحيل التلقائي عند إنشاء/تعديل فاتورة (`sell`)، الدفع (`sell_payment` مع توجيه ذكي لحساب التحصيل المربوط)، والاسترداد (`sell_payment_refund`).
@@ -659,7 +660,7 @@
   - محاولة إلغاء عقد بعد تنفيذ التركيب ← `422` (يجب استخدام الاسترجاع).
   - محاولة إعادة جدولة أقساط عند إتمام مهمة تركيب مع وجود قسط مدفوع ← `422`.
   - محاولة تحصيل قسط مع وجود إجراء تحصيل نشط دون `clear_collection_action = true` ← HTTP `409` (`collection_action_active`).
-  - محاولة تعديل/حذف مصروف مديونية موظف بعد خصم جزء منه في الراتب ← `422`.
+  - محاولة تعديل/حذف مصروف سلفة موظف بعد خصم جزء منه في الراتب ← `422`.
   - محاولة التراجع عن نقل ملكية أقدم بعد حدوث نقل ملكية أحدث على نفس الجهاز ← `422`.
   - محاولة إرسال رسالة دردشة لنفسك أو حركة جهاز لنفسك ← `422`.
 

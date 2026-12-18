@@ -17,6 +17,7 @@ import {
   collectionStatusOptions,
   hasCollectionFollowUpDraft,
   previewExcessAllocation,
+  remainingOverdueAfterCollection,
   rowAllowsReconciliation,
   type InstallmentCollectionRow,
 } from '../../lib/collectionHelpers'
@@ -264,16 +265,10 @@ export function InstallmentCollectionPanel({
   const orgTz = useOrgSettingsStore.getState().general?.timezone || 'Africa/Cairo'
   const todayKey = todayDateKey(orgTz)
   const tomorrowKey = tomorrowReminderDatetime(orgTz).slice(0, 10)
-  const otherOverdueRows = contractRows.filter(
-    (r) =>
-      r.id !== selected.id &&
-      r.status !== 'paid' &&
-      !r.is_suspended &&
-      (r.status === 'overdue' || String(r.due_date).slice(0, 10) < todayKey),
-  )
-  const hasOtherOverdue = otherOverdueRows.length > 0 && Boolean(onPostponeReminderAtChange)
+  const remainingOverdueRows = remainingOverdueAfterCollection(selected, amount, contractRows, todayKey)
+  const requiresPostponeReminder = remainingOverdueRows.length > 0 && Boolean(onPostponeReminderAtChange)
   const postponeDate = postponeReminderAt ? postponeReminderAt.slice(0, 10) : ''
-  const postponeReminderError = !hasOtherOverdue
+  const postponeReminderError = !requiresPostponeReminder
     ? null
     : !postponeReminderAt
       ? 'حدد ميعاد تأجيل لباقي الأقساط المتأخرة.'
@@ -570,10 +565,10 @@ export function InstallmentCollectionPanel({
             </div>
           )}
 
-          {hasOtherOverdue && onPostponeReminderAtChange && (
+          {requiresPostponeReminder && onPostponeReminderAtChange && (
             <div className="space-y-xs rounded-lg border border-outline-variant bg-surface-container-high p-sm">
               <label className="block text-xs font-medium text-on-surface">
-                ميعاد تأجيل باقي الأقساط المتأخرة ({otherOverdueRows.length} قسط)
+                ميعاد تأجيل باقي الأقساط المتأخرة ({remainingOverdueRows.length} قسط)
               </label>
               <DateTimeInput12h
                 value={postponeReminderAt}

@@ -35,6 +35,7 @@ const TYPE_LABELS: Record<string, string> = {
   petty_cash: 'نثرية',
   distributor_payout: 'صرف عمولة',
   employee_payout: 'صرف عمولة الموظف / نسبة تركيب خارجي',
+  employee_advance: 'سلفة موظف',
   customer_reward_payout: 'صرف عمولة عميل',
 }
 

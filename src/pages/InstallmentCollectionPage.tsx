@@ -35,9 +35,12 @@ import {
   collectorFilterValues,
   collectionStatusLabels,
   collectionStatusFilterOptions,
+  remainingOverdueAfterCollection,
   type ContractTierFilter,
   type InstallmentCollectionRow,
 } from '../lib/collectionHelpers'
+import { todayDateKey } from '../lib/datetime12h'
+import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import {
   installmentStatusOptions,
   normalizeInstallmentItem,
@@ -839,7 +842,14 @@ export function InstallmentCollectionPage() {
       if (distributorBalanceAmount > 0) {
         payload.distributor_balance_amount = distributorBalanceAmount
       }
-      if (postponeReminderAt) {
+      const orgTz = useOrgSettingsStore.getState().general?.timezone || 'Africa/Cairo'
+      const stillOverdue = remainingOverdueAfterCollection(
+        selected,
+        amount,
+        selectedContractRows,
+        todayDateKey(orgTz),
+      )
+      if (postponeReminderAt && stillOverdue.length > 0) {
         payload.collection_reminder_at = postponeReminderAt
         if (postponeNotes.trim()) {
           payload.collection_notes = postponeNotes.trim()

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
+import { LogoLoader } from '../../components/LogoLoader'
 
 const apiBaseUrl = import.meta.env.VITE_API_URL?.trim() || '/api/v1'
 
@@ -186,7 +187,7 @@ export function CustomerPublicProfilePage() {
     return (
       <div dir="rtl" className="flex min-h-screen items-center justify-center bg-surface p-md">
         <div className="flex flex-col items-center gap-sm text-on-surface-variant">
-          <Icon name="progress_activity" size={36} className="animate-spin text-primary" />
+          <LogoLoader />
           <p className="text-sm font-medium">جاري تحميل ملف العميل...</p>
         </div>
       </div>

@@ -1,0 +1,44 @@
+.logo-loader {
+  display: block;
+  background: transparent;
+  overflow: visible;
+}
+
+.logo-loader-reveal {
+  animation: logo-loader-reveal 1.6s ease-in-out infinite;
+}
+
+@keyframes logo-loader-reveal {
+  0% {
+    y: 611px;
+    height: 0px;
+    opacity: 1;
+  }
+
+  72% {
+    y: 0px;
+    height: 611px;
+    opacity: 1;
+  }
+
+  84% {
+    y: 0px;
+    height: 611px;
+    opacity: 1;
+  }
+
+  100% {
+    y: 0px;
+    height: 611px;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-loader-reveal {
+    animation: none;
+    y: 0px;
+    height: 611px;
+    opacity: 1;
+  }
+}
