@@ -54,10 +54,10 @@ export function filterContracts(
   }
 
   if (statusFilter === 'confirmed') {
-    return invoices.filter((invoice) => invoice.status === 'confirmed')
+    return invoices.filter((invoice) => invoice.status === 'confirmed' && invoice.review_status === 'approved')
   }
 
-  return invoices.filter((invoice) => invoice.status !== 'confirmed')
+  return invoices.filter((invoice) => invoice.status !== 'confirmed' || invoice.review_status !== 'approved')
 }
 
 export function formatPaymentTerm(term: string): string {

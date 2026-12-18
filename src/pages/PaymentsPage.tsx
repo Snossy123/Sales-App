@@ -32,6 +32,8 @@ export interface PaymentTransactionRow {
 
 interface PaymentsListResponse extends PaginatedResponse<PaymentTransactionRow> {
   total_amount?: string | number
+  total_expenses?: string | number
+  net_amount?: string | number
 }
 
 type PaymentPeriod = 'day' | 'week' | 'month' | 'year' | 'custom'
@@ -144,6 +146,8 @@ export function PaymentsPage() {
 
   const rows = paymentsQuery.data?.data ?? []
   const totalAmount = Number(paymentsQuery.data?.total_amount ?? 0)
+  const totalExpenses = Number(paymentsQuery.data?.total_expenses ?? 0)
+  const netAmount = Number(paymentsQuery.data?.net_amount ?? totalAmount - totalExpenses)
   const onePercentAmount = Math.round(totalAmount * 0.01 * 100) / 100
   const hasFilters =
     Boolean(search.trim()) ||
@@ -310,11 +314,22 @@ export function PaymentsPage() {
       />
 
       {customReady && paymentsQuery.data ? (
-        <div className={`mb-md grid gap-sm ${canSeeOnePercent ? 'max-w-2xl sm:grid-cols-2' : 'max-w-sm'}`}>
+        <div className={`mb-md grid gap-sm sm:grid-cols-2 ${canSeeOnePercent ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
           <KpiCard
             label="إجمالي المدفوعات"
             value={`${formatMoney(totalAmount)} ج.م`}
             icon="payments"
+          />
+          <KpiCard
+            label="إجمالي المصروفات"
+            value={`${formatMoney(totalExpenses)} ج.م`}
+            icon="account_balance_wallet"
+          />
+          <KpiCard
+            label="الصافي"
+            value={`${formatMoney(netAmount)} ج.م`}
+            icon="account_balance"
+            alert={netAmount < 0}
           />
           {canSeeOnePercent && (
             <KpiCard

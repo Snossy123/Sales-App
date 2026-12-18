@@ -397,9 +397,14 @@ export function buildInstallmentRows(
     const fixed = plan.installment_amount != null ? Number(plan.installment_amount) : null
     const perInstallment =
       fixed ?? Math.floor((financed / plan.installment_count) * 100) / 100
+    let remainingCents = Math.round(financed * 100)
     for (let i = 0; i < Math.min(plan.installment_count, count); i++) {
+      const amountCents = i === plan.installment_count - 1
+        ? remainingCents
+        : Math.min(Math.round(perInstallment * 100), remainingCents)
+      remainingCents -= amountCents
       rows[i] = {
-        amount: fmtContractMoney(perInstallment),
+        amount: fmtContractMoney(amountCents / 100),
         due: computeInstallmentDueDate(plan, i, invoice?.invoice_date),
         paid: '',
       }

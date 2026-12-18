@@ -104,7 +104,7 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                 summary={
                   [
                     showInvoiceStatusBadge(statusFilter) && invoice.status
-                      ? invoiceStatusLabel(String(invoice.status))
+                      ? invoiceStatusLabel(invoice.review_status === 'rejected' ? 'rejected' : invoice.status === 'confirmed' && invoice.review_status !== 'approved' ? 'pending_review' : String(invoice.status))
                       : null,
                     saleBranch ? `فرع البيع: ${saleBranch}` : null,
                     actionBranch && actionBranch !== saleBranch ? `فرع التنفيذ: ${actionBranch}` : null,

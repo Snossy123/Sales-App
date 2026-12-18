@@ -513,6 +513,10 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
           ) / 100
         : 0
   const scheduleCount = Number(plan?.installment_count ?? 0)
+  const financedForPrint = Number(line?.line_total ?? invoice.total ?? 0) - downPaymentDisplay
+  const lastInstallmentAmount = plan?.items?.length
+    ? Number(plan.items[plan.items.length - 1].amount)
+    : Math.max(0, Math.round((financedForPrint - installmentAmount * Math.max(0, scheduleCount - 1)) * 100) / 100)
   const scheduleUnit = plan?.interval_type === 'weekly' ? 'أسبوع' : 'شهر'
   const installmentIntervalLabel =
     plan?.interval_type === 'weekly' ? 'قسط اسبوعي' : 'قسط شهري'
@@ -520,7 +524,7 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
     scheduleCount > 0 ? `${scheduleCount} ${scheduleUnit}` : ''
   const scheduleLabel =
     isInstallment && scheduleCount > 0
-      ? `${fmtContractMoney(installmentAmount, false)} لمدة ${scheduleCount} ${scheduleUnit}`
+      ? `${fmtContractMoney(installmentAmount, false)} لمدة ${scheduleCount} ${scheduleUnit}${lastInstallmentAmount !== installmentAmount ? `، والأخير ${fmtContractMoney(lastInstallmentAmount, false)}` : ''}`
       : ''
   const renewalInstallments = Array.from({ length: 4 }, (_, index) => {
     const item = plan?.items?.[index]

@@ -60,6 +60,20 @@ describe('installment table sizing', () => {
     expect(row?.paid).toBe('15/10/2026')
   })
 
+  it('caps the last estimated installment at the financed balance', () => {
+    const plan: InstallmentPlan = {
+      id: 12,
+      sales_invoice_line_id: 1,
+      down_payment: 2100,
+      installment_count: 5,
+      installment_amount: 1350,
+      items: [],
+    }
+    const line = makeLine(1, 8100, 'installment', plan)
+    const rows = buildInstallmentRows(line, makeInvoice([line]))
+    expect(rows.map((row) => row.amount)).toEqual(['1,350 ج', '1,350 ج', '1,350 ج', '1,350 ج', '600 ج'])
+  })
+
   it('resolveInstallmentPaidAt falls back to payment_transactions when paid_at is null', () => {
     const item = makeItem(101, 2000, 2000)
     item.paid_at = null

@@ -822,6 +822,8 @@ export function InstallmentCollectionPage() {
   })
 
   const refreshCollectionLists = () => refreshCollectionData(queryClient)
+  const collectionAttempt = useRef<string | null>(null)
+  useEffect(() => { collectionAttempt.current = null }, [selected?.id, amount, paymentMethod])
 
   const collectMutation = useMutation<{ id?: number; related_payment_ids?: number[] } | null | undefined, Error, { applyExcessToFollowing?: boolean; clearCollectionAction?: boolean } | void>({
     mutationFn: async (vars) => {
@@ -830,6 +832,7 @@ export function InstallmentCollectionPage() {
         installment_item_id: selected.id,
         amount,
         payment_method: paymentMethod,
+        idempotency_key: collectionAttempt.current ??= crypto.randomUUID(),
       }
       if (transferMethods.includes(paymentMethod)) {
         payload.collection_payment_account_id = accountId || undefined
@@ -868,6 +871,7 @@ export function InstallmentCollectionPage() {
       }
     },
     onSuccess: async () => {
+      collectionAttempt.current = null
       setCollectionActionPrompt(null)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['collection-actions-summary'] }),
