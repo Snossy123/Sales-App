@@ -117,7 +117,7 @@ function emptyMovementRows(): DailyReportMovementRow[] {
   return Array.from({ length: MOVEMENT_LINE_COUNT }, () => ({ description: '' }))
 }
 
-export function createEmptyDailyReportForm(date = new Date().toISOString().split('T')[0]): DailyBranchReportFormState {
+export function createEmptyDailyReportForm(date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date())): DailyBranchReportFormState {
   return {
     report_date: date,
     total_amount: 0,

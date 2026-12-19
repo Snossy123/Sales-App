@@ -38,6 +38,7 @@ import { BranchStockTickerBar } from '../components/BranchStockTickerBar'
 import { SyncStatusIndicator } from '../components/SyncStatusIndicator'
 import { ContentLoader } from '../components/ContentLoader'
 import { GlobalSearchBox } from '../components/GlobalSearchBox'
+import { AppVersion } from '../components/AppVersion'
 import { FontSizeControl } from '../components/FontSizeControl'
 import { IncompleteProceduresBanner } from '../components/IncompleteProceduresBanner'
 import {
@@ -578,6 +579,7 @@ export function AppShell() {
           <ContentLoader />
         </div>
         <div className={printLayout ? 'hidden' : 'print:hidden'}>
+          <AppVersion />
           <MobileBottomNav user={user} enabledModules={enabledModules} />
         </div>
       </main>

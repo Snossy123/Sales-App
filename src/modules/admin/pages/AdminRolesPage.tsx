@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getErrorMessage } from '../../../api/client'
 import { api } from '../../../api/client'
 import type { AdminRole } from '../../../api/types'
 import { AsyncState } from '../../../components/AsyncState'
@@ -12,9 +13,17 @@ import { isSuperAdmin } from '../../../lib/access'
 
 export function AdminRolesPage() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const orgWide = isSuperAdmin(user)
   const canManageAdminOverride = user?.data_scope === 'administration'
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await api.delete(`/admin/roles/${id}`)
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'roles'] }),
+  })
 
   const rolesQuery = useQuery({
     queryKey: ['admin', 'roles'],
@@ -26,6 +35,9 @@ export function AdminRolesPage() {
 
   return (
     <div>
+      {deleteMutation.isError && (
+        <p className="mb-sm text-sm text-error">{getErrorMessage(deleteMutation.error)}</p>
+      )}
       <PageHeader
         title="الأدوار والصلاحيات"
         subtitle={
@@ -78,13 +90,29 @@ export function AdminRolesPage() {
                 const readOnly = !orgWide && !canManageAdminOverride && isProtectedRoleSlug(row.name)
                 const adminOverride = !orgWide && canManageAdminOverride && isProtectedRoleSlug(row.name)
                 return (
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/admin/roles/${row.id}/permissions`)}
-                    className="text-xs font-medium text-primary hover:underline"
-                  >
-                    {readOnly ? 'عرض الصلاحيات' : adminOverride ? 'تعديل صلاحيات الإدارة' : 'تعديل الصلاحيات'}
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/admin/roles/${row.id}/permissions`)}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      {readOnly ? 'عرض الصلاحيات' : adminOverride ? 'تعديل صلاحيات الإدارة' : 'تعديل الصلاحيات'}
+                    </button>
+                    {orgWide && !isProtectedRoleSlug(row.name) && (
+                      <button
+                        type="button"
+                        className="text-xs font-medium text-error hover:underline"
+                        disabled={deleteMutation.isPending}
+                        onClick={() => {
+                          if (window.confirm('حذف هذا الدور إن لم يكن مسنداً لمستخدمين؟')) {
+                            deleteMutation.mutate(row.id)
+                          }
+                        }}
+                      >
+                        حذف
+                      </button>
+                    )}
+                  </div>
                 )
               },
             },

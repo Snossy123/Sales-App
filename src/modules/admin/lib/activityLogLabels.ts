@@ -15,6 +15,17 @@ const DESCRIPTIONS: Record<string, string> = {
   customer_deleted: 'تم حذف عميل',
   invoice_approved: 'تم اعتماد عقد',
   invoice_rejected: 'تم رفض عقد',
+  installment_reconciliation_opened: 'تم فتح تصالح قسط',
+  installment_reconciliation_closed: 'تم إغلاق تصالح قسط',
+  installment_overdue_days_reset: 'تم تصفير أيام التأخير وإعفاء الغرامة',
+  subscription_renewed: 'تم تجديد الاشتراك وتمديد تاريخ الانتهاء',
+  contract_case_opened: 'تم فتح مشكلة على العقد',
+  contract_support_completed: 'تم إكمال الدعم الفني',
+  contract_case_reverted: 'تم إرجاع حالة المشكلة واستئناف التحصيل',
+  contract_exchanged: 'تم استبدال جهاز العقد',
+  contract_returned: 'تم استرجاع العقد',
+  contract_deleted_transactions_voided: 'تم حذف العقد وإلغاء معاملاته',
+  contract_rejected_transactions_voided: 'تم رفض العقد وعكس معاملاته',
 }
 
 const LOG_NAMES: Record<string, string> = {
@@ -24,6 +35,7 @@ const LOG_NAMES: Record<string, string> = {
   crm: 'علاقات العملاء',
   hrm: 'موارد بشرية',
   accounting: 'محاسبة',
+  installments: 'أقساط',
 }
 
 export const ACTION_LABELS: Record<ActivityAction, string> = {

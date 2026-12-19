@@ -18,6 +18,8 @@ import {
   getCurrentInstallment,
   previewExcessAllocation,
   remainingOverdueAfterCollection,
+  collectionAmountError,
+  contractCollectableRemaining,
   rowRemaining,
   tierSortOrder,
   type InstallmentCollectionRow,
@@ -307,6 +309,31 @@ describe('collectionHelpers', () => {
       due_soon_contracts: 0,
       upcoming_contracts: 2,
     })
+  })
+
+  it('rejects zero, negative, and over-remaining collection amounts in Arabic', () => {
+    expect(collectionAmountError(0, 500)).toBe('مبلغ التحصيل يجب أن يكون أكبر من صفر.')
+    expect(collectionAmountError(-20, 500)).toBe('مبلغ التحصيل يجب أن يكون أكبر من صفر.')
+    expect(collectionAmountError(501, 500)).toBe('مبلغ التحصيل يتجاوز متبقي العقد.')
+    expect(collectionAmountError(250, 500)).toBeNull()
+  })
+
+  it('uses the unpaid contract remaining as the collection cap', () => {
+    const rows = [
+      makeRow({ id: 1, sales_invoice_id: 10, amount: 300, paid_amount: 50, total_due: 250 }),
+      makeRow({ id: 2, sales_invoice_id: 10, amount: 300, paid_amount: 0, total_due: 300 }),
+      makeRow({ id: 3, sales_invoice_id: 10, amount: 300, paid_amount: 300, status: 'paid', total_due: 0 }),
+    ]
+    expect(contractCollectableRemaining(rows)).toBe(550)
+  })
+
+  it('keeps fully suspended contracts reachable through a suspended filter', () => {
+    const rows = [
+      makeRow({ id: 1, sales_invoice_id: 10, status: 'pending', is_suspended: true }),
+      makeRow({ id: 2, sales_invoice_id: 20, status: 'pending', display_tier: 'overdue' }),
+    ]
+
+    expect(filterRowsByContractTier(rows, 'suspended').map((row) => row.id)).toEqual([1])
   })
 
   it('parks fully suspended contracts in the list but counts them as upcoming on the card', () => {

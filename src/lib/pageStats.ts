@@ -25,6 +25,7 @@ export interface BranchKpis {
 export interface InventoryKpis {
   totalAvailable: number
   totalPending: number
+  branchStock: number
 }
 
 export interface PageInsight {
@@ -216,9 +217,10 @@ export function computeInventoryKpis(rows: InventoryOverviewRow[]): InventoryKpi
       } else {
         acc.totalAvailable += inventoryRowAvailable(r)
       }
+      if (r.row_type === 'branch') acc.branchStock += r.quantity
       return acc
     },
-    { totalAvailable: 0, totalPending: 0 },
+    { totalAvailable: 0, totalPending: 0, branchStock: 0 },
   )
 }
 

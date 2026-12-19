@@ -15,11 +15,13 @@ import { EntityRowActions } from '../components/crud/EntityRowActions'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { getEntityCrudConfig } from '../lib/crud/entityCrudRegistry'
 import { type ApiPaginated, customerStatusOptions, paginatedMeta } from '../lib/sales'
-import { userCanCrud } from '../lib/access'
+import { userCanCrud, userHasPermission } from '../lib/access'
+import { maskNationalId, maskPhone } from '../lib/pii'
 import { getAdministrationScopeQueryKey, mergeAdministrationListParams } from '../lib/dataScope'
 import { useAuthStore } from '../stores/authStore'
 
 import { customerAllPhoneNumbers } from '../lib/customerForm'
+import { downloadAuthenticatedCsv } from '../lib/listExport'
 function customerGuarantorLabel(customer: Customer): string {
   const guarantor = customer.guarantors?.[0]
   if (!guarantor?.name?.trim()) return 'بدون ضامن'
@@ -30,6 +32,7 @@ export function CustomersPage() {
   const user = useAuthStore((s) => s.user)
   const listScopeKey = getAdministrationScopeQueryKey(user)
   const canCreate = userCanCrud(user, 'customers', 'add')
+  const canViewFullPii = userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)
@@ -74,15 +77,33 @@ export function CustomersPage() {
       title="العملاء"
       subtitle="إدارة بيانات العملاء والبحث السريع"
       actions={
-        canCreate ? (
-          <Link
-            to="/customers/add"
-            className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary"
+        <>
+          <button
+            type="button"
+            className="flex items-center gap-xs rounded-lg border border-outline-variant px-md py-sm text-sm font-medium"
+            onClick={() => {
+              const params: Record<string, string> = {}
+              const searchTerm = debouncedSearch.trim()
+              if (searchTerm) {
+                if (/^[\d+\s-]+$/.test(searchTerm)) params['filter[phone]'] = searchTerm.replace(/\s/g, '')
+                else params['filter[name]'] = searchTerm
+              }
+              if (statusFilter) params['filter[status]'] = statusFilter
+              void downloadAuthenticatedCsv('/customers/export', `customers-${new Date().toISOString().slice(0, 10)}.csv`, params)
+            }}
           >
-            <Icon name="person_add" size={18} />
-            عميل جديد
-          </Link>
-        ) : undefined
+            تصدير CSV
+          </button>
+          {canCreate ? (
+            <Link
+              to="/customers/add"
+              className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary"
+            >
+              <Icon name="person_add" size={18} />
+              عميل جديد
+            </Link>
+          ) : null}
+        </>
       }
       filters={
         <FilterBar
@@ -146,8 +167,8 @@ export function CustomersPage() {
                 return (
                   <div className="flex flex-col gap-0.5 text-xs tabular-nums" dir="ltr">
                     {phones.map((phone) => (
-                      <a key={phone} href={`tel:${phone}`} className="text-primary hover:underline">
-                        {phone}
+                      <a key={phone} href={canViewFullPii ? `tel:${phone}` : undefined} className="text-primary hover:underline">
+                        {canViewFullPii ? phone : maskPhone(phone)}
                       </a>
                     ))}
                   </div>
@@ -158,7 +179,7 @@ export function CustomersPage() {
               key: 'national_id',
               header: 'الرقم القومي',
               className: 'tabular-nums',
-              render: (row) => row.national_id?.trim() || '—',
+              render: (row) => canViewFullPii ? (row.national_id?.trim() || '—') : maskNationalId(row.national_id),
             },
             {
               key: 'address',

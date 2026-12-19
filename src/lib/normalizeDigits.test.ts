@@ -39,4 +39,10 @@ describe('normalizeDigits', () => {
     expect(parseLocalizedNumber('-')).toBe(0)
     expect(parseLocalizedNumber('.')).toBe(0)
   })
+
+  it('keeps a leading minus instead of turning a negative amount into a positive one', () => {
+    expect(stripNonLatinNumber('-100')).toBe('-100')
+    expect(stripNonLatinNumber('−100')).toBe('-100')
+    expect(parseLocalizedNumber('−٥٠')).toBe(-50)
+  })
 })

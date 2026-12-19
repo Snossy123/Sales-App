@@ -23,6 +23,18 @@ export async function listSupportTasks(filters: SupportTaskFilters = {}) {
   return data
 }
 
+export async function listSupportTaskComments(taskId: number) {
+  const { data } = await api.get<{ data: Array<{ id: number; body: string; created_at: string; author?: { name: string } }> }>(
+    `/support/tasks/${taskId}/comments`,
+  )
+  return data.data
+}
+
+export async function addSupportTaskComment(taskId: number, body: string) {
+  const { data } = await api.post(`/support/tasks/${taskId}/comments`, { body })
+  return data
+}
+
 export async function assignSupportTask(taskId: number, employeeId: number) {
   const { data } = await api.patch<SupportTask>(`/support/tasks/${taskId}/assign`, {
     employee_id: employeeId,

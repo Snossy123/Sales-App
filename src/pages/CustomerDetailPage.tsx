@@ -154,7 +154,7 @@ export function CustomerDetailPage() {
       const { data } = await api.get<Customer>(`/customers/${id}`, {
         params: {
           include:
-            'guarantors,distributorProfile,salesInvoices.lines.productUnit,salesInvoices.lines.installmentPlan.items,ownershipTransfersFrom,ownershipTransfersTo,referredCustomers,referralLeads',
+            'guarantors,distributorProfile,salesInvoices.lines.productUnit,salesInvoices.lines.installmentPlan.items,salesInvoices.installmentPlans.items,ownershipTransfersFrom,ownershipTransfersTo,referredCustomers,referralLeads',
           sales_invoice_status: 'all',
         },
       })

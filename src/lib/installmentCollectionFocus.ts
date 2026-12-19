@@ -8,6 +8,7 @@ const contractTiers = new Set<ContractTierFilter>([
   'due_soon',
   'upcoming',
   'open_reconciliation',
+  'suspended',
 ])
 
 export interface InstallmentCollectionFocus {

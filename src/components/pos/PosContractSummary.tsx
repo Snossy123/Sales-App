@@ -62,7 +62,7 @@ export function PosContractSummary({
   const submitLabel = submitPending ? 'جاري الحفظ...' : actionLabel
 
   return (
-    <aside className="flex flex-col gap-md lg:sticky lg:top-4 lg:self-start">
+    <aside className="min-w-0 max-w-full flex flex-col gap-md lg:sticky lg:top-4 lg:self-start">
       <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-sm">
         <div className="border-b border-outline-variant/60 px-sm py-sm sm:px-md">
           <h2 className="text-[16px] font-extrabold text-on-surface">ملخص التعاقد</h2>

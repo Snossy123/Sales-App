@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../../api/client'
 import type { ActivityLogEntry, AdminUser, PaginatedResponse } from '../../../api/types'
+import { downloadAuthenticatedCsv } from '../../../lib/listExport'
 import { AsyncState } from '../../../components/AsyncState'
 import { DataTable } from '../../../components/DataTable'
 import { Icon } from '../../../components/Icon'
@@ -21,7 +22,18 @@ import {
   getActivitySubjectRoute,
   type ActivityAction,
 } from '../lib/activityLogLabels'
-import { computeActivityLogInsights, exportActivityLogCsv } from '../lib/activityLogInsights'
+import { computeActivityLogInsights } from '../lib/activityLogInsights'
+
+interface ActivityLogListResponse extends PaginatedResponse<ActivityLogEntry> {
+  stats?: {
+    total: number
+    today: number
+    week: number
+    unique_users: number
+    latest_id: number | null
+    by_log_name?: Record<string, number>
+  }
+}
 
 const inputClass = 'rounded-lg border border-outline-variant px-sm py-2 text-sm'
 
@@ -80,7 +92,7 @@ export function AdminActivityLogPage() {
       if (filters.causerId) params.causer_id = filters.causerId
       if (filters.from) params.from = filters.from
       if (filters.to) params.to = filters.to
-      const { data } = await api.get<PaginatedResponse<ActivityLogEntry>>('/admin/activity-log', { params })
+      const { data } = await api.get<ActivityLogListResponse>('/admin/activity-log', { params })
       return data
     },
   })
@@ -93,10 +105,17 @@ export function AdminActivityLogPage() {
     )
   }, [query.data?.data, filters.action])
 
-  const insights = useMemo(
-    () => computeActivityLogInsights(entries, query.data?.total),
-    [entries, query.data?.total],
-  )
+  const insights = useMemo(() => {
+    const local = computeActivityLogInsights(entries, query.data?.stats?.total ?? query.data?.total)
+    if (!query.data?.stats) return local
+    return {
+      ...local,
+      total: query.data.stats.total,
+      todayCount: query.data.stats.today,
+      weekCount: query.data.stats.week,
+      uniqueUsers: query.data.stats.unique_users,
+    }
+  }, [entries, query.data?.stats, query.data?.total])
 
   const applyFilters = () => setFilters({ ...draft })
   const resetFilters = () => {
@@ -105,26 +124,29 @@ export function AdminActivityLogPage() {
   }
 
   const exportCsv = () => {
-    const csv = exportActivityLogCsv(entries)
-    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `activity-log-${new Date().toISOString().slice(0, 10)}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
+    const params: Record<string, string | number> = {}
+    if (filters.search) params.search = filters.search
+    if (filters.logName) params.log_name = filters.logName
+    if (filters.causerId) params.causer_id = filters.causerId
+    if (filters.from) params.from = filters.from
+    if (filters.to) params.to = filters.to
+    void downloadAuthenticatedCsv(
+      '/admin/activity-log/export',
+      `activity-log-${new Date().toISOString().slice(0, 10)}.csv`,
+      params,
+    )
   }
 
   return (
     <div>
       <PageHeader
         title="سجل التدقيق"
-        subtitle="تتبع التغييرات والعمليات الإدارية"
+        subtitle="تتبع التغييرات والعمليات الإدارية. الإجمالي واليوم والأسبوع من كامل النطاق المفلتر. بطاقات نوع العملية تبقى من الصفحة الحالية."
         actions={
           <button
             type="button"
             onClick={exportCsv}
-            disabled={entries.length === 0}
+            disabled={!query.data?.stats?.total && entries.length === 0}
             className="flex items-center gap-xs rounded-lg bg-secondary px-md py-sm text-sm font-bold text-on-secondary disabled:opacity-50"
           >
             <Icon name="download" size={18} />

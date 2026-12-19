@@ -148,7 +148,7 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                     </span>
                   </div>
 
-                  {invoice.payment_term === 'installment' && (
+                  {(invoice.payment_term === 'installment' || installmentItems.length > 0) && (
                     <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
                       <div>
                         <dt className="text-on-surface-variant">المقدم</dt>
@@ -275,7 +275,7 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                     )}
                   </div>
 
-                  {invoice.payment_term === 'installment' && installmentItems.length > 0 && (
+                  {installmentItems.length > 0 && (
                     <div>
                       <h3 className="mb-sm text-sm font-semibold text-on-surface">جدول الأقساط</h3>
                       <DataTable

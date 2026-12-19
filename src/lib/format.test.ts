@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatCairoDateTime12h, formatCalendarYmd, formatDate, formatTime } from './format'
+import { addCalendarDays, cairoTodayYmd, formatCairoDateTime12h, formatCalendarYmd, formatDate, formatTime } from './format'
 
 const BIDI_MARKS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/
 
@@ -8,6 +8,13 @@ describe('formatDate', () => {
     const formatted = formatDate('2026-08-29')
     expect(formatted).toBe('29/08/2026')
     expect(formatted).not.toMatch(BIDI_MARKS)
+  })
+})
+
+describe('cairoTodayYmd', () => {
+  it('returns a YYYY-MM-DD calendar date', () => {
+    expect(cairoTodayYmd()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(addCalendarDays('2026-01-31', 1)).toBe('2026-02-01')
   })
 })
 

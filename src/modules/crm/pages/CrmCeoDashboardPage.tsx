@@ -19,6 +19,7 @@ import {
   type CeoDateRange,
 } from '../components/ceo-dashboard/CeoPeriodToggle'
 import { CeoTargetGauge } from '../components/ceo-dashboard/CeoTargetGauge'
+import { downloadCsv } from '../lib/ownerReports'
 
 function toLocalIsoDate(date: Date): string {
   const y = date.getFullYear()
@@ -177,12 +178,33 @@ export function CrmCeoDashboardPage() {
       title="لوحة المدير"
       subtitle="نظرة تنفيذية على المبيعات والتارجت والعملاء والتركيبات وأداء الفريق"
       actions={
-        <CeoPeriodToggle
-          value={period}
-          onChange={applyPeriod}
-          dateRange={dateRange}
-          onDateRangeChange={setDateRange}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <CeoPeriodToggle
+            value={period}
+            onChange={applyPeriod}
+            dateRange={dateRange}
+            onDateRangeChange={setDateRange}
+          />
+          <button
+            type="button"
+            className="rounded-lg border px-3 py-1.5 text-sm"
+            onClick={() => {
+              if (!query.data) return
+              downloadCsv(
+                `ceo-dashboard-${new Date().toISOString().slice(0, 10)}.csv`,
+                ['المؤشر', 'القيمة', 'التعريف'],
+                [
+                  ['مبيعات الأجهزة', query.data.total_sales, 'تعاقد جديد مؤكد غير مرفوض بدون رسوم التنقل'],
+                  ['مبيعات التجديد', query.data.renewal_sales ?? 0, 'عقود تجديد الاشتراك في الفترة'],
+                  ['رسوم النقل', query.data.transfer_sales ?? 0, 'رسوم نقل الملكية دون أصل الدين المرحّل'],
+                  ['الرسوم', query.data.fee_sales ?? 0, 'رسوم التركيب والتنقل'],
+                ],
+              )
+            }}
+          >
+            تصدير CSV
+          </button>
+        </div>
       }
     >
       <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
@@ -191,7 +213,7 @@ export function CrmCeoDashboardPage() {
             <section className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
               <CeoKpiCard
                 variant="primary"
-                label="إجمالي المبيعات"
+                label="مبيعات الأجهزة"
                 value={
                   <>
                     {fmtAmount(query.data.total_sales)}{' '}
@@ -203,6 +225,25 @@ export function CrmCeoDashboardPage() {
                 icon="payments"
                 changePercent={query.data.sales_change_percent}
                 changeLabel={periodChangeLabel(period)}
+                subtitle="تعاقد جديد مؤكد غير مرفوض، بدون رسوم التنقل"
+              />
+              <CeoKpiCard
+                label="مبيعات التجديد"
+                value={`${fmtAmount(query.data.renewal_sales ?? 0)} ج.م`}
+                icon="autorenew"
+                subtitle="عقود تجديد الاشتراك في الفترة"
+              />
+              <CeoKpiCard
+                label="رسوم النقل"
+                value={`${fmtAmount(query.data.transfer_sales ?? 0)} ج.م`}
+                icon="swap_horiz"
+                subtitle="رسوم النقل فقط دون أصل الدين المرحّل"
+              />
+              <CeoKpiCard
+                label="الرسوم"
+                value={`${fmtAmount(query.data.fee_sales ?? 0)} ج.م`}
+                icon="receipt_long"
+                subtitle="رسوم التركيب والتنقل"
               />
               <CeoKpiCard
                 label="تحقيق التارجت"

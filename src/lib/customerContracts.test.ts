@@ -662,3 +662,83 @@ describe('planned installments before items exist', () => {
     expect(ledger.downPaymentConfirmed).toBe(1000)
   })
 })
+
+describe('getInstallmentItems after return debt settlement', () => {
+  it('includes invoice-level return debt items alongside closed line installments', () => {
+    const closedLineItem = {
+      id: 11,
+      due_date: '2026-10-01',
+      amount: 200,
+      paid_amount: 200,
+      status: 'paid' as const,
+    }
+    const returnDebtItem = {
+      id: 91,
+      due_date: '2027-01-01',
+      amount: 150,
+      paid_amount: 0,
+      status: 'pending' as const,
+    }
+    const linePlan = {
+      id: 10,
+      sales_invoice_line_id: 1,
+      down_payment: 0,
+      installment_count: 1,
+      items: [closedLineItem],
+    }
+    const returnPlan = {
+      id: 20,
+      sales_invoice_line_id: null,
+      down_payment: 0,
+      installment_count: 1,
+      items: [returnDebtItem],
+    }
+    const contract = invoice({
+      payment_term: 'installment',
+      lines: [
+        {
+          id: 1,
+          unit_price: 800,
+          line_total: 800,
+          payment_term: 'installment',
+          installment_plan: linePlan,
+        },
+      ],
+      installment_plans: [linePlan, returnPlan],
+    })
+
+    expect(getInstallmentItems(contract).map((item) => item.id)).toEqual([11, 91])
+  })
+
+  it('returns return debt items for an original cash contract', () => {
+    const returnDebtItem = {
+      id: 92,
+      due_date: '2027-02-01',
+      amount: 300,
+      paid_amount: 0,
+      status: 'pending' as const,
+    }
+    const contract = invoice({
+      payment_term: 'cash',
+      lines: [
+        {
+          id: 1,
+          unit_price: 800,
+          line_total: 800,
+          payment_term: 'cash',
+        },
+      ],
+      installment_plans: [
+        {
+          id: 21,
+          sales_invoice_line_id: null,
+          down_payment: 0,
+          installment_count: 1,
+          items: [returnDebtItem],
+        },
+      ],
+    })
+
+    expect(getInstallmentItems(contract).map((item) => item.id)).toEqual([92])
+  })
+})

@@ -15,6 +15,7 @@ import { isAnyAdmin, userCanPerform } from '../lib/access'
 import { canPickBranch } from '../lib/dataScope'
 import { paymentMethodLabels, paymentSourceFilterOptions, paymentSourceLabels } from '../lib/paymentSources'
 import { useAuthStore } from '../stores/authStore'
+import { downloadCsv, fetchAllPages } from '../lib/listExport'
 
 export interface PaymentTransactionRow {
   id: number
@@ -160,7 +161,47 @@ export function PaymentsPage() {
     Boolean(dateFrom || dateTo)
 
   return (
-    <SalesPageShell title="سجل المدفوعات" subtitle="عرض عمليات التحصيل وأوامر الدفع">
+    <SalesPageShell
+      title="سجل المدفوعات"
+      subtitle="عرض عمليات التحصيل وأوامر الدفع"
+      actions={
+        <button
+          type="button"
+          className="rounded-lg border border-outline-variant px-md py-sm text-sm font-medium"
+          onClick={async () => {
+            const params: Record<string, string | number | string[]> = {}
+            if (statusFilter) params.status = statusFilter
+            if (sourceFilters.length > 0) params.payment_source = sourceFilters
+            if (!isSales && channelFilter) params.channel = channelFilter
+            if (!isSales && channelFilter === 'transfer' && methodFilter) params.payment_method = methodFilter
+            if (showBranchFilter && branchFilter) params.branch_id = Number(branchFilter)
+            if (search.trim()) params.search = search.trim()
+            if (period === 'custom') {
+              if (dateFrom) params.paid_from = dateFrom
+              if (dateTo) params.paid_to = dateTo
+            } else {
+              params.period = period
+            }
+            const rows = await fetchAllPages<PaymentTransactionRow>('/payment-transactions', params)
+            downloadCsv(
+              `payments-${new Date().toISOString().slice(0, 10)}.csv`,
+              ['الرقم', 'العميل', 'العقد', 'المبلغ', 'المصدر', 'الحالة', 'التاريخ'],
+              rows.map((row) => [
+                row.transaction_number,
+                row.customer?.name ?? '',
+                row.sales_invoice?.invoice_number ?? '',
+                row.amount,
+                row.source_label ?? row.payment_source ?? '',
+                row.status,
+                row.paid_at ?? '',
+              ]),
+            )
+          }}
+        >
+          تصدير CSV
+        </button>
+      }
+    >
       <div className="mb-md flex flex-wrap items-center gap-sm">
         <span className="text-xs font-medium text-on-surface-variant">الفترة:</span>
         <div className="flex flex-wrap gap-1 rounded-lg border border-outline-variant bg-surface-container-low p-0.5">

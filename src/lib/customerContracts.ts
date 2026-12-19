@@ -43,6 +43,13 @@ function uniqueResolvedPlans(invoice: SalesInvoice): InstallmentPlan[] {
     add(getInstallmentPlan(invoice))
   }
 
+  // Invoice-level plans (return debt, cash remainder) are not on the line.
+  for (const plan of invoice.installment_plans ?? []) add(plan)
+  const camelPlans = (
+    invoice as SalesInvoice & { installmentPlans?: InstallmentPlan[] }
+  ).installmentPlans
+  for (const plan of camelPlans ?? []) add(plan)
+
   return plans
 }
 

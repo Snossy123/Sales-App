@@ -18,7 +18,7 @@ import { formatDatetime12hDisplay, isReminderDueToday } from '../../lib/datetime
 import { customerToPhoneEntries, type CustomerPhoneEntry } from '../../lib/customerForm'
 import { formatInvoiceDate, normalizeInstallmentItem } from '../../lib/sales'
 import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
-import { userHasPermission } from '../../lib/access'
+import { userCanPerform, userHasPermission } from '../../lib/access'
 import { useAuthStore } from '../../stores/authStore'
 import { CollapsibleSection } from '../CollapsibleSection'
 import { Icon } from '../Icon'
@@ -407,6 +407,7 @@ function CurrentInstallmentCard({
   const remaining = rowRemaining(row)
   const installmentNo = row.installment_number ?? row.sequence ?? '—'
   const tier = String(row.display_tier ?? row.status)
+  const canReconcile = userCanPerform(useAuthStore((s) => s.user), 'installments.reconcile')
 
   return (
     <div className={`rounded-xl border p-md ${tierRowClass(tier, selected)}`}>
@@ -439,9 +440,14 @@ function CurrentInstallmentCard({
                 تحصيل
               </button>
             ) : (
-              <span className="text-xs text-on-surface-variant">معلّق</span>
+              <Link
+                to={row.sales_invoice_id ? `/contracts/${row.sales_invoice_id}?tab=problems` : '/problems'}
+                className="text-xs text-on-surface-variant underline underline-offset-2"
+              >
+                معلّق
+              </Link>
             )}
-            {tier === 'overdue' && !row.is_suspended && rowAllowsReconciliation(row) && (
+            {canReconcile && tier === 'overdue' && !row.is_suspended && rowAllowsReconciliation(row) && (
               <button
                 type="button"
                 onClick={onReconcile}
@@ -1047,9 +1053,13 @@ export function InstallmentCollectionGroupedList({
                           : 'border-outline-variant/70 bg-surface-container-low'
                       }`}
                     >
-                      <span className="inline-flex rounded-full bg-surface-container-high px-2 py-0.5 text-[11px] font-medium text-on-surface-variant">
+                      <Link
+                        to={contract.invoiceId > 0 ? `/contracts/${contract.invoiceId}?tab=problems` : '/problems'}
+                        className="inline-flex rounded-full bg-surface-container-high px-2 py-0.5 text-[11px] font-medium text-on-surface-variant underline underline-offset-2"
+                        onClick={(event) => event.stopPropagation()}
+                      >
                         معلّق
-                      </span>
+                      </Link>
                       <p className="mt-1 text-on-surface">
                         {contract.collectionReminderAt
                           ? `متابعة ${formatDatetime12hDisplay(contract.collectionReminderAt)}`

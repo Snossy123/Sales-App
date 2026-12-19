@@ -37,4 +37,20 @@ describe('contract device problems tab', () => {
     const empty = render([])
     expect(empty).toContain('لا توجد مشاكل مسجّلة على جهاز هذا العقد.')
   })
+
+  it('shows restore on an open problem so collection can resume from the contract page', () => {
+    const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ContractDeviceProblemsTab, {
+      cases: [{
+        id: 9,
+        case_type: 'support',
+        status: 'open',
+        reason: 'الجهاز لا يعمل',
+        created_at: '2026-11-07T08:48:00Z',
+      }],
+      canRevert: true,
+      onRevert: () => undefined,
+    })))
+
+    expect(html).toContain('إرجاع الحالة')
+  })
 })

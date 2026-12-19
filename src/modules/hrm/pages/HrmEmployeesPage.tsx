@@ -23,6 +23,7 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { ToastBanner } from '../../../components/ToastBanner'
 import { EntityRowActions } from '../../../components/crud/EntityRowActions'
 import { getScopedDepartmentId, isSuperAdmin, userHasPermission } from '../../../lib/access'
+import { maskNationalId, maskPhone } from '../../../lib/pii'
 import { getEntityCrudConfig } from '../../../lib/crud/entityCrudRegistry'
 import { formatRoleLabel } from '../../../lib/roleCatalog'
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
@@ -83,7 +84,6 @@ const emptyEmployeeForm = {
 const emptyUserForm = {
   name: '',
   email: '',
-  password: '',
   administration_id: '' as number | '',
   branch_id: '' as number | '',
   branch_ids: [] as number[],
@@ -246,7 +246,6 @@ export function HrmEmployeesPage() {
       const payload = {
         name: userForm.name,
         email: userForm.email,
-        password: userForm.password,
         administration_id: userForm.administration_id ? Number(userForm.administration_id) : undefined,
         branch_id: userForm.branch_id ? Number(userForm.branch_id) : undefined,
         branch_ids: userForm.branch_ids,
@@ -472,15 +471,7 @@ export function HrmEmployeesPage() {
         className={inputClass}
         dir="ltr"
       />
-      <input
-        type="password"
-        placeholder="كلمة المرور"
-        value={userForm.password}
-        onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-        required
-        className={inputClass}
-        dir="ltr"
-      />
+      <p className="text-sm text-on-surface-variant sm:col-span-2">سيُرسل رابط دعوة لتعيين كلمة المرور بعد إنشاء الحساب.</p>
       <select
         value={userForm.administration_id}
         onChange={(e) => setUserForm({
@@ -623,6 +614,18 @@ export function HrmEmployeesPage() {
               ),
             },
             { key: 'job_title', header: 'الوظيفة', render: (row) => row.job?.name ?? row.job_title ?? '—' },
+            {
+              key: 'phone',
+              header: 'الجوال',
+              className: 'tabular-nums',
+              render: (row) => isOrgWide ? (row.phone || '—') : maskPhone(row.phone),
+            },
+            {
+              key: 'national_id',
+              header: 'الرقم القومي',
+              className: 'tabular-nums',
+              render: (row) => isOrgWide ? (row.national_id || '—') : maskNationalId(row.national_id),
+            },
             { key: 'branch', header: 'الفرع', render: (row) => row.branch?.name_ar ?? row.branch?.name ?? '—' },
             { key: 'salary', header: 'الراتب', className: 'tabular-nums', render: (row) => row.salary != null ? Number(row.salary).toLocaleString('ar-EG', { numberingSystem: 'latn' }) : '—' },
             { key: 'status', header: 'الحالة', render: (row) => <StatusBadge status={row.status} /> },

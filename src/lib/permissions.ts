@@ -270,6 +270,7 @@ export const navEntries: NavEntry[] = [
         { to: '/admin/faq', icon: 'quiz', label: 'إدارة الأسئلة', roles: ['super_admin', 'admin'] },
         { to: '/admin/feedback', icon: 'rate_review', label: 'ملاحظات المستخدمين', roles: ['super_admin', 'admin'] },
         { to: '/admin/settings', icon: 'settings', label: 'إعدادات النظام', roles: ['super_admin'] },
+        { to: '/pricing/promotions', icon: 'local_offer', label: 'العروض', roles: ['super_admin', 'admin'] },
         { to: '/help/manual', icon: 'menu_book', label: 'دليل الاستخدام', roles: ['super_admin', 'admin'] },
         { to: '/help/faq', icon: 'help', label: 'المساعدة', roles: ['super_admin', 'admin', 'sales', 'reviewer', 'collector', 'call_center', 'crm', 'accountant', 'hr_manager'] },
         { to: '/messages', icon: 'chat', label: 'الرسائل', roles: ['super_admin', 'admin', 'sales', 'reviewer', 'collector', 'call_center', 'crm', 'accountant', 'hr_manager', 'support'] },

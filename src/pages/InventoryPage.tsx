@@ -22,6 +22,7 @@ import { DonutChartPanel } from '../components/charts/DonutChartPanel'
 import { StackedBarChartPanel } from '../components/charts/StackedBarChartPanel'
 import { userCanPerform } from '../lib/access'
 import { getUserRole } from '../lib/permissions'
+import { downloadCsv, fetchAllPages } from '../lib/listExport'
 import {
   computeInventoryBranchStackData,
   computeInventoryDeptDonutData,
@@ -95,12 +96,9 @@ export function InventoryPage() {
   const overviewQuery = useQuery({
     queryKey: ['inventory', 'overview', deptFilter],
     queryFn: async () => {
-      const params: Record<string, string | number> = { per_page: 100 }
+      const params: Record<string, string | number> = {}
       if (deptFilter) params['filter[administration_id]'] = Number(deptFilter)
-      const { data } = await api.get<PaginatedResponse<InventoryOverviewRow>>('/inventory/overview', {
-        params,
-      })
-      return data.data
+      return fetchAllPages<InventoryOverviewRow>('/inventory/overview', params, 500)
     },
   })
 
@@ -153,8 +151,29 @@ export function InventoryPage() {
         title="مخزون GPS"
         subtitle="عرض شامل لكل إدارة وفرع — الكمية المعلقة تظهر قبل التوزيع على الفروع"
         actions={
-          canOpenProduct || canOpenDistribute || canOpenReturn || canOpenAddStock ? (
             <div className="flex flex-wrap gap-sm">
+              <button
+                type="button"
+                className="flex items-center gap-xs rounded-lg border border-outline-variant px-md py-sm text-sm font-medium text-on-surface hover:bg-surface-container"
+                onClick={() => {
+                  downloadCsv(
+                    `inventory-${new Date().toISOString().slice(0, 10)}.csv`,
+                    ['النوع', 'الإدارة', 'الفرع', 'الكمية', 'المتاح للبيع', 'المعلق'],
+                    filtered.map((row) => [
+                      row.row_type === 'administration_pending' ? 'معلق إدارة' : 'مخزون الفرع',
+                      row.administration_name_ar,
+                      row.branch_name_ar ?? '',
+                      row.quantity,
+                      row.available,
+                      row.pending ?? (row.row_type === 'administration_pending' ? row.quantity : 0),
+                    ]),
+                  )
+                }}
+              >
+                تصدير CSV
+              </button>
+              {canOpenProduct || canOpenDistribute || canOpenReturn || canOpenAddStock ? (
+              <>
               {canOpenProduct && (
                 <Link
                   to="/inventory/settings"
@@ -191,8 +210,9 @@ export function InventoryPage() {
                   تسجيل مخزون جديد
                 </Link>
               )}
+              </>
+              ) : null}
             </div>
-          ) : undefined
         }
       />
 
@@ -237,9 +257,10 @@ export function InventoryPage() {
       >
         {!overviewQuery.isLoading && overviewQuery.data && (
           <>
-            <div className="mb-md grid grid-cols-1 gap-md sm:grid-cols-2">
+            <div className="mb-md grid grid-cols-1 gap-md sm:grid-cols-3">
               <KpiCard label="إجمالي المتاح للبيع" value={kpis.totalAvailable} icon="inventory" />
-              <KpiCard label="إجمالي المعلق" value={kpis.totalPending} icon="pending" />
+              <KpiCard label="معلّق الإدارة" value={kpis.totalPending} icon="pending" />
+              <KpiCard label="مخزون الفرع" value={kpis.branchStock} icon="store" />
             </div>
 
             <div className="mb-md grid grid-cols-1 gap-md lg:grid-cols-2">

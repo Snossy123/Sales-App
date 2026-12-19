@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import type { SalesInvoice, SalesInvoiceLine } from '../../api/types'
 import {
   displayValue,
@@ -509,6 +510,41 @@ function ContractKindReviewNotice({ invoice }: { invoice: SalesInvoice }) {
         ) : (
           <p className="mt-sm text-sm text-error">لم يُربط تعاقد أصلي — تحقق من بيانات نقطة البيع.</p>
         )}
+      </div>
+    )
+  }
+
+  if (invoice.ownership_transferred_at || invoice.ownership_transfer) {
+    const transfer = invoice.ownership_transfer
+    const currentOwner = transfer?.to_customer
+    const transferInvoiceId = transfer?.transfer_sales_invoice_id ?? transfer?.transfer_invoice?.id
+    const transferInvoiceNumber = transfer?.transfer_invoice?.invoice_number
+
+    return (
+      <div className="rounded-xl border border-primary/30 bg-primary/5 p-md">
+        <p className="font-semibold text-on-surface">تم نقل ملكية هذا الجهاز</p>
+        <p className="mt-xs text-sm text-on-surface-variant">
+          هذا العقد سجل تاريخي للمالك السابق. التحصيل يتم من عقد النقل فقط.
+        </p>
+        <dl className="mt-md grid gap-sm text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-on-surface-variant">المالك الحالي للجهاز</dt>
+            <dd className="font-medium">
+              {currentOwner?.name ?? '—'}
+              {currentOwner?.phone ? ` — ${currentOwner.phone}` : ''}
+            </dd>
+          </div>
+          {transferInvoiceId ? (
+            <div>
+              <dt className="text-on-surface-variant">عقد النقل</dt>
+              <dd>
+                <Link to={`/contracts/${transferInvoiceId}`} className="font-medium text-primary hover:underline">
+                  {transferInvoiceNumber ?? `عقد #${transferInvoiceId}`}
+                </Link>
+              </dd>
+            </div>
+          ) : null}
+        </dl>
       </div>
     )
   }

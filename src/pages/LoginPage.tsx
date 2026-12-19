@@ -27,6 +27,10 @@ export function LoginPage() {
     },
     onSuccess: (data) => {
       setAuth(data.token, data.user)
+      if (data.user.must_change_password) {
+        navigate('/change-password', { replace: true })
+        return
+      }
       navigate(getDefaultRoute(data.user))
     },
   })

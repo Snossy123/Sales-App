@@ -16,6 +16,8 @@ import {
 } from '../../../lib/collectionHelpers'
 import { normalizeInstallmentItem } from '../../../lib/sales'
 import { openCollectionReceipts } from '../../../lib/paymentReceipt'
+import { userCanPerform } from '../../../lib/access'
+import { useAuthStore } from '../../../stores/authStore'
 
 type InstallmentRow = InstallmentCollectionRow & Record<string, unknown>
 
@@ -24,6 +26,7 @@ const MIN_SEARCH_LENGTH = 3
 
 export function ExternalCollectionPage() {
   const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user)
   const [selected, setSelected] = useState<InstallmentRow | null>(null)
   const [amount, setAmount] = useState(0)
   const [paymentMethod, setPaymentMethod] = useState('bank_transfer')
@@ -54,11 +57,12 @@ export function ExternalCollectionPage() {
       paginate_by: 'contract',
       'filter[search]': debouncedSearch,
       'filter[contract_tier]':
-        contractTierFilter !== 'all' && contractTierFilter !== 'open_reconciliation'
+        contractTierFilter !== 'all' && contractTierFilter !== 'open_reconciliation' && contractTierFilter !== 'suspended'
           ? contractTierFilter
           : undefined,
       'filter[has_open_reconciliation]': contractTierFilter === 'open_reconciliation' ? 1 : undefined,
-      'filter[parked_follow_up]': 0,
+      'filter[suspended]': contractTierFilter === 'suspended' ? 1 : undefined,
+      'filter[parked_follow_up]': contractTierFilter === 'suspended' ? undefined : 0,
     },
     canSearch,
   )
@@ -225,7 +229,12 @@ export function ExternalCollectionPage() {
 
   const closeReconcileMutation = useMutation({
     mutationFn: async (reconciliationId: number) => {
-      const { data } = await api.post(`/installments/reconciliations/${reconciliationId}/close`, {})
+      const waive = selected?.waive_late_fee_on_close !== false && userCanPerform(user, 'installments.waive_late_fee')
+      const lateFee = Number(selected?.late_fee_accrued ?? 0)
+      const { data } = await api.post(`/installments/reconciliations/${reconciliationId}/close`, {
+        late_fee_waived: waive ? lateFee : 0,
+        notes: reconcileNotes.trim() || (waive ? 'إغلاق التصالح وإعفاء الغرامة' : 'إغلاق التصالح'),
+      })
       return data
     },
     onSuccess: () => {
@@ -239,7 +248,7 @@ export function ExternalCollectionPage() {
       if (!selected) throw new Error('قسط غير محدد')
       const { data } = await api.post(`/installments/${selected.id}/reconcile`, {
         responsible_user_id: Number(responsibleUserId),
-        notes: reconcileNotes.trim() || undefined,
+        notes: reconcileNotes.trim(),
       })
       return data
     },
@@ -434,6 +443,7 @@ export function ExternalCollectionPage() {
               <option value="due_soon">مستحقة</option>
               <option value="upcoming">قادمة</option>
               <option value="open_reconciliation">تصالح مفتوح</option>
+              <option value="suspended">معلّق</option>
             </select>
             <span className="rounded-full bg-surface-container-high px-sm py-xs text-xs text-on-surface-variant">
               {rows.length} قسط غير مدفوع · {new Set(rows.map((r) => r.sales_invoice_id)).size} عقد · القائمة تعرض القسط الحالي

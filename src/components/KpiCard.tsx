@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Icon } from './Icon'
 
 interface KpiCardProps {
@@ -7,11 +8,13 @@ interface KpiCardProps {
   trend?: string
   trendUp?: boolean
   alert?: boolean
+  hint?: string
+  to?: string
 }
 
-export function KpiCard({ label, value, icon, trend, trendUp, alert }: KpiCardProps) {
-  return (
-    <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
+export function KpiCard({ label, value, icon, trend, trendUp, alert, hint, to }: KpiCardProps) {
+  const body = (
+    <div className={`rounded-lg border border-outline-variant bg-surface-container-lowest p-md ${to ? 'transition-colors hover:border-primary/40' : ''}`}>
       <div className="mb-sm flex items-start justify-between gap-sm">
         <p className="text-sm font-medium text-on-surface-variant">{label}</p>
         <div
@@ -23,6 +26,7 @@ export function KpiCard({ label, value, icon, trend, trendUp, alert }: KpiCardPr
         </div>
       </div>
       <p className="tabular-nums text-2xl font-bold text-on-surface">{value}</p>
+      {hint && <p className="mt-xs text-xs text-on-surface-variant">{hint}</p>}
       {trend && (
         <p
           className={`mt-xs text-xs font-medium ${trendUp ? 'text-secondary' : 'text-error'}`}
@@ -32,4 +36,12 @@ export function KpiCard({ label, value, icon, trend, trendUp, alert }: KpiCardPr
       )}
     </div>
   )
+  if (to) {
+    return (
+      <Link to={to} className="block text-inherit no-underline">
+        {body}
+      </Link>
+    )
+  }
+  return body
 }

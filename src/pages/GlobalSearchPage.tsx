@@ -36,7 +36,7 @@ export function GlobalSearchPage() {
   }
 
   return <div className="mx-auto w-full max-w-5xl p-margin">
-    <div className="mb-6 flex items-center gap-3"><Icon name="search" className="text-primary" /><div><h1 className="text-2xl font-bold text-on-surface">البحث الشامل</h1><p className="text-sm text-on-surface-variant">اعرف أين ظهر النص داخل السجلات التي يمكنك عرضها.</p></div></div>
+    <div className="mb-6 flex items-center gap-3"><Icon name="search" className="text-primary" /><div><h1 className="text-2xl font-bold text-on-surface">البحث الشامل</h1><p className="text-sm text-on-surface-variant">العملاء، العقود، الفواتير، المخزون، الموظفون؛ الإدارة حسب صلاحيتك.</p></div></div>
     {q.length < 2 ? <p className="rounded-xl bg-surface p-5 text-on-surface-variant">اكتب حرفين على الأقل في شريط البحث أعلى الصفحة.</p> : <>
       {response && <div className="mb-4 flex flex-wrap items-center gap-2"><button type="button" onClick={() => update({ type: '', page: '' })} className={`rounded-full px-4 py-2 text-sm ${!type ? 'bg-primary text-on-primary' : 'bg-surface-container text-on-surface'}`}>الكل</button>{response.types.map((item) => <button key={item.type} type="button" onClick={() => update({ type: item.type, page: '' })} className={`rounded-full px-4 py-2 text-sm ${type === item.type ? 'bg-primary text-on-primary' : 'bg-surface-container text-on-surface'}`}>{item.label}</button>)}</div>}
       {query.isPending && <p role="status" className="p-5 text-on-surface-variant">جارٍ البحث...</p>}

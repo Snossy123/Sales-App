@@ -48,7 +48,7 @@ export function RefundPaymentModal({
       if (!payment) throw new Error('لم يُحدد دفع')
       const { data } = await api.post(`/payment-transactions/${payment.id}/refund`, {
         amount: refundAmount,
-        refund_reason: refundReason || undefined,
+        refund_reason: refundReason.trim(),
       })
       return data
     },
@@ -79,7 +79,7 @@ export function RefundPaymentModal({
             mode="arabic"
             value={refundReason}
             onChange={(e) => setRefundReason(e.target.value)}
-            placeholder="سبب الاسترداد..."
+            placeholder="سبب الاسترداد *"
             rows={2}
             className="w-full rounded border border-outline-variant px-sm py-2 text-sm"
           />
@@ -89,7 +89,7 @@ export function RefundPaymentModal({
           <button
             type="button"
             onClick={() => refundMutation.mutate()}
-            disabled={refundMutation.isPending || refundAmount <= 0}
+            disabled={refundMutation.isPending || refundAmount <= 0 || !refundReason.trim()}
             className="w-full rounded-lg bg-primary py-2 font-bold text-on-primary disabled:opacity-60"
           >
             {refundMutation.isPending ? 'جاري الاسترداد...' : 'تأكيد الاسترداد'}

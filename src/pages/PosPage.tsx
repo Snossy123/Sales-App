@@ -107,11 +107,10 @@ import {
 import { canEditContract, isClosedContract } from '../lib/contractEdit'
 import { ClosedContractCorrectionEditor } from '../components/contracts/ClosedContractCorrectionEditor'
 import { deviceDraftsFromInvoice } from '../lib/hydratePosFromInvoice'
+import { addCalendarDays, cairoTodayYmd } from '../lib/format'
 
 function addDays(dateStr: string, days: number): string {
-  const d = new Date(dateStr)
-  d.setDate(d.getDate() + days)
-  return d.toISOString().split('T')[0]
+  return addCalendarDays(dateStr, days)
 }
 
 export function PosPage() {
@@ -238,7 +237,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   const [transferDownPayment, setTransferDownPayment] = useState(() => deviceDraft?.transferDownPayment ?? 0)
   const [transferInstallmentCount, setTransferInstallmentCount] = useState(() => deviceDraft?.transferInstallmentCount ?? 1)
   const [transferIntervalType, setTransferIntervalType] = useState<'monthly' | 'weekly'>(() => deviceDraft?.transferIntervalType ?? 'monthly')
-  const [transferFirstDueDate, setTransferFirstDueDate] = useState(() => deviceDraft?.transferFirstDueDate ?? new Date().toISOString().split('T')[0])
+  const [transferFirstDueDate, setTransferFirstDueDate] = useState(() => deviceDraft?.transferFirstDueDate ?? cairoTodayYmd())
 
   const ownershipFeeAmount = Number(
     deviceDraft?.transferServicePrices?.ownershipFeeAmount ?? ownershipTransferService?.cash_price ?? ownershipTransferService?.default_price ?? 200,
@@ -324,7 +323,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     () => deviceDraft?.feeDiscountPercent ?? 0,
   )
   const [contractDate, setContractDate] = useState(
-    () => deviceDraft?.contractDate ?? new Date().toISOString().split('T')[0],
+    () => deviceDraft?.contractDate ?? cairoTodayYmd(),
   )
   const successMsg = lastInvoice ? 'تم تسجيل التعاقد بنجاح. يمكنك طباعة العقد من الروابط التالية.' : ''
   const [selectedPromotionId, setSelectedPromotionId] = useState<number | ''>(
@@ -354,7 +353,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     setTransferDownPayment(0)
     setTransferInstallmentCount(1)
     setTransferIntervalType('monthly')
-    setTransferFirstDueDate(new Date().toISOString().split('T')[0])
+    setTransferFirstDueDate(cairoTodayYmd())
     setContractKind('new_contract')
     setSourceTransferDevice(null)
     setSourceTransferInvoice(null)
@@ -382,7 +381,11 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     setTransportationFee(0)
     setFeeDiscountAmount(0)
     setFeeDiscountPercent(0)
-    setContractDate(new Date().toISOString().split('T')[0])
+    setContractDate(cairoTodayYmd())
+    setRenewalPhysicalSerial('')
+    setRenewalSerial('')
+    setRenewalSim('')
+    setRenewalUsername('')
     setSelectedPromotionId('')
     setDistributorBalanceAmount(0)
     setCheckoutPaymentMethod('cash')
@@ -440,7 +443,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     hydratedEditRef.current = editInvoiceId
     setActionBranchId(invoice.action_branch_id ?? '')
 
-    const date = invoice.invoice_date?.slice(0, 10) || new Date().toISOString().split('T')[0]
+    const date = invoice.invoice_date?.slice(0, 10) || cairoTodayYmd()
     setContractDate(date)
     const checkoutPayment = invoice.payment_transactions?.find((payment) =>
       payment.status === 'active' && !payment.installment_item_id &&
@@ -485,6 +488,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       setRenewalUsername(line?.username ?? '')
       setSourceRenewalCandidate(sourceCandidateFromRenewalInvoice(invoice))
       setRenewalManualDevice(false)
+      setRenewalCustomerLocked(true)
     }
     const installFee = Number(invoice.installation_fee ?? 0)
     setApplyInstallationFee(installFee > 0)
@@ -1216,6 +1220,9 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     setSourceRenewalCandidate(candidate?.sales_invoice_id === editInvoiceId
       ? editInvoiceQuery.data ? sourceCandidateFromRenewalInvoice(editInvoiceQuery.data) : null
       : candidate)
+    if (candidate?.sales_invoice_id || device.sales_invoice_id) {
+      setRenewalCustomerLocked(true)
+    }
     applyRenewalIdentityToLines(identity)
   }
 
@@ -2273,7 +2280,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
         onChangeCapture={() => setUserEdited(true)}
         className="pos-form w-full pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0"
       >
-        <div className="grid grid-cols-1 items-start gap-md lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-md lg:grid-cols-[minmax(0,1fr)_minmax(240px,320px)]">
           <div className="flex min-h-0 min-w-0 flex-col gap-md lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:overscroll-contain lg:pe-1">
             {contractKind === 'ownership_transfer' && (
               <PosOwnershipTransferSection

@@ -18,9 +18,13 @@ import {
   hasCollectionFollowUpDraft,
   previewExcessAllocation,
   remainingOverdueAfterCollection,
+  collectionAmountError,
+  contractCollectableRemaining,
   rowAllowsReconciliation,
   type InstallmentCollectionRow,
 } from '../../lib/collectionHelpers'
+import { openPaymentReceiptPrint } from '../../lib/paymentReceipt'
+import { RefundPaymentModal, type RefundPaymentTarget } from '../payments/RefundPaymentModal'
 import { CollectionFollowUpHistoryModal } from './CollectionFollowUpHistoryModal'
 import { OverpaymentConfirmDialog } from './OverpaymentConfirmDialog'
 import { normalizeScannedDigits } from '../../lib/scanner'
@@ -44,6 +48,9 @@ interface PaymentRow {
   id: number
   amount: string | number
   paid_at?: string
+  refunded_amount?: string | number
+  transaction_number?: string
+  status?: string
 }
 
 function installmentTotalDue(row: InstallmentCollectionRow): number {
@@ -215,6 +222,12 @@ export function InstallmentCollectionPanel({
   const canCollectPayment =
     userCanPerform(user, 'installments.collect') || userCanPerform(user, 'external_collections.collect')
   const canReconcile = userCanPerform(user, 'installments.reconcile')
+  const canWaiveLateFee = userCanPerform(user, 'installments.waive_late_fee')
+  const canRefundPayment = userCanPerform(user, 'payments.refund')
+  const [refundTarget, setRefundTarget] = useState<RefundPaymentTarget | null>(null)
+  const [resetReason, setResetReason] = useState('')
+  const [resetPending, setResetPending] = useState(false)
+  const [resetError, setResetError] = useState<string | null>(null)
   const visiblePaymentMethods = hideCash
     ? paymentMethodOptions.filter((option) => option.value !== 'cash')
     : paymentMethodOptions
@@ -242,6 +255,8 @@ export function InstallmentCollectionPanel({
     setShowMoreActions(false)
     setShowOverpayConfirm(false)
     setShowFollowUpHistory(false)
+    setResetReason('')
+    setResetError(null)
   }, [selected?.id])
 
   useEffect(() => {
@@ -256,9 +271,13 @@ export function InstallmentCollectionPanel({
 
   const totalDue = installmentTotalDue(selected)
   const lateFee = Number(selected.late_fee_accrued ?? 0)
+  const overdueDays = Number(selected.overdue_days ?? 0)
+  const dailyLateFee = Number(selected.late_fee_daily_amount ?? 0)
   const paidSoFar = Number(selected.paid_amount ?? 0)
   const tier = String(selected.display_tier ?? selected.status)
   const remainingAfterPay = roundMoney(Math.max(0, totalDue - amount))
+  const contractRemaining = contractCollectableRemaining(contractRows.length > 0 ? contractRows : [selected])
+  const amountError = collectionAmountError(amount, contractRemaining)
   const isPartialPayment = amount > 0 && amount < totalDue - 0.009
   const isOverpayment = amount > totalDue + 0.009
   const overpayAllocations = isOverpayment ? previewExcessAllocation(selected, amount, contractRows) : []
@@ -281,6 +300,7 @@ export function InstallmentCollectionPanel({
     selected.status !== 'paid' &&
     totalDue > 0.009 &&
     amount > 0 &&
+    !amountError &&
     !selected.is_suspended &&
     !selected.has_open_reconciliation &&
     !postponeReminderError &&
@@ -302,6 +322,14 @@ export function InstallmentCollectionPanel({
           {paidSoFar > 0 && (
             <p className="mt-1 text-xs tabular-nums text-secondary">
               مدفوع سابقاً على هذا القسط: {paidSoFar.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+            </p>
+          )}
+          {overdueDays > 0 && (
+            <p className="mt-1 text-xs tabular-nums text-error">
+              أيام التأخير: {overdueDays.toLocaleString('ar-EG', { numberingSystem: 'latn' })}
+              {dailyLateFee > 0
+                ? ` — غرامة اليوم ${dailyLateFee.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م`
+                : ''}
             </p>
           )}
           {lateFee > 0 && (
@@ -472,11 +500,21 @@ export function InstallmentCollectionPanel({
                 min={0.01}
                 step="0.01"
                 value={amount}
-                onChange={(e) => onAmountChange(Number(e.target.value))}
+                onChange={(e) => {
+                  const raw = e.target.value
+                  if (raw === '' || raw === '-' || raw === '.' || raw === '-.') {
+                    onAmountChange(raw === '-' ? -0.0001 : 0)
+                    return
+                  }
+                  onAmountChange(Number(raw))
+                }}
                 className="w-full rounded border border-outline-variant px-sm py-2 text-lg font-bold tabular-nums"
               />
             </div>
           </div>
+          {amountError && amount !== 0 && (
+            <p className="text-xs text-error" role="alert">{amountError}</p>
+          )}
 
           <div className="flex flex-wrap gap-xs">
             {[
@@ -626,8 +664,8 @@ export function InstallmentCollectionPanel({
                 ? 'القسط معلق، لا يمكن التحصيل قبل الاستئناف'
                 : selected.has_open_reconciliation
                   ? 'يوجد تصالح مفتوح على هذا القسط'
-                  : amount <= 0
-                    ? 'أدخل مبلغ التحصيل'
+                  : amountError
+                    ? amountError
                     : transferMethods.includes(paymentMethod) && !accountId
                       ? 'اختر حساب التحويل لإتمام التحصيل'
                       : transferMethods.includes(paymentMethod) && !senderNumber.trim()
@@ -995,13 +1033,71 @@ export function InstallmentCollectionPanel({
                         {Number(p.amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
                         {p.paid_at ? ` — ${new Date(p.paid_at).toLocaleDateString('ar-EG', { numberingSystem: 'latn' })}` : ''}
                       </span>
+                      <span className="flex shrink-0 gap-2">
+                        <button
+                          type="button"
+                          className="text-xs text-primary hover:underline"
+                          onClick={() => openPaymentReceiptPrint(p.id)}
+                        >
+                          طباعة الإيصال
+                        </button>
+                        {canRefundPayment && p.status !== 'refunded' && (
+                          <button
+                            type="button"
+                            className="text-xs text-error hover:underline"
+                            onClick={() => setRefundTarget({
+                              id: p.id,
+                              amount: p.amount,
+                              refunded_amount: p.refunded_amount,
+                              transaction_number: p.transaction_number,
+                            })}
+                          >
+                            عكس التحصيل
+                          </button>
+                        )}
+                      </span>
                     </li>
                   ))}
                 </ul>
               </CollapsibleSection>
             )}
 
-            {rowAllowsReconciliation(selected) && showReconcile && tier === 'overdue' && !selected.has_open_reconciliation && (
+            {canWaiveLateFee && tier === 'overdue' && !selected.late_fee_waived_at && (
+              <CollapsibleSection title="تصفير أيام التأخير" icon="restart_alt" className="mb-sm">
+                <TextArea
+                  mode="arabic"
+                  value={resetReason}
+                  onChange={(e) => setResetReason(e.target.value)}
+                  placeholder="سبب تصفير أيام التأخير / إعفاء الغرامة *"
+                  rows={2}
+                  className="mb-sm w-full rounded border border-outline-variant px-sm py-2 text-sm"
+                />
+                {resetError && <p className="mb-sm text-xs text-error">{resetError}</p>}
+                <button
+                  type="button"
+                  disabled={resetPending || !resetReason.trim()}
+                  onClick={async () => {
+                    setResetPending(true)
+                    setResetError(null)
+                    try {
+                      const { api } = await import('../../api/client')
+                      await api.post(`/installments/${selected.id}/reset-overdue`, { reason: resetReason.trim() })
+                      setResetReason('')
+                      window.location.reload()
+                    } catch (error) {
+                      setResetError(getErrorMessage(error))
+                    } finally {
+                      setResetPending(false)
+                    }
+                  }}
+                  className="w-full rounded-lg border border-error py-2 text-sm font-bold text-error"
+                >
+                  {resetPending ? 'جاري التصفير...' : 'تصفير أيام التأخير وإعفاء الغرامة'}
+                </button>
+              </CollapsibleSection>
+            )}
+
+            {canReconcile && rowAllowsReconciliation(selected) && showReconcile && tier === 'overdue' && !selected.has_open_reconciliation && (
               <CollapsibleSection
                 title="تصالح — تسجيل حالة مفتوحة"
                 icon="handshake"
@@ -1027,7 +1123,7 @@ export function InstallmentCollectionPanel({
                   mode="arabic"
                   value={reconcileNotes}
                   onChange={(e) => onReconcileNotesChange(e.target.value)}
-                  placeholder="ملاحظات التصالح..."
+                  placeholder="سبب التصالح *"
                   rows={2}
                   className="mb-sm w-full rounded border border-outline-variant px-sm py-2 text-sm"
                 />
@@ -1037,7 +1133,7 @@ export function InstallmentCollectionPanel({
                 <button
                   type="button"
                   onClick={() => reconcileMutation.mutate()}
-                  disabled={reconcileMutation.isPending || !responsibleUserId}
+                  disabled={reconcileMutation.isPending || !responsibleUserId || !reconcileNotes.trim()}
                   className="w-full rounded-lg border border-primary py-2 text-sm font-bold text-primary"
                 >
                   {reconcileMutation.isPending ? 'جاري التسجيل...' : 'تسجيل التصالح'}
@@ -1047,6 +1143,12 @@ export function InstallmentCollectionPanel({
           </>
         )}
       </div>
+      <RefundPaymentModal
+        payment={refundTarget}
+        open={refundTarget !== null}
+        onClose={() => setRefundTarget(null)}
+        invalidateKeys={[['payment-transactions'], ['installments'], ['dashboard']]}
+      />
     </div>
   )
 }

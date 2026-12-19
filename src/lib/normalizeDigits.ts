@@ -15,7 +15,9 @@ export function filterLatinDigitsOnly(value: string): string {
 
 /** Keep Latin digits and numeric punctuation only. Converts Arabic/Persian digits first. */
 export function stripNonLatinNumber(value: string): string {
-  return normalizeDigits(value).replace(/[^\d.-]/g, '')
+  return normalizeDigits(value)
+    .replace(/[−–—]/g, '-')
+    .replace(/[^\d.-]/g, '')
 }
 
 /** Phone/ID style: Latin digits and common separators only. Converts Arabic/Persian digits first. */

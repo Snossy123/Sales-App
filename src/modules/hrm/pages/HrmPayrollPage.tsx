@@ -53,6 +53,27 @@ export function HrmPayrollPage() {
     },
   })
 
+  const previewQuery = useQuery({
+    queryKey: ['hrm', 'payroll', 'preview', form.employee_id, form.duration, form.rate],
+    enabled: panel === 'create' && form.employee_id !== '',
+    queryFn: async () => {
+      const { data } = await api.get<{
+        gross_total: number
+        final_total: number
+        allowances: Array<{ description?: string; calculated_amount?: number }>
+        deductions: Array<{ description?: string; calculated_amount?: number }>
+        absent_days?: number
+      }>('/hrm/payroll/preview', {
+        params: {
+          employee_id: form.employee_id,
+          duration: form.duration || 1,
+          rate: form.rate || undefined,
+        },
+      })
+      return data
+    },
+  })
+
   const employeesQuery = useQuery({
     queryKey: ['employees', 'payroll', listScopeKey],
     queryFn: async () => {
@@ -256,6 +277,18 @@ export function HrmPayrollPage() {
             <option value="due">مستحق</option>
             <option value="paid">مدفوع</option>
           </select>
+          {previewQuery.data && (
+            <div className="rounded-lg border border-outline-variant bg-surface-container-low p-sm text-sm sm:col-span-2">
+              <p className="font-bold">معاينة قبل الحفظ</p>
+              <p>الإجمالي: {Number(previewQuery.data.gross_total).toLocaleString('ar-EG', { numberingSystem: 'latn' })}</p>
+              <p>الصافي: {Number(previewQuery.data.final_total).toLocaleString('ar-EG', { numberingSystem: 'latn' })}</p>
+              <p>بدلات: {(previewQuery.data.allowances ?? []).reduce((sum, row) => sum + Number(row.calculated_amount ?? 0), 0).toLocaleString('ar-EG', { numberingSystem: 'latn' })}</p>
+              <p>خصومات: {(previewQuery.data.deductions ?? []).reduce((sum, row) => sum + Number(row.calculated_amount ?? 0), 0).toLocaleString('ar-EG', { numberingSystem: 'latn' })}</p>
+              {previewQuery.data.absent_days != null && (
+                <p>أيام الغياب: {previewQuery.data.absent_days}</p>
+              )}
+            </div>
+          )}
           {createMutation.isError && (
             <p className="text-sm text-error sm:col-span-2">{getErrorMessage(createMutation.error)}</p>
           )}

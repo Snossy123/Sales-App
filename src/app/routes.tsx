@@ -5,6 +5,8 @@ import { useContextStore } from '../stores/contextStore'
 import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { canAccessRoute, getDefaultRoute } from '../lib/permissions'
 import { LoginPage } from '../pages/LoginPage'
+import { SetPasswordPage } from '../pages/SetPasswordPage'
+import { ChangePasswordPage } from '../pages/ChangePasswordPage'
 import { BranchSetupPage } from '../pages/BranchSetupPage'
 import { SyncDebugPage } from '../pages/SyncDebugPage'
 import { DashboardPage } from '../pages/DashboardPage'
@@ -154,8 +156,13 @@ function RedirectEmployeeReportToOwner() {
 
 function ProtectedRoute() {
   const token = useAuthStore((s) => s.token)
+  const user = useAuthStore((s) => s.user)
+  const location = useLocation()
   if (!token) {
     return <Navigate to="/login" replace />
+  }
+  if (user?.must_change_password && location.pathname !== '/change-password') {
+    return <Navigate to="/change-password" replace />
   }
   return <Outlet />
 }
@@ -181,6 +188,9 @@ function PublicRoute() {
   const organization = useOrgSettingsStore((s) => s.organization)
   const enabledModules = organization?.enabled_modules ?? user?.organization?.enabled_modules
   if (token) {
+    if (user?.must_change_password) {
+      return <Navigate to="/change-password" replace />
+    }
     return <Navigate to={getDefaultRoute(user, enabledModules)} replace />
   }
   return <Outlet />
@@ -209,9 +219,12 @@ export function AppRoutes() {
       <Route path="/c/:token" element={<CustomerPublicProfilePage />} />
       <Route element={<PublicRoute />}>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/set-password" element={<SetPasswordPage />} />
       </Route>
 
       <Route element={<ProtectedRoute />}>
+        <Route path="/change-password" element={<ChangePasswordPage />} />
+
         <Route element={<RoleRoute />}>
           <Route path="payments/:id/receipt" element={<PaymentReceiptPrintPage />} />
         </Route>

@@ -23,7 +23,6 @@ const PER_PAGE = 15
 const emptyForm = {
   name: '',
   email: '',
-  password: '',
   create_employee: false,
   disabled: false,
   administration_id: '' as number | '',
@@ -139,13 +138,12 @@ export function AdminUsersPage() {
         branch_ids: form.branch_ids,
         section_id: form.section_id ? Number(form.section_id) : undefined,
         role_names: form.role_names,
-        ...(form.password ? { password: form.password } : {}),
       }
       if (editId) {
         const { data } = await api.put<AdminUser>(`/admin/users/${editId}`, { ...payload, disabled: form.disabled })
         return data
       }
-      const { data } = await api.post<AdminUser>('/admin/users', { ...payload, password: form.password, create_employee: form.create_employee })
+      const { data } = await api.post<AdminUser>('/admin/users', { ...payload, create_employee: form.create_employee })
       return data
     },
     onSuccess: () => {
@@ -165,7 +163,6 @@ export function AdminUsersPage() {
     setForm({
       name: user.name,
       email: user.email,
-      password: '',
       create_employee: false,
       disabled: Boolean(user.disabled_at),
       administration_id: user.administration_id ?? '',
@@ -243,7 +240,9 @@ export function AdminUsersPage() {
     <>
       <input placeholder="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required className={inputClass} />
       <input type="email" placeholder="البريد" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required className={inputClass} dir="ltr" />
-      <input type="password" autoComplete="new-password" minLength={8} maxLength={128} placeholder={editId ? 'كلمة مرور جديدة (اختياري)' : 'كلمة المرور'} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!editId} className={inputClass} dir="ltr" />
+      <p className="sm:col-span-2 text-sm text-on-surface-variant">
+        لن تُكتب كلمة المرور هنا. بعد الحفظ يُرسل رابط دعوة لمرة واحدة يضع فيه المستخدم كلمة مروره.
+      </p>
       {editId && editId !== user?.id && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.disabled} onChange={(e) => setForm({ ...form, disabled: e.target.checked })} />
@@ -431,14 +430,27 @@ export function AdminUsersPage() {
               key: 'actions',
               header: '',
               render: (row) => (
-                <EntityRowActions
-                  row={row}
-                  config={crudConfig}
-                  queryKeys={[['admin', 'users']]}
-                  onEdit={openEdit}
-                  showView={false}
-                  allowDelete={row.id !== user?.id}
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="text-xs text-primary hover:underline"
+                    onClick={() => {
+                      api.post(`/admin/users/${row.id}/password-invite`).then(() => {
+                        setToast('تم إرسال رابط تعيين كلمة المرور')
+                      }).catch((err) => setFormError(getErrorMessage(err)))
+                    }}
+                  >
+                    دعوة / إعادة تعيين
+                  </button>
+                  <EntityRowActions
+                    row={row}
+                    config={crudConfig}
+                    queryKeys={[['admin', 'users']]}
+                    onEdit={openEdit}
+                    showView={false}
+                    allowDelete={row.id !== user?.id}
+                  />
+                </div>
               ),
             },
           ]}

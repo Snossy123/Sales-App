@@ -1,5 +1,5 @@
 import { useBranchFilterOptions } from '../hooks/useBranchFilterOptions'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -33,6 +33,9 @@ import type { ContractProblemCaseType } from '../lib/contractCases'
 import { useAuthStore } from '../stores/authStore'
 import { userCanPerform } from '../lib/access'
 import { REVIEW_CONTRACT_KIND_OPTIONS } from '../lib/contractKinds'
+import { downloadCsv, fetchAllPages } from '../lib/listExport'
+import { maskPhone } from '../lib/pii'
+import { userHasPermission } from '../lib/access'
 
 export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
   usePageTour('invoices')
@@ -44,19 +47,21 @@ export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
   const [problemCaseType, setProblemCaseType] = useState<ContractProblemCaseType | null>(null)
   const [convertInvoice, setConvertInvoice] = useState<SalesInvoice | null>(null)
   const [deleteInvoice, setDeleteInvoice] = useState<SalesInvoice | null>(null)
+  const [deleteReason, setDeleteReason] = useState('')
   const [selection, setSelection] = useState<{ scope: string; ids: number[] }>({ scope: '', ids: [] })
   const [bulkDeleteIds, setBulkDeleteIds] = useState<number[] | null>(null)
   const canDelete = userCanPerform(user, 'sales.invoices.delete')
   const deleteMutation = useMutation({
-    mutationFn: (id: number) => api.delete(`/sales-invoices/${id}`),
+    mutationFn: ({ id, reason }: { id: number; reason: string }) => api.delete(`/sales-invoices/${id}`, { data: { reason } }),
     onSuccess: async () => {
       setDeleteInvoice(null)
+      setDeleteReason('')
       await queryClient.invalidateQueries()
     },
   })
   const resetDeleteMutation = deleteMutation.reset
   const bulkDeleteMutation = useMutation({
-    mutationFn: (ids: number[]) => api.post('/sales-invoices/bulk-delete', { ids }),
+    mutationFn: ({ ids, reason }: { ids: number[]; reason: string }) => api.post('/sales-invoices/bulk-delete', { ids, reason }),
     onSuccess: async () => {
       setBulkDeleteIds(null)
       setSelection({ scope: '', ids: [] })
@@ -65,13 +70,15 @@ export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
     },
   })
   const listScopeKey = getListScopeQueryKey(user)
+  const [searchParams] = useSearchParams()
+  const canViewFullPii = userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
   const [statusFilter, setStatusFilter] = useState('')
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('')
-  const [contractKindFilter, setContractKindFilter] = useState('')
+  const [contractKindFilter, setContractKindFilter] = useState(searchParams.get('kind') ?? '')
   const [installationFilter, setInstallationFilter] = useState('')
   const [contractSearch, setContractSearch] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  const [dateFrom, setDateFrom] = useState(searchParams.get('from') ?? '')
+  const [dateTo, setDateTo] = useState(searchParams.get('to') ?? '')
   const [page, setPage] = useState(1)
 
   const query = useQuery({
@@ -230,6 +237,40 @@ export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
       actions={
         <>
           <StartTourButton tourId="invoices" />
+          <button
+            type="button"
+            className="inline-flex items-center gap-xs rounded-lg border border-outline-variant px-md py-sm text-sm font-medium"
+            onClick={async () => {
+              const params = mergeScopedListParams(user, {
+                include: 'customer,distributor,branch,actionBranch,lines',
+                ...contractDateFilterParams(dateFrom, dateTo),
+              })
+              if (branchFilter) params['filter[action_branch_id]'] = branchFilter
+              if (mine) params['filter[mine]'] = '1'
+              if (statusFilter) params['filter[review_status]'] = statusFilter
+              if (paymentStatusFilter) params['filter[payment_status]'] = paymentStatusFilter
+              if (contractKindFilter) params['filter[contract_kind]'] = contractKindFilter
+              if (installationFilter) params['filter[installation_executed]'] = installationFilter
+              if (contractSearch.trim()) params['filter[search]'] = contractSearch.trim()
+              const rows = await fetchAllPages<SalesInvoice>('/sales-invoices', params)
+              downloadCsv(
+                `contracts-${new Date().toISOString().slice(0, 10)}.csv`,
+                ['رقم العقد', 'العميل', 'الهاتف', 'التاريخ', 'النوع', 'الإجمالي', 'المتبقي', 'المراجعة'],
+                rows.map((row) => [
+                  row.invoice_number ?? row.id,
+                  row.customer?.name ?? '',
+                  canViewFullPii ? (row.customer?.phone ?? '') : maskPhone(row.customer?.phone),
+                  row.invoice_date ?? '',
+                  row.contract_kind ?? '',
+                  row.total ?? '',
+                  row.balance_due ?? '',
+                  row.review_status ?? '',
+                ]),
+              )
+            }}
+          >
+            تصدير CSV
+          </button>
           <Link
             to="/pos"
             data-tour="invoices-create"
@@ -333,18 +374,26 @@ export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
       />
       <Modal open={Boolean(bulkDeleteIds)} onClose={() => { if (!bulkDeleteMutation.isPending) setBulkDeleteIds(null) }} title="مسح التعاقدات المحددة" size="sm">
         <p className="mb-md text-sm">سيتم حذف {bulkDeleteIds?.length ?? 0} تعاقد وإلغاء معاملاتها. أجهزة البيع الجديد ترجع للمخزون، وأجهزة الخدمات والتجديد تظل لدى العميل، ونقل الملكية يرجع للمالك السابق. لا يمكن استعادة المعاملات من سلة المهملات. إذا تعذّر إلغاء أي تعاقد، لن يتم حذف أي تعاقد من المجموعة.</p>
+        <label className="mb-md block text-sm">
+          سبب الحذف
+          <textarea className="mt-xs w-full rounded-lg border border-outline-variant px-sm py-xs" rows={3} value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} />
+        </label>
         {bulkDeleteMutation.isError && <ContractDeletionError error={bulkDeleteMutation.error} onOpenContract={() => setBulkDeleteIds(null)} />}
         <div className="flex justify-end gap-sm">
           <button type="button" disabled={bulkDeleteMutation.isPending} onClick={() => setBulkDeleteIds(null)}>إلغاء</button>
-          <button type="button" className="rounded-lg bg-error px-md py-sm text-sm font-bold text-on-error" disabled={bulkDeleteMutation.isPending} onClick={() => { if (bulkDeleteIds?.length) bulkDeleteMutation.mutate(bulkDeleteIds) }}>{bulkDeleteMutation.isPending ? 'جارٍ المسح...' : 'مسح وإلغاء المعاملات'}</button>
+          <button type="button" className="rounded-lg bg-error px-md py-sm text-sm font-bold text-on-error" disabled={bulkDeleteMutation.isPending || deleteReason.trim().length < 3} onClick={() => { if (bulkDeleteIds?.length) bulkDeleteMutation.mutate({ ids: bulkDeleteIds, reason: deleteReason.trim() }) }}>{bulkDeleteMutation.isPending ? 'جارٍ المسح...' : 'مسح وإلغاء المعاملات'}</button>
         </div>
       </Modal>
-      <Modal open={Boolean(deleteInvoice)} onClose={() => { if (!deleteMutation.isPending) setDeleteInvoice(null) }} title="حذف التعاقد وإلغاء معاملاته" size="sm">
+      <Modal open={Boolean(deleteInvoice)} onClose={() => { if (!deleteMutation.isPending) { setDeleteInvoice(null); setDeleteReason('') } }} title="حذف العقد وإلغاء معاملاته" size="sm">
         <p className="mb-md text-sm">سيتم حذف التعاقد {deleteInvoice?.invoice_number || `#${deleteInvoice?.id}`} وإلغاء مدفوعاته وأقساطه وقيوده وعمولاته ومهام الدعم. {deleteInvoice?.contract_kind === 'ownership_transfer' ? 'تعود الملكية للمالك السابق، ويظل الجهاز مباعًا وتظل أقساط التعاقد الأصلي.' : ['mixed', 'subscription_renewal', 'external_device'].includes(deleteInvoice?.contract_kind ?? '') ? 'يظل جهاز العميل وبياناته كما هي.' : 'ترجع أجهزة التعاقد إلى المخزون.'} لا يمكن استعادة المعاملات من سلة المهملات.</p>
+        <label className="mb-md block text-sm">
+          سبب الحذف
+          <textarea className="mt-xs w-full rounded-lg border border-outline-variant px-sm py-xs" rows={3} value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} />
+        </label>
         {deleteMutation.isError && <ContractDeletionError error={deleteMutation.error} onOpenContract={() => setDeleteInvoice(null)} />}
         <div className="flex justify-end gap-sm">
-          <button type="button" className="btn" disabled={deleteMutation.isPending} onClick={() => setDeleteInvoice(null)}>إلغاء</button>
-          <button type="button" className="rounded-lg bg-error px-md py-sm text-sm font-bold text-on-error" disabled={deleteMutation.isPending} onClick={() => { if (deleteInvoice) deleteMutation.mutate(deleteInvoice.id) }}>{deleteMutation.isPending ? 'جارٍ الحذف...' : 'حذف وإلغاء المعاملات'}</button>
+          <button type="button" className="btn" disabled={deleteMutation.isPending} onClick={() => { setDeleteInvoice(null); setDeleteReason('') }}>إلغاء</button>
+          <button type="button" className="rounded-lg bg-error px-md py-sm text-sm font-bold text-on-error" disabled={deleteMutation.isPending || deleteReason.trim().length < 3} onClick={() => { if (deleteInvoice) deleteMutation.mutate({ id: deleteInvoice.id, reason: deleteReason.trim() }) }}>{deleteMutation.isPending ? 'جارٍ الحذف...' : 'حذف وإلغاء المعاملات'}</button>
         </div>
       </Modal>
     </SalesPageShell>

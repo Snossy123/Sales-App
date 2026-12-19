@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../../api/client'
 import type { Employee, PaginatedResponse, SupportTask, SupportTaskStatus } from '../../../api/types'
+import { userHasPermission } from '../../../lib/access'
+import { useAuthStore } from '../../../stores/authStore'
 import { AsyncState } from '../../../components/AsyncState'
 import { DataTable } from '../../../components/DataTable'
 import { PageHeader } from '../../../components/PageHeader'
@@ -11,8 +13,10 @@ import { formatDatetime12hDisplay } from '../../../lib/datetime12h'
 import {
   SUPPORT_STATUS_LABELS,
   SUPPORT_STATUS_TRANSITIONS,
+  addSupportTaskComment,
   assignSupportTask,
   installationDevicesFromTask,
+  listSupportTaskComments,
   isInstallationTask,
   listSupportTasks,
   updateSupportTaskStatus,
@@ -23,12 +27,16 @@ const STATUS_OPTIONS = Object.entries(SUPPORT_STATUS_LABELS) as [SupportTaskStat
 
 export function SupportTasksAdminPage() {
   const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const canAssign = userHasPermission(user, 'support.assign_tasks')
   const [statusFilter, setStatusFilter] = useState<SupportTaskStatus | ''>('')
   const [employeeFilter, setEmployeeFilter] = useState<number | ''>('')
   const [completeTask, setCompleteTask] = useState<SupportTask | null>(null)
   const [issueNotice, setIssueNotice] = useState('')
   const [commissionTask, setCommissionTask] = useState<SupportTask | null>(null)
   const [commissionReason, setCommissionReason] = useState('')
+  const [commentTaskId, setCommentTaskId] = useState<number | null>(null)
+  const [commentBody, setCommentBody] = useState('')
 
   const queryKey = ['support-tasks', 'admin', statusFilter, employeeFilter] as const
 
@@ -44,6 +52,20 @@ export function SupportTasksAdminPage() {
         params: { per_page: 100, 'filter[status]': 'active' },
       })
       return data.data
+    },
+  })
+
+  const commentsQuery = useQuery({
+    queryKey: ['support-task-comments', commentTaskId],
+    enabled: commentTaskId != null,
+    queryFn: () => listSupportTaskComments(commentTaskId!),
+  })
+
+  const commentMutation = useMutation({
+    mutationFn: () => addSupportTaskComment(commentTaskId!, commentBody.trim()),
+    onSuccess: () => {
+      setCommentBody('')
+      void queryClient.invalidateQueries({ queryKey: ['support-task-comments', commentTaskId] })
     },
   })
 
@@ -185,7 +207,7 @@ export function SupportTasksAdminPage() {
                   onChange={(e) =>
                     e.target.value && assignMutation.mutate({ id: row.id, employeeId: Number(e.target.value) })
                   }
-                  disabled={assignMutation.isPending}
+                  disabled={assignMutation.isPending || !canAssign}
                   className="rounded border border-outline-variant px-sm py-1.5 text-sm"
                 >
                   <option value="">— إسناد —</option>
@@ -209,9 +231,15 @@ export function SupportTasksAdminPage() {
                   }}>عكس عمولة التركيب</button>
                 }
                 const next = SUPPORT_STATUS_TRANSITIONS[row.status]
-                if (next.length === 0) return <span className="text-on-surface-variant">—</span>
                 return (
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="rounded-lg border border-outline-variant px-sm py-1.5 text-sm hover:bg-surface-container"
+                      onClick={() => setCommentTaskId(row.id)}
+                    >
+                      تعليقات
+                    </button>
                     {next.map((status) => (
                       <button
                         key={status}
@@ -230,6 +258,41 @@ export function SupportTasksAdminPage() {
           ]}
         />
       </AsyncState>
+
+      {commentTaskId != null && (
+        <form
+          className="mt-md rounded-lg border border-outline-variant p-sm"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (commentBody.trim()) commentMutation.mutate()
+          }}
+        >
+          <h3 className="mb-sm text-sm font-bold">تعليقات المهمة #{commentTaskId}</h3>
+          <ul className="mb-sm space-y-1 text-sm">
+            {(commentsQuery.data ?? []).map((comment) => (
+              <li key={comment.id}>
+                <span className="font-medium">{comment.author?.name ?? '—'}</span>: {comment.body}
+              </li>
+            ))}
+            {commentsQuery.data?.length === 0 && <li className="text-on-surface-variant">لا تعليقات بعد</li>}
+          </ul>
+          <div className="flex flex-wrap gap-sm">
+            <input
+              className="min-w-[12rem] flex-1 rounded border border-outline-variant px-sm py-2 text-sm"
+              value={commentBody}
+              onChange={(e) => setCommentBody(e.target.value)}
+              placeholder="أضف تعليقاً"
+              maxLength={2000}
+            />
+            <button type="submit" disabled={commentMutation.isPending || !commentBody.trim()} className="rounded bg-primary px-sm py-2 text-sm text-on-primary disabled:opacity-50">
+              إرسال
+            </button>
+            <button type="button" className="rounded border px-sm py-2 text-sm" onClick={() => { setCommentTaskId(null); setCommentBody('') }}>
+              إغلاق
+            </button>
+          </div>
+        </form>
+      )}
 
       <CompleteTaskModal
         open={completeTask !== null}

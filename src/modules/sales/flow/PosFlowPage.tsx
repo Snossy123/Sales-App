@@ -272,6 +272,12 @@ export function PosFlowPage() {
   }
 
   const handleClearCustomer = () => {
+    if (
+      draft.action === 'renewal' &&
+      (draft.sourceRenewalCandidate?.sales_invoice_id || draft.selectedCustomerDevice?.sales_invoice_id)
+    ) {
+      return
+    }
     clearCustomer()
     resetCheckoutPaymentState()
   }

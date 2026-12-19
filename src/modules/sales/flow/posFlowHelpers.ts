@@ -146,9 +146,10 @@ export function isSourceReady(draft: PosFlowDraft): boolean {
 }
 
 export function addDays(dateStr: string, days: number): string {
-  const date = new Date(dateStr)
-  date.setDate(date.getDate() + days)
-  return date.toISOString().split('T')[0]
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim())
+  if (!match) return dateStr
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days))
+  return date.toISOString().slice(0, 10)
 }
 
 export function formatMoney(value: number): string {

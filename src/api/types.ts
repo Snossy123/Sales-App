@@ -345,6 +345,7 @@ export interface AuthUser {
   preferences?: UserPreferences
   demo_role?: DemoRole
   workflow_section?: UserSection
+  must_change_password?: boolean
 }
 
 export interface UserPreferences {
@@ -883,6 +884,8 @@ export interface InstallmentItem {
   display_tier?: 'upcoming' | 'grace' | 'overdue' | 'paid' | 'suspended'
   collection_grace_days?: number
   late_fee_accrued?: string | number
+  late_fee_daily_amount?: string | number
+  overdue_days?: number
   late_fee_waived_at?: string | null
   total_due?: number
   customer_id?: number
@@ -1030,6 +1033,7 @@ export interface SalesInvoice {
   ownership_transferred_at?: string | null
   source_invoice?: SalesInvoice | null
   ownership_transfer_record?: OwnershipTransfer | null
+  ownership_transfer?: OwnershipTransfer | null
   customer_id: number
   distributor_id?: number | null
   sales_user_id?: number | null
@@ -1678,6 +1682,9 @@ export interface CeoDashboard {
   from?: string
   to?: string
   total_sales: number
+  renewal_sales?: number
+  transfer_sales?: number
+  fee_sales?: number
   sales_change_percent?: number | null
   target_achievement: {
     target_count: number

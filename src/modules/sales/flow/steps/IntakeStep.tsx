@@ -127,7 +127,14 @@ function CustomerColumn({
       </div>
 
       {draft.customerConfirmed && draft.selectedCustomer ? (
-        <ConfirmedCustomerCard customer={draft.selectedCustomer} onClear={onClear} />
+        <ConfirmedCustomerCard
+          customer={draft.selectedCustomer}
+          onClear={onClear}
+          locked={Boolean(
+            draft.action === 'renewal' &&
+            (draft.sourceRenewalCandidate?.sales_invoice_id || draft.selectedCustomerDevice?.sales_invoice_id),
+          )}
+        />
       ) : (
         <div className="space-y-md">
           <div className="relative">
@@ -192,9 +199,11 @@ function CustomerColumn({
 function ConfirmedCustomerCard({
   customer,
   onClear,
+  locked = false,
 }: {
   customer: Customer
   onClear: () => void
+  locked?: boolean
 }) {
   const devicesQuery = useQuery({
     queryKey: ['customers', customer.id, 'devices', 'pos-flow-card'],
@@ -242,13 +251,17 @@ function ConfirmedCustomerCard({
           <dd className="font-medium">{customer.address || '—'}</dd>
         </div>
       </dl>
-      <button
-        type="button"
-        onClick={onClear}
-        className="mt-md text-sm font-bold text-primary hover:underline"
-      >
-        تغيير العميل
-      </button>
+      {locked ? (
+        <p className="mt-md text-sm text-on-surface-variant">عميل التجديد مقفول على مالك الجهاز.</p>
+      ) : (
+        <button
+          type="button"
+          onClick={onClear}
+          className="mt-md text-sm font-bold text-primary hover:underline"
+        >
+          تغيير العميل
+        </button>
+      )}
     </div>
   )
 }

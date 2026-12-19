@@ -86,7 +86,12 @@ export function TrashPage() {
 
   return (
     <div>
-      <PageHeader title="سلة المهملات" subtitle="استرجاع أو حذف نهائي للعناصر المحذوفة" />
+      <PageHeader
+        title="سلة المهملات"
+        subtitle={canForceDelete
+          ? 'استرجاع أو حذف نهائي للعناصر المحذوفة. الحذف النهائي لا يمكن التراجع عنه.'
+          : 'استرجاع العناصر المحذوفة. الحذف النهائي يحتاج صلاحية خاصة (مدير النظام).'}
+      />
 
       <FilterBar
         selects={[
@@ -145,7 +150,8 @@ export function TrashPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        if (window.confirm('حذف نهائي؟ لا يمكن التراجع.')) {
+                        const typed = window.prompt('اكتب «حذف» لتأكيد الحذف النهائي. لا يمكن التراجع.')
+                        if (typed === 'حذف') {
                           forceDeleteMutation.mutate({ type: r.type, id: r.id })
                         }
                       }}

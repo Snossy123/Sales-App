@@ -1,5 +1,6 @@
 import { useBranchFilterOptions } from '../hooks/useBranchFilterOptions'
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { SalesInvoice } from '../api/types'
@@ -21,6 +22,9 @@ import type { ContractProblemCaseType } from '../lib/contractCases'
 import { getListScopeQueryKey, mergeScopedListParams } from '../lib/dataScope'
 import { CONTRACT_KINDS, REVIEW_CONTRACT_KIND_OPTIONS } from '../lib/contractKinds'
 import { useAuthStore } from '../stores/authStore'
+import { downloadCsv, fetchAllPages } from '../lib/listExport'
+import { maskPhone } from '../lib/pii'
+import { userHasPermission } from '../lib/access'
 
 export function InvoiceReviewPage() {
   const branchOptions = useBranchFilterOptions()
@@ -31,9 +35,11 @@ export function InvoiceReviewPage() {
   const [problemCaseType, setProblemCaseType] = useState<ContractProblemCaseType | null>(null)
   const [convertInvoice, setConvertInvoice] = useState<SalesInvoice | null>(null)
   const listScopeKey = getListScopeQueryKey(user)
+  const [searchParams] = useSearchParams()
+  const canViewFullPii = userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
   const [invoiceSearch, setInvoiceSearch] = useState('')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
+  const [dateFrom, setDateFrom] = useState(searchParams.get('from') ?? '')
+  const [dateTo, setDateTo] = useState(searchParams.get('to') ?? '')
 
   const [contractKindFilter, setContractKindFilter] = useState('')
 
@@ -95,6 +101,37 @@ export function InvoiceReviewPage() {
     <SalesPageShell
       title="مراجعة التعاقدات"
       subtitle={`${CONTRACT_KINDS.map((item) => item.label).join(' · ')} — اختر تعاقداً للمراجعة`}
+      actions={
+        <button
+          type="button"
+          className="inline-flex items-center gap-xs rounded-lg border border-outline-variant px-md py-sm text-sm font-medium"
+          onClick={async () => {
+            const params = mergeScopedListParams(user, {
+              include: 'customer,distributor,branch,lines',
+              'filter[review_status]': 'pending',
+              'filter[status]': 'confirmed',
+              ...contractDateFilterParams(dateFrom, dateTo),
+            })
+            if (invoiceSearch.trim()) params['filter[search]'] = invoiceSearch.trim()
+            if (branchFilter) params['filter[action_branch_id]'] = branchFilter
+            if (contractKindFilter) params['filter[contract_kind]'] = contractKindFilter
+            const rows = await fetchAllPages<SalesInvoice>('/sales-invoices', params)
+            downloadCsv(
+              `invoice-review-${new Date().toISOString().slice(0, 10)}.csv`,
+              ['رقم العقد', 'العميل', 'الهاتف', 'التاريخ', 'الإجمالي'],
+              rows.map((row) => [
+                row.invoice_number ?? row.id,
+                row.customer?.name ?? '',
+                canViewFullPii ? (row.customer?.phone ?? '') : maskPhone(row.customer?.phone),
+                row.invoice_date ?? '',
+                row.total ?? '',
+              ]),
+            )
+          }}
+        >
+          تصدير CSV
+        </button>
+      }
       filters={
         <FilterBar
           search={invoiceSearch}

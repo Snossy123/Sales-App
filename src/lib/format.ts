@@ -144,6 +144,23 @@ function ymdFromInstant(date: Date): string {
 }
 
 /** Calendar date as yyyy/mm/dd. A leading YYYY-MM-DD is kept as written. */
+/** Calendar date YYYY-MM-DD in Africa/Cairo. */
+export function cairoTodayYmd(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: DISPLAY_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+}
+
+export function addCalendarDays(ymd: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd.trim())
+  if (!match) return cairoTodayYmd()
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days))
+  return date.toISOString().slice(0, 10)
+}
+
 export function formatCalendarYmd(value: string | Date | null | undefined): string {
   if (value == null || value === '') return '—'
   if (typeof value === 'string') {

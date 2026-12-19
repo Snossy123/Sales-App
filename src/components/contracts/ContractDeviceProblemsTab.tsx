@@ -5,12 +5,17 @@ import { StatusBadge } from '../StatusBadge'
 import { contractCaseStatusLabels, contractCaseTypeLabels } from '../../lib/contractStatus'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
 
+const REVERTIBLE = new Set(['open', 'in_progress', 'completed'])
+
 interface ContractDeviceProblemsTabProps {
   cases: ProductUnitHistoryCase[]
   problemReason?: string | null
   isLoading?: boolean
   isError?: boolean
   error?: unknown
+  canRevert?: boolean
+  reverting?: boolean
+  onRevert?: (caseId: number) => void
 }
 
 export function ContractDeviceProblemsTab({
@@ -19,6 +24,9 @@ export function ContractDeviceProblemsTab({
   isLoading = false,
   isError = false,
   error = null,
+  canRevert = false,
+  reverting = false,
+  onRevert,
 }: ContractDeviceProblemsTabProps) {
   return (
     <AsyncState isLoading={isLoading} isError={isError} error={error}>
@@ -59,6 +67,20 @@ export function ContractDeviceProblemsTab({
                       {item.sales_invoice.invoice_number || `عقد #${item.sales_invoice.id}`}
                     </Link>
                   )}
+                  {canRevert && REVERTIBLE.has(item.status) && onRevert ? (
+                    <button
+                      type="button"
+                      className="font-semibold text-error underline underline-offset-2 disabled:opacity-50"
+                      disabled={reverting}
+                      onClick={() => {
+                        const confirmed = window.confirm('هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى')
+                        if (!confirmed) return
+                        onRevert(item.id)
+                      }}
+                    >
+                      إرجاع الحالة
+                    </button>
+                  ) : null}
                 </div>
               </li>
             ))}

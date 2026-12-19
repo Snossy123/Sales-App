@@ -20,6 +20,7 @@ import { InstallmentCollectionGroupedList } from '../components/installments/Ins
 import {
   InstallmentCollectionPanel,
 } from '../components/installments/InstallmentCollectionPanel'
+import { collectionReceiptIds, openCollectionReceipts, openPaymentReceiptPrint } from '../lib/paymentReceipt'
 import { FilterBar } from '../components/FilterBar'
 import { Icon } from '../components/Icon'
 import { SalesPageShell } from '../components/SalesPageShell'
@@ -52,6 +53,8 @@ import {
   readInstallmentCollectionFocus,
   saveInstallmentCollectionFocus,
 } from '../lib/installmentCollectionFocus'
+import { downloadCsv, fetchAllPages } from '../lib/listExport'
+import { maskPhone } from '../lib/pii'
 
 type InstallmentRow = InstallmentCollectionRow & Record<string, unknown>
 
@@ -176,6 +179,8 @@ function collectionListEmptyMessage(filter: ContractTierFilter) {
       return 'لا توجد عقود قادمة لهذا الفرع'
     case 'open_reconciliation':
       return 'لا توجد عقود بتصالح مفتوح لهذا الفرع'
+    case 'suspended':
+      return 'لا توجد عقود معلّقة لهذا الفرع'
     default:
       return 'لا توجد أقساط غير مدفوعة لهذا الفرع'
   }
@@ -336,12 +341,19 @@ export function InstallmentCollectionPage() {
   const [senderNumber, setSenderNumber] = useState(() => savedDraft?.senderNumber ?? '')
   const [statusFilter, setStatusFilter] = useState(() => collectionFocus?.statusFilter ?? '')
   const [contractTierFilter, setContractTierFilter] = useState<ContractTierFilter>(
-    () => collectionFocus?.contractTierFilter ?? 'all',
+    () => {
+      const fromUrl = searchParams.get('tier')
+      if (fromUrl && ['all', 'overdue', 'due_soon', 'upcoming', 'open_reconciliation', 'suspended'].includes(fromUrl)) {
+        return fromUrl as ContractTierFilter
+      }
+      return collectionFocus?.contractTierFilter ?? 'all'
+    },
   )
   const [collectionStatusFilter, setCollectionStatusFilter] = useState(
     () => collectionFocus?.collectionStatusFilter ?? '',
   )
   const [collectionActionPrompt, setCollectionActionPrompt] = useState<{ applyExcessToFollowing?: boolean; actions?: string[] } | null>(null)
+  const [lastReceiptIds, setLastReceiptIds] = useState<number[]>([])
   const [followUpToday, setFollowUpToday] = useState(() => collectionFocus?.followUpToday ?? false)
   const [completedContracts, setCompletedContracts] = useState(() => collectionFocus?.completedContracts ?? false)
   const [paidToday, setPaidToday] = useState(() => collectionFocus?.paidToday ?? false)
@@ -471,11 +483,14 @@ export function InstallmentCollectionPage() {
       const params: Record<string, string | number> = {}
       if (selectedBranchId) params['filter[action_branch_id]'] = selectedBranchId
       if (collectorParam) params['filter[collector_user_id]'] = collectorParam
-      if (contractTierFilter !== 'all' && contractTierFilter !== 'open_reconciliation') {
+      if (contractTierFilter !== 'all' && contractTierFilter !== 'open_reconciliation' && contractTierFilter !== 'suspended') {
         params['filter[contract_tier]'] = contractTierFilter
       }
       if (contractTierFilter === 'open_reconciliation') {
         params['filter[has_open_reconciliation]'] = 1
+      }
+      if (contractTierFilter === 'suspended') {
+        params['filter[suspended]'] = 1
       }
       if (statusFilter) params['filter[status]'] = statusFilter
       if (debouncedCustomerSearch) params['filter[search]'] = debouncedCustomerSearch
@@ -578,14 +593,16 @@ export function InstallmentCollectionPage() {
         'filter[collector_user_id]': collectorParam,
         'filter[search]': debouncedCustomerSearch || undefined,
         'filter[contract_tier]':
-          contractTierFilter !== 'all' && contractTierFilter !== 'open_reconciliation'
+          contractTierFilter !== 'all' && contractTierFilter !== 'open_reconciliation' && contractTierFilter !== 'suspended'
             ? contractTierFilter
             : undefined,
         'filter[has_open_reconciliation]': contractTierFilter === 'open_reconciliation' ? 1 : undefined,
+        'filter[suspended]': contractTierFilter === 'suspended' ? 1 : undefined,
         'filter[scheduled_follow_up]': debouncedCustomerSearch || followUpToday || statusFilter === 'paid'
           || collectionStatusFilter === 'none'
           || collectionStatusFilter === 'new_payment_date'
-          || collectionStatusFilter === 'scheduled_no_answer' ? undefined : 0,
+          || collectionStatusFilter === 'scheduled_no_answer'
+          || contractTierFilter === 'suspended' ? undefined : 0,
         'filter[follow_up_today]': followUpToday ? 1 : undefined,
         sort: sortByReminder ? 'reminder' : undefined,
       }),
@@ -870,9 +887,12 @@ export function InstallmentCollectionPage() {
         setCollectionActionPrompt({ applyExcessToFollowing: variables?.applyExcessToFollowing, actions: error.response.data.actions })
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (data) => {
       collectionAttempt.current = null
       setCollectionActionPrompt(null)
+      const receiptIds = collectionReceiptIds(data)
+      setLastReceiptIds(receiptIds)
+      openCollectionReceipts(data)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['collection-actions-summary'] }),
         queryClient.invalidateQueries({ queryKey: ['payment-transactions'] }),
@@ -892,7 +912,12 @@ export function InstallmentCollectionPage() {
 
   const closeReconcileMutation = useMutation({
     mutationFn: async (reconciliationId: number) => {
-      const { data } = await api.post(`/installments/reconciliations/${reconciliationId}/close`, {})
+      const waive = selected?.waive_late_fee_on_close !== false && userCanPerform(user, 'installments.waive_late_fee')
+      const lateFee = Number(selected?.late_fee_accrued ?? 0)
+      const { data } = await api.post(`/installments/reconciliations/${reconciliationId}/close`, {
+        late_fee_waived: waive ? lateFee : 0,
+        notes: reconcileNotes.trim() || (waive ? 'إغلاق التصالح وإعفاء الغرامة' : 'إغلاق التصالح'),
+      })
       return data
     },
     onSuccess: async () => {
@@ -906,7 +931,7 @@ export function InstallmentCollectionPage() {
       if (!selected) throw new Error('قسط غير محدد')
       const { data } = await api.post(`/installments/${selected.id}/reconcile`, {
         responsible_user_id: Number(responsibleUserId),
-        notes: reconcileNotes.trim() || undefined,
+        notes: reconcileNotes.trim(),
       })
       return data
     },
@@ -1187,15 +1212,52 @@ export function InstallmentCollectionPage() {
   return (
     <SalesPageShell
       title="تحصيل الأقساط"
+      subtitle="التصالح يظهر فقط للعقد المتأخر غير المعلّق. غرامة التأخير تُعرض على القسط المستحق المتأخر حسب إعداد الإدارة."
       actions={
-        canAssignCollectors ? (
-          <Link
-            to="/installments/assignments"
-            className="rounded-lg bg-primary px-md py-2 text-sm font-medium text-on-primary"
+        <>
+          <button
+            type="button"
+            className="rounded-lg border border-outline-variant px-md py-2 text-sm font-medium"
+            onClick={async () => {
+              const params: Record<string, string | number | undefined> = {
+                paginate_by: 'contract',
+                'filter[action_branch_id]': selectedBranchId ?? undefined,
+                'filter[collector_user_id]': collectorParam,
+                'filter[search]': debouncedCustomerSearch || undefined,
+                'filter[contract_tier]':
+                  contractTierFilter !== 'all' && contractTierFilter !== 'open_reconciliation' && contractTierFilter !== 'suspended'
+                    ? contractTierFilter
+                    : undefined,
+                'filter[has_open_reconciliation]': contractTierFilter === 'open_reconciliation' ? 1 : undefined,
+                'filter[suspended]': contractTierFilter === 'suspended' ? 1 : undefined,
+              }
+              const rows = await fetchAllPages<InstallmentCollectionRow>('/installments', params, 10)
+              const canViewFullPii = userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
+              downloadCsv(
+                `collection-${new Date().toISOString().slice(0, 10)}.csv`,
+                ['العقد', 'العميل', 'الهاتف', 'الاستحقاق', 'المتبقي', 'الحالة'],
+                rows.map((row) => [
+                  row.invoice_number ?? row.sales_invoice_id ?? '',
+                  row.customer_name ?? '',
+                  canViewFullPii ? (row.customer_phone ?? '') : maskPhone(row.customer_phone),
+                  row.due_date ?? '',
+                  row.remaining ?? Number(row.amount ?? 0) - Number(row.paid_amount ?? 0),
+                  row.status ?? '',
+                ]),
+              )
+            }}
           >
-            توزيع العقود
-          </Link>
-        ) : undefined
+            تصدير CSV
+          </button>
+          {canAssignCollectors ? (
+            <Link
+              to="/installments/assignments"
+              className="rounded-lg bg-primary px-md py-2 text-sm font-medium text-on-primary"
+            >
+              توزيع العقود
+            </Link>
+          ) : null}
+        </>
       }
       filters={
         showChrome ? (
@@ -1234,6 +1296,7 @@ export function InstallmentCollectionPage() {
                 { value: 'due_soon', label: 'مستحقة' },
                 { value: 'upcoming', label: 'قادمة' },
                 { value: 'open_reconciliation', label: 'تصالح مفتوح' },
+                { value: 'suspended', label: 'معلّق' },
               ],
             },
             {
@@ -1570,6 +1633,30 @@ export function InstallmentCollectionPage() {
           )
         )}
       </AsyncState>
+      {lastReceiptIds.length > 0 && (
+        <div className="mb-md flex flex-wrap items-center justify-between gap-sm rounded-xl border border-secondary/30 bg-secondary/5 px-md py-sm">
+          <p className="text-sm text-on-surface">تم التحصيل. يمكن طباعة الإيصال الآن.</p>
+          <div className="flex flex-wrap gap-xs">
+            {lastReceiptIds.map((paymentId) => (
+              <button
+                key={paymentId}
+                type="button"
+                onClick={() => openPaymentReceiptPrint(paymentId)}
+                className="rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary"
+              >
+                طباعة الإيصال
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setLastReceiptIds([])}
+              className="rounded-lg border border-outline-variant px-md py-sm text-sm"
+            >
+              إغلاق
+            </button>
+          </div>
+        </div>
+      )}
       <Modal open={collectionActionPrompt !== null} title="إجراء قائم على العقد" onClose={() => { if (!collectMutation.isPending) setCollectionActionPrompt(null) }}>
         <p className="mb-3 text-sm">يوجد إجراء تحصيل قائم: {collectionActionPrompt?.actions?.join('، ')}. هل تريد إلغاء الإجراء ثم تأكيد التحصيل؟ إلغاء «ريسيت متأخر» أو «فقد الإشارة» يسري على العميل، والرسالة التحذيرية على هذا العقد فقط.</p>
         {collectMutation.isError && <p role="alert" className="mb-3 text-sm text-error">{getErrorMessage(collectMutation.error)}</p>}

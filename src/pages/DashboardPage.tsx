@@ -28,6 +28,7 @@ import { canAccessRoute, getUserRole } from '../lib/permissions'
 import { canPickAdministration, canPickBranch, getScopedBranchIds } from '../lib/dataScope'
 import { formatCalendarYmd } from '../lib/format'
 import { formatMoney } from '../lib/theme'
+import { dashboardPeriodRange, downloadCsv } from '../lib/listExport'
 import { useContextStore } from '../stores/contextStore'
 import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { useAuthStore } from '../stores/authStore'
@@ -148,6 +149,13 @@ export function DashboardPage() {
 
   const last3Months = query.data?.last_3_months ?? []
   const prev = query.data?.previous_period
+  const periodRange = dashboardPeriodRange(period)
+  const invoicesPeriodTo = periodRange
+    ? `/invoices?kind=new_contract&from=${periodRange.from}&to=${periodRange.to}`
+    : '/invoices?kind=new_contract'
+  const reviewPeriodTo = periodRange
+    ? `/invoices/review?from=${periodRange.from}&to=${periodRange.to}`
+    : '/invoices/review'
 
   const formatChangeTrend = (change: number | null | undefined) => {
     if (change == null) return undefined
@@ -304,7 +312,34 @@ export function DashboardPage() {
       <PageHeader
         title="لوحة التحكم"
         subtitle={`${todayLabel} — نظرة عامة على المبيعات والمخزون والعقود`}
-        actions={<StartTourButton tourId="dashboard" />}
+        actions={
+          <>
+            <StartTourButton tourId="dashboard" />
+            <button
+              type="button"
+              className="rounded-lg border border-outline-variant px-md py-sm text-sm font-medium"
+              onClick={() => {
+                if (!query.data) return
+                downloadCsv(
+                  `dashboard-${new Date().toISOString().slice(0, 10)}.csv`,
+                  ['المؤشر', 'القيمة', 'التعريف'],
+                  [
+                    ['مخزون GPS المتاح', query.data.available_units ?? '', 'وحدات قابلة للبيع في المخازن الظاهرة لنطاقك'],
+                    ['مبيعات الفترة', query.data.sales_today ?? '', 'عدد تعاقدات الأجهزة الجديدة المؤكدة غير المرفوضة في الفترة'],
+                    ['عقود الفترة', query.data.invoices_today ?? '', 'عدد تعاقدات الأجهزة الجديدة في الفترة'],
+                    ['إجمالي العملاء', query.data.customers_count ?? '', 'نفس نطاق قائمة العملاء'],
+                    ['تعاقدات بانتظار المراجعة', query.data.pending_reviews ?? '', 'عقود مؤكدة بانتظار المراجعة ومقيدة بفترة لوحة التحكم'],
+                    ['عقود متأخرة', query.data.overdue_installments ?? '', 'نفس تصنيف التحصيل بعد فترة السماح مع استبعاد المعلّق والمنقول'],
+                    ['مستحقة هذا الأسبوع', query.data.due_this_week ?? '', 'نفس شريحة مستحق قريباً في التحصيل'],
+                    ['رصيد مستحق', query.data.outstanding_balance ?? '', 'المتبقي مرة واحدة بعد استبعاد أصل المصدر المنقول'],
+                  ],
+                )
+              }}
+            >
+              تصدير CSV
+            </button>
+          </>
+        }
       />
 
       {visibleActions.length > 0 && (
@@ -361,48 +396,64 @@ export function DashboardPage() {
               data-tour="dashboard-kpis"
               className="mb-md grid grid-cols-1 gap-md sm:grid-cols-2 lg:grid-cols-4"
             >
-              <KpiCard label="مخزون GPS المتاح" value={query.data.available_units} icon="gps_fixed" />
+              <KpiCard to="/inventory" label="مخزون GPS المتاح" value={query.data.available_units} icon="gps_fixed" hint="وحدات قابلة للبيع في المخازن الظاهرة لنطاقك" />
               <KpiCard
+                to={invoicesPeriodTo}
                 label={salesLabelForPeriod(period)}
                 value={query.data.sales_today}
                 icon="payments"
+                hint="عدد تعاقدات الأجهزة الجديدة المؤكدة غير المرفوضة في الفترة، بدون تجديد أو نقل أو رسوم التنقل"
                 trend={formatChangeTrend(prev?.sales_change_percent)}
                 trendUp={(prev?.sales_change_percent ?? 0) >= 0}
               />
               <KpiCard
+                to={invoicesPeriodTo}
                 label={invoicesLabelForPeriod(period)}
                 value={query.data.invoices_today}
                 icon="receipt_long"
+                hint="عدد تعاقدات الأجهزة الجديدة فقط في فترة الفاتورة، والنقر يفتح نفس القائمة"
                 trend={formatChangeTrend(prev?.invoices_change_percent)}
                 trendUp={(prev?.invoices_change_percent ?? 0) >= 0}
               />
-              <KpiCard label="إجمالي العملاء" value={query.data.customers_count} icon="group" />
+              <KpiCard to="/customers" label="إجمالي العملاء" value={query.data.customers_count} icon="group" hint="نفس نطاق قائمة العملاء حسب صلاحية الإدارة أو الفرع" />
             </div>
 
             <SectionTitle>العقود والتحصيل</SectionTitle>
             <div className="mb-md grid grid-cols-1 gap-md sm:grid-cols-2 lg:grid-cols-4">
               {showReviews && (
                 <KpiCard
+                  to={reviewPeriodTo}
                   label="تعاقدات بانتظار المراجعة"
                   value={query.data.pending_reviews ?? 0}
                   icon="fact_check"
+                  hint="عقود مؤكدة بانتظار المراجعة داخل فترة لوحة التحكم؛ النقر يفتح القائمة بنفس الفترة"
                   trend={(query.data.pending_reviews ?? 0) > 0 ? 'تحتاج مراجعة' : undefined}
                   trendUp={false}
                   alert={(query.data.pending_reviews ?? 0) > 0}
                 />
               )}
               <KpiCard
+                to={canAccessInstallments ? '/installments?tier=overdue' : undefined}
                 label="عقود متأخرة"
                 value={query.data.overdue_installments}
                 icon="warning"
+                hint="نفس تصنيف التحصيل: القسط الحالي بعد فترة السماح، مع استبعاد المعلّق والمنقول"
                 trend={query.data.overdue_installments > 0 ? 'يتطلب متابعة' : undefined}
                 trendUp={false}
               />
-              <KpiCard label="مستحقة هذا الأسبوع" value={query.data.due_this_week} icon="event" />
               <KpiCard
+                to={canAccessInstallments ? '/installments?tier=due_soon' : undefined}
+                label="مستحقة هذا الأسبوع"
+                value={query.data.due_this_week}
+                icon="event"
+                hint="نفس شريحة مستحق قريباً في التحصيل: القسط الحالي داخل فترة السماح حتى اليوم"
+              />
+              <KpiCard
+                to={canAccessInstallments ? '/installments' : undefined}
                 label="رصيد مستحق"
                 value={fmtMoney(query.data.outstanding_balance)}
                 icon="account_balance"
+                hint="متبقي الأقساط المؤكدة غير المرفوضة؛ عقود النقل لا تُحسب مرتين"
               />
             </div>
 

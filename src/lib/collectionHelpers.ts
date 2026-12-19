@@ -1,4 +1,4 @@
-export type ContractTierFilter = 'all' | 'overdue' | 'due_soon' | 'upcoming' | 'open_reconciliation'
+export type ContractTierFilter = 'all' | 'overdue' | 'due_soon' | 'upcoming' | 'open_reconciliation' | 'suspended'
 
 export function collectorFilterValues(value: string | string[] | null | undefined): string[] {
   const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []
@@ -56,6 +56,7 @@ export const contractTierFilterOptions = [
   { value: 'due_soon', label: 'مستحقة' },
   { value: 'upcoming', label: 'قادمة' },
   { value: 'open_reconciliation', label: 'تصالح مفتوح' },
+  { value: 'suspended', label: 'معلّق' },
 ] as const
 
 export type InstallmentCollectionRow = {
@@ -99,6 +100,8 @@ export type InstallmentCollectionRow = {
   administration_id?: number | null
   remaining_installments?: number
   late_fee_accrued?: string | number
+  late_fee_daily_amount?: string | number
+  overdue_days?: number
 } & Record<string, unknown>
 
 export function rowRemaining(row: InstallmentCollectionRow): number {
@@ -115,6 +118,24 @@ export function rowTotalDue(row: InstallmentCollectionRow): number {
       row.remaining ??
       Math.max(0, Number(row.amount) - Number(row.paid_amount ?? 0)),
   )
+}
+
+export function contractCollectableRemaining(rows: InstallmentCollectionRow[]): number {
+  return Math.round(
+    rows
+      .filter((row) => row.status !== 'paid')
+      .reduce((sum, row) => sum + Math.max(0, rowTotalDue(row)), 0) * 100,
+  ) / 100
+}
+
+export function collectionAmountError(amount: number, contractRemaining: number): string | null {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return 'مبلغ التحصيل يجب أن يكون أكبر من صفر.'
+  }
+  if (amount > contractRemaining + 0.009) {
+    return 'مبلغ التحصيل يتجاوز متبقي العقد.'
+  }
+  return null
 }
 
 export type ExcessAllocationPreview = {
@@ -285,6 +306,9 @@ export function filterRowsByContractTier(
       matchingInvoiceIds.add(invoiceId)
     }
     if (tier === 'open_reconciliation' && invoiceRows.some((row) => row.has_open_reconciliation)) {
+      matchingInvoiceIds.add(invoiceId)
+    }
+    if (tier === 'suspended' && isFullySuspendedContract(invoiceRows)) {
       matchingInvoiceIds.add(invoiceId)
     }
   }

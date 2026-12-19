@@ -1,10 +1,12 @@
 import { contractReviewPermissions } from '../lib/contractReviewPermissions'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../api/client'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, getErrorMessage } from '../api/client'
 import type { InvoiceDeviceProblemsResponse, SalesInvoice } from '../api/types'
 import { AsyncState } from '../components/AsyncState'
+import { Modal } from '../components/Modal'
+import { ContractDeletionError } from '../components/contracts/ContractDeletionError'
 import { ContractDeviceProblemsTab } from '../components/contracts/ContractDeviceProblemsTab'
 import { ContractFollowUpTab } from '../components/contracts/ContractFollowUpTab'
 import { ContractInstallmentsTab } from '../components/contracts/ContractInstallmentsTab'
@@ -62,6 +64,19 @@ export function ContractDetailPage() {
   const [wizardOpen, setWizardOpen] = useState(false)
   const [wizardCaseType, setWizardCaseType] = useState<ContractProblemCaseType | null>(null)
   const [convertOpen, setConvertOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteReason, setDeleteReason] = useState('')
+  const canDelete = userCanPerform(user, 'sales.invoices.delete')
+  const deleteMutation = useMutation({
+    mutationFn: async (reason: string) => {
+      await api.delete(`/sales-invoices/${id}`, { data: { reason } })
+    },
+    onSuccess: async () => {
+      setDeleteOpen(false)
+      setDeleteReason('')
+      await queryClient.invalidateQueries()
+    },
+  })
 
   const query = useQuery({
     queryKey: ['sales-invoice', 'contract-detail', id],
@@ -69,7 +84,7 @@ export function ContractDetailPage() {
       const { data } = await api.get<SalesInvoice>(`/sales-invoices/${id}`, {
         params: {
           include:
-            'customer.guarantors,branch,distributor,salesUser,lines,lines.productUnit,lines.service,lines.technician,lines.installmentPlan.items,sourceInvoice.customer,sourceInvoice.lines.installmentPlan.items,sourceInvoice.installmentPlans.items,ownershipTransferRecord.fromCustomer,ownershipTransferRecord.toCustomer,paymentTransactions.user,paymentTransactions.installmentItem',
+            'customer.guarantors,branch,distributor,salesUser,lines,lines.productUnit,lines.service,lines.technician,lines.installmentPlan.items,sourceInvoice.customer,sourceInvoice.lines.installmentPlan.items,sourceInvoice.installmentPlans.items,ownershipTransferRecord.fromCustomer,ownershipTransferRecord.toCustomer,ownershipTransfer.toCustomer,ownershipTransfer.transferInvoice,paymentTransactions.user,paymentTransactions.installmentItem',
         },
       })
       return data
@@ -100,7 +115,22 @@ export function ContractDetailPage() {
       const { data } = await api.get<InvoiceDeviceProblemsResponse>(`/sales-invoices/${id}/device-problems`)
       return data
     },
-    enabled: Boolean(id) && activeTab === 'problems',
+    enabled: Boolean(id) && (activeTab === 'problems' || invoice?.contract_status === 'in_problem'),
+  })
+
+  const canRevertCase = userCanPerform(user, 'contract_cases.manage')
+  const revertMutation = useMutation({
+    mutationFn: async (caseId: number) => {
+      await api.post(`/contract-cases/${caseId}/revert`)
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'contract-detail', id] }),
+        queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'device-problems', id] }),
+        queryClient.invalidateQueries({ queryKey: ['contract-cases'] }),
+        queryClient.invalidateQueries({ queryKey: ['installments'] }),
+      ])
+    },
   })
 
   const setActiveTab = (tab: ContractTabId) => {
@@ -257,6 +287,23 @@ export function ContractDetailPage() {
               إلغاء التعاقد
             </button>
           )}
+          {invoice?.contract_status === 'in_problem' && canRevertCase && (problemsQuery.data?.cases ?? []).some((item) => ['open', 'in_progress', 'completed'].includes(item.status)) && (
+            <button
+              type="button"
+              disabled={revertMutation.isPending}
+              onClick={() => {
+                const target = (problemsQuery.data?.cases ?? []).find((item) => ['open', 'in_progress', 'completed'].includes(item.status))
+                if (!target) return
+                const confirmed = window.confirm('هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى')
+                if (!confirmed) return
+                revertMutation.mutate(target.id)
+              }}
+              className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg border border-primary px-md py-sm text-sm font-medium text-primary hover:bg-primary/5 disabled:opacity-50"
+            >
+              <Icon name="undo" size={18} />
+              إرجاع الحالة
+            </button>
+          )}
           {invoice && canConvertToProblems && (
             <button
               type="button"
@@ -271,6 +318,16 @@ export function ContractDetailPage() {
             <div className="shrink-0">
               <ContractPrintActions invoice={invoice} />
             </div>
+          )}
+          {invoice?.review_status === 'approved' && canDelete && (
+            <button
+              type="button"
+              onClick={() => setDeleteOpen(true)}
+              className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg border border-error px-md py-sm text-sm font-medium text-error hover:bg-error/5"
+            >
+              <Icon name="delete" size={18} />
+              حذف العقد وإلغاء معاملاته
+            </button>
           )}
           <Link
             to={invoice?.customer_id ? `/customers/${invoice.customer_id}` : '/customers'}
@@ -337,7 +394,13 @@ export function ContractDetailPage() {
                 isLoading={problemsQuery.isLoading}
                 isError={problemsQuery.isError}
                 error={problemsQuery.error}
+                canRevert={canRevertCase}
+                reverting={revertMutation.isPending}
+                onRevert={(caseId) => revertMutation.mutate(caseId)}
               />
+            )}
+            {revertMutation.isError && (
+              <p className="mt-sm text-sm text-error">{getErrorMessage(revertMutation.error)}</p>
             )}
             {activeTab === 'installments' && <ContractInstallmentsTab invoice={invoice} />}
             {activeTab === 'payments' && (
@@ -359,6 +422,25 @@ export function ContractDetailPage() {
           onComplete={handleWizardComplete}
         />
       )}
+      <Modal open={deleteOpen} onClose={() => { if (!deleteMutation.isPending) { setDeleteOpen(false); setDeleteReason('') } }} title="حذف العقد وإلغاء معاملاته" size="sm">
+        <p className="mb-md text-sm">سيتم حذف هذا العقد وإلغاء مدفوعاته وأقساطه وقيوده. السبب إلزامي ويُسجَّل في التدقيق.</p>
+        <label className="mb-md block text-sm">
+          سبب الحذف
+          <textarea className="mt-xs w-full rounded-lg border border-outline-variant px-sm py-xs" rows={3} value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} />
+        </label>
+        {deleteMutation.isError && <ContractDeletionError error={deleteMutation.error} onOpenContract={() => setDeleteOpen(false)} />}
+        <div className="flex justify-end gap-sm">
+          <button type="button" disabled={deleteMutation.isPending} onClick={() => { setDeleteOpen(false); setDeleteReason('') }}>إلغاء</button>
+          <button
+            type="button"
+            className="rounded-lg bg-error px-md py-sm text-sm font-bold text-on-error"
+            disabled={deleteMutation.isPending || deleteReason.trim().length < 3}
+            onClick={() => deleteMutation.mutate(deleteReason.trim())}
+          >
+            {deleteMutation.isPending ? 'جارٍ الحذف...' : 'حذف وإلغاء المعاملات'}
+          </button>
+        </div>
+      </Modal>
       {invoice && (
         <ConvertCashToInstallmentModal
           invoice={invoice}
