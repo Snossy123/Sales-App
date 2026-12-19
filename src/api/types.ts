@@ -618,11 +618,18 @@ export interface ProductUnitHistoryCase {
     invoice_number?: string | null
     customer?: { id: number; name: string } | null
   } | null
+  serial_number?: string | null
   device_exchange?: {
     old_serial?: string | null
     new_serial?: string | null
     exchanged_at?: string | null
   } | null
+}
+
+export interface InvoiceDeviceProblemsResponse {
+  contract_status?: string | null
+  problem_reason?: string | null
+  cases: ProductUnitHistoryCase[]
 }
 
 export interface ProductUnitHistoryResponse {

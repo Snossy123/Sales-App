@@ -610,3 +610,55 @@ describe('reconcileContractLedger', () => {
     expect(ledger.legacyCredit).toBe(4000)
   })
 })
+
+describe('planned installments before items exist', () => {
+  it('builds the printed schedule from the plan when items are not generated yet', () => {
+    const invoice = {
+      id: 9,
+      invoice_date: '2026-12-19',
+      total: 8150,
+      paid_amount: 1050,
+      balance_due: 7100,
+      payment_term: 'installment',
+      payment_status: 'partial',
+      customer_id: 1,
+      payment_transactions: [{ id: 1, amount: 1050, status: 'completed', paid_at: '2026-12-19' }],
+      lines: [
+        {
+          id: 1,
+          line_total: 8100,
+          unit_price: 8100,
+          payment_term: 'installment',
+          installment_plan: {
+            id: 3,
+            sales_invoice_line_id: 1,
+            down_payment: 1000,
+            installment_count: 8,
+            installment_amount: 1000,
+            interval_type: 'monthly',
+            first_due_date: '2027-01-31',
+            items: [],
+          },
+        },
+      ],
+    } as SalesInvoice
+
+    const items = getInstallmentItems(invoice)
+    expect(items).toHaveLength(8)
+    expect(items.map((item) => item.due_date)).toEqual([
+      '2027-01-31',
+      '2027-02-28',
+      '2027-03-31',
+      '2027-04-30',
+      '2027-05-31',
+      '2027-06-30',
+      '2027-07-31',
+      '2027-08-31',
+    ])
+    expect(items.map((item) => Number(item.amount))).toEqual([1000, 1000, 1000, 1000, 1000, 1000, 1000, 100])
+
+    const ledger = reconcileContractLedger(invoice)
+    expect(ledger.confirmedOutstanding).toBe(7100)
+    expect(ledger.downPaymentConfirmed).toBe(1000)
+  })
+})

@@ -48,6 +48,32 @@ describe('installment table sizing', () => {
     expect(buildInstallmentRows(line, makeInvoice([line]))).toHaveLength(count)
   })
 
+  it('keeps month-end dues on the last day of shorter months', () => {
+    const plan: InstallmentPlan = {
+      id: 31,
+      sales_invoice_line_id: 1,
+      down_payment: 1000,
+      installment_count: 8,
+      installment_amount: 1000,
+      interval_type: 'monthly',
+      first_due_date: '2027-01-31',
+      items: [],
+    }
+    const line = makeLine(1, 8100, 'installment', plan)
+    const rows = buildInstallmentRows(line, makeInvoice([line], { invoice_date: '2026-12-19' }))
+
+    expect(rows.map((row) => row.due)).toEqual([
+      '31/1/2027',
+      '28/2/2027',
+      '31/3/2027',
+      '30/4/2027',
+      '31/5/2027',
+      '30/6/2027',
+      '31/7/2027',
+      '31/8/2027',
+    ])
+  })
+
   it('prints due and paid dates as day/month/year', () => {
     const item = makeItem(101, 2000, 2000)
     item.installment_number = 1

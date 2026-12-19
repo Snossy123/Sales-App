@@ -8,6 +8,7 @@ import { AsyncState } from '../components/AsyncState'
 import { ContractPrintActions } from '../components/contracts/ContractPrintActions'
 import { ContractProblemWizard } from '../components/contracts/ContractProblemWizard'
 import { ConvertCashToInstallmentModal } from '../components/contracts/ConvertCashToInstallmentModal'
+import { ContractInstallmentsTab } from '../components/contracts/ContractInstallmentsTab'
 import { ContractReviewDecisionPanel } from '../components/contracts/ContractReviewDecisionPanel'
 import { ContractReviewDetails } from '../components/contracts/ContractReviewDetails'
 import { Icon } from '../components/Icon'
@@ -188,7 +189,18 @@ export function InvoiceReviewDetailPage() {
       <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
         {invoice && (
           <div className={`grid grid-cols-1 items-start gap-md ${canViewDecision ? 'lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]' : ''}`}>
-            <ContractReviewDetails invoice={invoice} />
+            <div className="flex flex-col gap-md">
+              {invoice.rejection_reason ? (
+                <div className="rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm">
+                  <span className="font-medium text-error">سبب الرفض: </span>
+                  {invoice.rejection_reason}
+                </div>
+              ) : null}
+              <ContractReviewDetails invoice={invoice} />
+              {invoice.payment_term === 'installment' ? (
+                <ContractInstallmentsTab invoice={invoice} />
+              ) : null}
+            </div>
 
             <ContractReviewDecisionPanel invoice={invoice} hideChecklistSummary={canReview}>
               <ContractPrintActions invoice={invoice} autoPrint />
@@ -217,12 +229,13 @@ export function InvoiceReviewDetailPage() {
 
                   {canReject ? (
                     <label className="block text-xs text-on-surface-variant">
-                      سبب الرفض (اختياري)
+                      سبب الرفض
                       <input
                         type="text"
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
                         placeholder="مثال: بيانات غير مكتملة"
+                        required
                         className="mt-xs w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
                       />
                     </label>
@@ -273,12 +286,16 @@ export function InvoiceReviewDetailPage() {
                       onClick={() =>
                         rejectMutation.mutate({
                           invoiceId,
-                          reason: rejectReason || 'مرفوضة من قسم المراجعة',
+                          reason: rejectReason.trim(),
                           customerDataReviewed,
                           customerAppPasswordUpdated,
                         })
                       }
-                      disabled={approveMutation.isPending || rejectMutation.isPending}
+                      disabled={
+                        approveMutation.isPending ||
+                        rejectMutation.isPending ||
+                        rejectReason.trim() === ''
+                      }
                       className="flex w-full items-center justify-center gap-xs rounded-lg border border-error px-md py-3 text-sm font-bold text-error disabled:opacity-60"
                     >
                       <Icon name="cancel" size={20} />
@@ -286,6 +303,10 @@ export function InvoiceReviewDetailPage() {
                     </button>
                   ) : null}
                 </>
+              ) : invoice.review_status === 'approved' ? (
+                <p className="text-center text-sm text-on-surface-variant">
+                  الرفض غير متاح بعد الاعتماد. عكس العقد المعتمد يتم بحذف العقد بصلاحية الحذف، مع تسجيل السبب في التدقيق، ويعكس المخزون والمبيعات والمستحقات.
+                </p>
               ) : (
                 <p className="text-center text-sm text-on-surface-variant">
                   هذه الفاتورة ليست بانتظار المراجعة.

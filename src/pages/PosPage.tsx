@@ -11,6 +11,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useMemo, useState, useEffect, useRef, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
+import { assertCheckoutIdentitiesAvailable } from '../lib/deviceIdentityAvailability'
 import type {
   Branch,
   CheckoutPayload,
@@ -1604,6 +1605,11 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
 
   const checkoutMutation = useMutation({
     mutationFn: async (payload: CheckoutPayload) => {
+      await assertCheckoutIdentitiesAvailable(
+        payload.contract_kind,
+        payload.lines,
+        isEditMode ? editInvoiceId ?? undefined : undefined,
+      )
       if (isEditMode && editInvoiceId) {
         const { data } = await api.put<SalesInvoice>(`/sales-invoices/${editInvoiceId}`, payload)
         return data

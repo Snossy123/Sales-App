@@ -235,6 +235,11 @@ export function useDeviceLineEditor({
     if (line.paymentTerm === 'cash' && line.cashSchedule === 'immediate') {
       partial.downPayment = Math.max(0, line.unitPrice - next.amount)
     }
+    if (line.paymentTerm === 'installment') {
+      const nextNet = Math.max(0, line.unitPrice - next.amount)
+      const count = Math.max(1, lineInstallmentCount(line, maxInstallmentCount) || 6)
+      partial.installmentAmount = Math.ceil(((nextNet - line.downPayment) * 100) / count) / 100
+    }
     patch(partial)
   }
 
@@ -256,7 +261,17 @@ export function useDeviceLineEditor({
   }
 
   const setDownPayment = (raw: string) => {
-    patch({ downPayment: parseLocalizedNumber(raw) })
+    const downPayment = parseLocalizedNumber(raw)
+    if (line.paymentTerm !== 'installment') {
+      patch({ downPayment })
+      return
+    }
+    const count = Math.max(1, lineInstallmentCount({ ...line, downPayment }, maxInstallmentCount) || 6)
+    const remaining = Math.max(0, net - downPayment)
+    patch({
+      downPayment,
+      installmentAmount: remaining > 0 ? Math.ceil((remaining * 100) / count) / 100 : 0,
+    })
   }
 
   const setInstallmentAmount = (raw: string) => {

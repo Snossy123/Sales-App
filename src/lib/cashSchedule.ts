@@ -1,3 +1,5 @@
+import { addMonthsNoOverflow } from './installmentSchedule'
+
 export type CashSchedule = 'immediate' | 'month_1' | 'month_2' | 'month_3' | 'custom'
 
 export interface CashScheduleItem {
@@ -29,9 +31,7 @@ export function cashSchedulePaymentCount(schedule: CashSchedule | undefined | nu
 }
 
 function addMonths(contractDate: string, months: number): string {
-  const d = new Date(contractDate)
-  d.setMonth(d.getMonth() + months)
-  return d.toISOString().split('T')[0]
+  return addMonthsNoOverflow(contractDate, months)
 }
 
 export function cashDueDate(schedule: CashSchedule, contractDate: string): string | null {

@@ -15,6 +15,7 @@ import {
   linePaidNow,
   type CashSchedule,
 } from './cashSchedule'
+import { installmentDueDate } from './installmentSchedule'
 import { distributorLabel, isServiceDetailLine } from './sales'
 
 export const vehicleTypeLabels: Record<string, string> = {
@@ -343,7 +344,15 @@ const emptyInstallmentCell = (): InstallmentTableCell => ({
 /** Day/month/year without leading zeros, matching the printed installment contract. */
 function fmtInstallmentDMY(value: string | Date | null | undefined): string {
   if (value == null || value === '') return ''
-  const d = value instanceof Date ? value : new Date(value)
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return ''
+    return `${value.getDate()}/${value.getMonth() + 1}/${value.getFullYear()}`
+  }
+  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (match) {
+    return `${Number(match[3])}/${Number(match[2])}/${Number(match[1])}`
+  }
+  const d = new Date(value)
   if (Number.isNaN(d.getTime())) return ''
   return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`
 }
@@ -355,19 +364,13 @@ function computeInstallmentDueDate(
 ): string {
   const start = plan?.first_due_date || fallbackStart
   if (!start) return ''
-  const base = new Date(start)
-  if (Number.isNaN(base.getTime())) return ''
-
-  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate())
-  if (plan?.interval_type === 'weekly') {
-    d.setDate(d.getDate() + indexZeroBased * (plan.interval_days ?? 7))
-  } else if (plan?.interval_days && plan.interval_type !== 'monthly') {
-    d.setDate(d.getDate() + indexZeroBased * plan.interval_days)
-  } else {
-    d.setMonth(d.getMonth() + indexZeroBased)
-  }
-
-  return fmtInstallmentDMY(d)
+  const iso = installmentDueDate(
+    start,
+    indexZeroBased,
+    plan?.interval_type,
+    plan?.interval_days,
+  )
+  return fmtInstallmentDMY(iso)
 }
 
 export function buildInstallmentRows(
@@ -752,13 +755,7 @@ export function linePaymentDisplay(
 }
 
 function addCalendarMonths(isoDate: string, months: number): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate)
-  if (!match) return isoDate
-  const date = new Date(Number(match[1]), Number(match[2]) - 1 + months, Number(match[3]))
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return installmentDueDate(isoDate, months, 'monthly')
 }
 
 function splitAmount(total: number, count: number): number[] {

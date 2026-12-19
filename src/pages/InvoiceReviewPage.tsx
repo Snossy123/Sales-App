@@ -41,9 +41,10 @@ export function InvoiceReviewPage() {
     queryKey: ['sales-invoices', 'review', listScopeKey, dateFrom, dateTo, contractKindFilter, branchFilter, invoiceSearch],
     queryFn: async () => {
       const params = mergeScopedListParams(user, {
-        per_page: 50,
+        per_page: 100,
         include: 'customer,distributor,branch,lines',
         'filter[review_status]': 'pending',
+        'filter[status]': 'confirmed',
         ...contractDateFilterParams(dateFrom, dateTo),
       })
       if (invoiceSearch.trim()) params['filter[search]'] = invoiceSearch.trim()

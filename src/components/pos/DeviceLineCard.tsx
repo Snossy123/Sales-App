@@ -148,10 +148,15 @@ export function validateInstallmentLine(
   const minDown = computeMinDownPayment(net, minDownPercent)
   const count = lineInstallmentCount(line, maxInstallmentCount)
 
+  if (line.downPayment < 0) {
+    errors.push('المقدم لا يمكن أن يكون سالبًا')
+  }
   if (line.installmentAmount <= 0) {
     errors.push('قيمة القسط يجب أن تكون أكبر من صفر')
   }
-  if (line.downPayment >= net - 0.009) {
+  if (line.downPayment > net + 0.009) {
+    errors.push('المقدم يجب أن يكون أقل من أو يساوي صافي الجهاز')
+  } else if (line.downPayment >= net - 0.009) {
     errors.push('المقدم يجب أن يكون أقل من صافي الجهاز')
   }
   if (line.downPayment < minDown - 0.009) {
@@ -630,6 +635,9 @@ export function DeviceLineCard({
                     >
                       {computedCount > 0 ? computedCount : '—'}
                     </div>
+                    <p className="mt-1 text-[11px] text-on-surface-variant">
+                      الحد الأقصى {maxInstallmentCount} قسط
+                    </p>
                   </div>
                   <div>
                     <label className={posLabelClass}>أول استحقاق</label>
@@ -661,8 +669,7 @@ export function DeviceLineCard({
                     <strong className="text-on-surface">{lastDueDate ?? '—'}</strong>
                   </div>
                 </div>
-                {showErrors &&
-                  !installmentValidation.valid &&
+                {!installmentValidation.valid &&
                   installmentValidation.errors.map((msg) => (
                     <p key={msg} className="text-xs text-error">
                       {msg}
