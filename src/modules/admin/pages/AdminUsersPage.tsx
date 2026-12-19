@@ -130,7 +130,7 @@ export function AdminUsersPage() {
   })
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<AdminUser & { invite_url?: string }> => {
       const payload = {
         name: form.name,
         email: form.email,
@@ -153,7 +153,7 @@ export function AdminUsersPage() {
       setEditId(null)
       setForm(emptyForm)
       setFormError('')
-      if (data && 'invite_url' in data && data.invite_url) {
+      if (data.invite_url) {
         setInviteUrl(data.invite_url)
         setToast('تم إنشاء المستخدم. انسخ رابط الدعوة ليضع كلمة المرور بنفسه.')
       } else {

@@ -158,7 +158,7 @@ export function mergeAdministrationListParams<T extends Record<string, unknown>>
 export function mergeCustomerListParams<T extends Record<string, unknown>>(
   _user: AuthUser | null,
   params: T,
-): T {
+): T & Record<string, string | number> {
   return { ...params }
 }
 
@@ -170,7 +170,7 @@ export function mergeCustomerListParams<T extends Record<string, unknown>>(
 export function mergeInvoiceReviewListParams<T extends Record<string, unknown>>(
   _user: AuthUser | null,
   params: T,
-): T {
+): T & Record<string, string | number> {
   return { ...params }
 }
 
