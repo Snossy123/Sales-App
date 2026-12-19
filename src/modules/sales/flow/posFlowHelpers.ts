@@ -79,7 +79,7 @@ export async function fetchAllAvailableProductUnits(warehouseId: number): Promis
         per_page: 100,
         page,
         'filter[warehouse_id]': warehouseId,
-        'filter[state]': 'available',
+        'filter[sellable_for_sale]': 1,
       },
     })
     units.push(...(data.data ?? []))

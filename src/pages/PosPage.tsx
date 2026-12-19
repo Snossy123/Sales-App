@@ -919,7 +919,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       let lastPage: number
       do {
         const { data } = await api.get<PaginatedResponse<ProductUnit>>('/product-units', {
-          params: { per_page: 100, page, 'filter[warehouse_id]': warehouseId, 'filter[state]': 'available' },
+          params: { per_page: 100, page, 'filter[warehouse_id]': warehouseId, 'filter[sellable_for_sale]': 1 },
         })
         units.push(...data.data)
         lastPage = data.last_page
