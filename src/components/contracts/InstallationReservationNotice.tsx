@@ -1,0 +1,35 @@
+import { Link } from 'react-router-dom'
+import type { SalesInvoice } from '../../api/types'
+import { installationReviewBadge } from '../../lib/installationReviewStatus'
+import { canAccessRoute } from '../../lib/permissions'
+import { useAuthStore } from '../../stores/authStore'
+import { StatusBadge } from '../StatusBadge'
+
+export function InstallationReservationNotice({ invoice }: { invoice: SalesInvoice }) {
+  const user = useAuthStore((s) => s.user)
+  if (invoice.review_status !== 'pending') return null
+
+  const badge = installationReviewBadge(invoice)
+  if (!badge) return null
+
+  const reserved = badge.status === 'pending'
+  const installPath = canAccessRoute('/support/tasks', user)
+    ? '/support/tasks'
+    : canAccessRoute('/support/my-tasks', user)
+      ? '/support/my-tasks'
+      : null
+
+  return (
+    <div className="mt-xs flex flex-wrap items-center gap-xs">
+      <StatusBadge status={badge.status} label={badge.label} />
+      {reserved && installPath ? (
+        <Link
+          to={installPath}
+          className="text-xs font-medium text-primary hover:underline"
+        >
+          إتمام التركيب من مهام الدعم
+        </Link>
+      ) : null}
+    </div>
+  )
+}

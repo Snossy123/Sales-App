@@ -13,9 +13,7 @@ import { KpiCard } from '../components/KpiCard'
 import { CustodyVoucherDetails } from '../components/inventory/CustodyVoucherDetails'
 import { BranchInventoryUnitForm } from '../components/inventory/BranchInventoryUnitForm'
 import { CustodyVoucherModal } from '../components/inventory/CustodyVoucherModal'
-import { DeviceInformation, DeviceHistoryTable } from '../components/inventory/DeviceReport'
-import { InventoryUnitTags } from '../components/inventory/InventoryUnitTags'
-import { openDeviceReport } from '../lib/printDeviceReport'
+import { DeviceRecordModal } from '../components/inventory/DeviceRecordModal'
 import { Modal } from '../components/Modal'
 import { SalesPageShell } from '../components/SalesPageShell'
 import {
@@ -152,6 +150,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
     queryClient.invalidateQueries({ queryKey: ['custody-vouchers'] })
     queryClient.invalidateQueries({ queryKey: ['inventory'] })
     queryClient.invalidateQueries({ queryKey: ['product-units'] })
+    queryClient.invalidateQueries({ queryKey: ['product-unit-history'] })
   }
   const deleteMutation = useMutation({
     mutationFn: async (unitId: number) => api.delete(`/inventory/branch/units/${unitId}`),
@@ -177,7 +176,6 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [selectedVoucher, setSelectedVoucher] = useState<CustodyVoucher | null>(null)
-  const [printError, setPrintError] = useState('')
   const [selectedUnit, setSelectedUnit] = useState<ProductUnit | null>(null)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [visibleIds, setVisibleIds] = useState<number[]>([])
@@ -215,25 +213,6 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
       return vouchers
     },
     enabled: Boolean(user) && canViewVouchers,
-  })
-
-  const unitHistoryQuery = useQuery({
-    queryKey: ['custody-vouchers', 'unit', user?.id, reviewMode, selectedUnit?.id, canViewReceipts, canViewIssues],
-    queryFn: async () => {
-      const vouchers: CustodyVoucher[] = []
-      let page = 1
-      let lastPage: number
-      do {
-        const { data } = await api.get<PaginatedResponse<CustodyVoucher>>(vouchersEndpoint, {
-          params: { product_unit_id: selectedUnit!.id, per_page: 100, page },
-        })
-        vouchers.push(...(data.data ?? []))
-        lastPage = data.last_page
-        page += 1
-      } while (page <= lastPage)
-      return vouchers
-    },
-    enabled: selectedUnit != null && canViewVouchers,
   })
 
   const onVisibleRowsChange = useCallback((rows: ProductUnit[]) => {
@@ -385,6 +364,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
       setVisitCharges({})
       setVisitError('')
       queryClient.invalidateQueries({ queryKey: ['branch-inventory'] })
+      queryClient.invalidateQueries({ queryKey: ['product-unit-history'] })
     },
     onError: (error) => setVisitError(getErrorMessage(error)),
   })
@@ -894,42 +874,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
         </>
       )}
 
-      <Modal
-        open={selectedUnit !== null}
-        onClose={() => setSelectedUnit(null)}
-        title={selectedUnit ? `سجل الجهاز ${productUnitDisplayCode(selectedUnit)}` : 'سجل الجهاز'}
-        size="lg"
-        headerActions={
-          <button type="button" className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-on-primary disabled:opacity-50"
-            disabled={!unitHistoryQuery.isSuccess || unitHistoryQuery.isFetching}
-            onClick={() => {
-              setPrintError('')
-              if (selectedUnit && !openDeviceReport(selectedUnit, unitHistoryQuery.data ?? [])) {
-                setPrintError('تعذر فتح التقرير. يرجى السماح بالنوافذ المنبثقة وإعادة المحاولة.')
-              }
-            }}>طباعة التقرير</button>
-        }
-      >
-        {selectedUnit && (
-          <div dir="rtl" className="max-h-[70vh] space-y-3 overflow-y-auto">
-            <InventoryUnitTags state={selectedUnit.state} inventoryBucket={selectedUnit.inventory_bucket} />
-            {printError && <p role="alert" className="text-sm text-error">{printError}</p>}
-            <DeviceInformation unit={selectedUnit} />
-            <div className="space-y-sm">
-              <h3 className="text-sm font-bold text-on-surface">سجل العهدة</h3>
-              <AsyncState
-                isLoading={unitHistoryQuery.isLoading}
-                isError={unitHistoryQuery.isError}
-                error={unitHistoryQuery.error}
-              >
-                <div className="overflow-x-auto rounded-lg border border-outline-variant">
-                  {canViewVouchers && <DeviceHistoryTable vouchers={unitHistoryQuery.data ?? []} />}
-                </div>
-              </AsyncState>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <DeviceRecordModal unit={selectedUnit} reviewMode={reviewMode} onClose={() => setSelectedUnit(null)} />
 
       <Modal
         open={selectedVoucher !== null}
@@ -1058,6 +1003,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ['branch-inventory'] })
           queryClient.invalidateQueries({ queryKey: ['custody-vouchers'] })
+          queryClient.invalidateQueries({ queryKey: ['product-unit-history'] })
         }}
       />
     </SalesPageShell>

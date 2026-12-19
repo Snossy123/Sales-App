@@ -120,10 +120,10 @@ export function usesCashContractTemplate(
 
 export function resolveSerial(line?: SalesInvoiceLine, customer?: Customer | null): string {
   return (
-    line?.serial_number ??
-    line?.product_unit?.serial_number ??
-    line?.product_unit?.imei ??
-    customer?.device_serial ??
+    line?.serial_number?.trim() ||
+    line?.product_unit?.serial_number?.trim() ||
+    line?.product_unit?.imei?.trim() ||
+    customer?.device_serial?.trim() ||
     ''
   )
 }
@@ -141,25 +141,32 @@ export function resolveProductModelName(line?: SalesInvoiceLine): string {
 }
 
 export function resolveSim(line?: SalesInvoiceLine, customer?: Customer | null): string {
-  return line?.sim_number ?? customer?.sim_number ?? ''
+  return (
+    line?.sim_number?.trim() ||
+    line?.product_unit?.sim_number?.trim() ||
+    customer?.sim_number?.trim() ||
+    ''
+  )
 }
 
 export function resolveVehicle(line?: SalesInvoiceLine, invoice?: SalesInvoice): string {
-  const typeKey = line?.vehicle_type ?? ''
+  const typeKey = line?.vehicle_type || invoice?.vehicle_type || ''
   const type = typeKey ? (vehicleTypeLabels[typeKey] ?? typeKey) : ''
 
   let detail = ''
-  if (line?.vehicle_type === 'other') {
-    const info = line.vehicle_info?.trim() ?? ''
+  if (typeKey === 'other') {
+    const info = (line?.vehicle_info ?? invoice?.vehicle_info ?? '').trim()
     detail = info && info.toLowerCase() !== 'other' ? info : ''
-  } else if (line?.vehicle_type === 'tuk_tuk') {
-    const chassis = line.chassis_number?.trim() ?? ''
-    const engine = line.engine_number?.trim() ?? ''
+  } else if (typeKey === 'tuk_tuk') {
+    const chassis = (line?.chassis_number ?? invoice?.chassis_number ?? '').trim()
+    const engine = (line?.engine_number ?? invoice?.engine_number ?? '').trim()
     if (chassis && engine) detail = `${chassis} — ${engine}`
     else detail = chassis || engine
-  } else if (line) {
-    const plate = resolvePlateLabel(line)
-    detail = plate !== '—' ? plate : ''
+  } else if (line || invoice) {
+    const letters = (line?.vehicle_plate_letters ?? invoice?.vehicle_plate_letters ?? '').trim()
+    const numbers = (line?.vehicle_plate_numbers ?? invoice?.vehicle_plate_numbers ?? '').trim()
+    const plate = `${letters} ${numbers}`.trim()
+    detail = plate
   }
 
   if (!detail) {
@@ -174,7 +181,7 @@ export function resolveVehicle(line?: SalesInvoiceLine, invoice?: SalesInvoice):
 }
 
 export function resolveUsername(line?: SalesInvoiceLine, customer?: Customer | null): string {
-  return line?.username ?? customer?.username ?? ''
+  return line?.username?.trim() || customer?.username?.trim() || ''
 }
 
 export function displayPersonName(name?: string | null): string {
@@ -284,7 +291,7 @@ export function lineFinancialSummary(
   if (usesCashContractTemplate(line, invoice)) {
     return {
       installationShare,
-      paid: lineTotal,
+      paid: lineTotal + installationShare,
       balance: 0,
     }
   }
@@ -580,16 +587,22 @@ function sumLineField(
   }, 0)
 }
 
-export function resolveVehicleDistinctiveDetail(line: SalesInvoiceLine): string {
-  if (line.vehicle_type === 'tuk_tuk') {
-    const chassis = line.chassis_number?.trim()
-    const engine = line.engine_number?.trim()
+export function resolveVehicleDistinctiveDetail(
+  line: SalesInvoiceLine,
+  invoice?: SalesInvoice,
+): string {
+  const typeKey = line.vehicle_type || invoice?.vehicle_type || ''
+  if (typeKey === 'tuk_tuk') {
+    const chassis = (line.chassis_number ?? invoice?.chassis_number)?.trim()
+    const engine = (line.engine_number ?? invoice?.engine_number)?.trim()
     if (chassis && engine) return `${chassis} / ${engine}`
-    return chassis || engine || displayValue(line.vehicle_info)
+    return chassis || engine || displayValue(line.vehicle_info ?? invoice?.vehicle_info)
   }
-  const plate = resolvePlateLabel(line)
-  if (plate !== '—') return plate
-  return displayValue(line.vehicle_info)
+  const letters = (line.vehicle_plate_letters ?? invoice?.vehicle_plate_letters)?.trim() ?? ''
+  const numbers = (line.vehicle_plate_numbers ?? invoice?.vehicle_plate_numbers)?.trim() ?? ''
+  const plate = `${letters} ${numbers}`.trim()
+  if (plate) return plate
+  return displayValue(line.vehicle_info ?? invoice?.vehicle_info)
 }
 
 export function invoiceContractSummary(invoice: SalesInvoice): InvoiceContractSummary {

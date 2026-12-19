@@ -14,6 +14,7 @@ import { ContractProblemWizard } from '../components/contracts/ContractProblemWi
 import { ConvertCashToInstallmentModal } from '../components/contracts/ConvertCashToInstallmentModal'
 import { Icon } from '../components/Icon'
 import { SalesPageShell } from '../components/SalesPageShell'
+import { InstallationReservationNotice } from '../components/contracts/InstallationReservationNotice'
 import { StatusBadge } from '../components/StatusBadge'
 import { useAuthStore } from '../stores/authStore'
 import { userCanPerform } from '../lib/access'
@@ -170,6 +171,7 @@ export function ContractDetailPage() {
               label={contractStatusLabel(invoice.contract_status)}
             />
             {invoice.payment_status ? <StatusBadge status={invoice.payment_status} /> : null}
+            <InstallationReservationNotice invoice={invoice} />
           </div>
         ) : undefined
       }

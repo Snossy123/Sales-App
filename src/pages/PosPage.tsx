@@ -1400,10 +1400,14 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   const checkoutPaymentError = checkoutPayment.paymentError(needsCheckoutPayment)
 
   const hasTransferSource = Boolean(sourceTransferInvoice || sourceTransferDevice)
-  const deviceLineValidationOptions = {
-    requireTechnician: contractKind !== 'subscription_renewal' && !isOwnershipTransfer,
-    skipPayment: isOwnershipTransfer,
-  }
+  const deviceLineValidationOptions = useMemo(
+    () => ({
+      requireTechnician: contractKind !== 'subscription_renewal' && !isOwnershipTransfer,
+      skipPayment: isOwnershipTransfer,
+      requireVehicle: contractKind === 'new_contract',
+    }),
+    [contractKind, isOwnershipTransfer],
+  )
   const replacementIncomplete = executionBranchChanged && !manualDeviceEntry && (
     !warehouseId || unitsQuery.isFetching || unitsQuery.isError ||
     deviceLines.some((line) => !unitsQuery.data?.some((unit) => unit.id === line.productUnitId)) ||
@@ -1669,6 +1673,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       useSuspendedPosStore.getState().finish(draftUserId, draftIdentity.generation)
       draftCompleted.current = true
       clearLegacyDraft()
+      resetDeviceForm()
       setSearchParams({}, { replace: true })
       onSessionChange()
     } catch { setDraftError('تعذر مسح المسودة من التخزين. لم يتم تفريغ الفورم.') }
@@ -2056,6 +2061,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     warehouseId,
     minDownPercent,
     maxInstallmentCount,
+    deviceLineValidationOptions,
     contractKind,
     isOwnershipTransfer,
     hasTransferSource,

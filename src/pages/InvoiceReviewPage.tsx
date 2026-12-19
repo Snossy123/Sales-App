@@ -38,7 +38,7 @@ export function InvoiceReviewPage() {
   const [contractKindFilter, setContractKindFilter] = useState('')
 
   const query = useQuery({
-    queryKey: ['sales-invoices', 'review', listScopeKey, dateFrom, dateTo, contractKindFilter, branchFilter],
+    queryKey: ['sales-invoices', 'review', listScopeKey, dateFrom, dateTo, contractKindFilter, branchFilter, invoiceSearch],
     queryFn: async () => {
       const params = mergeScopedListParams(user, {
         per_page: 50,
@@ -46,6 +46,7 @@ export function InvoiceReviewPage() {
         'filter[review_status]': 'pending',
         ...contractDateFilterParams(dateFrom, dateTo),
       })
+      if (invoiceSearch.trim()) params['filter[search]'] = invoiceSearch.trim()
       if (branchFilter) params['filter[action_branch_id]'] = branchFilter
       if (contractKindFilter) {
         params['filter[contract_kind]'] = contractKindFilter
@@ -74,6 +75,7 @@ export function InvoiceReviewPage() {
   const columns = useMemo(
     () =>
       buildContractListColumns({
+        showInstallationStatus: true,
         renderActions: (row) =>
           reviewOnlyContractListActions(
             row,
@@ -96,7 +98,7 @@ export function InvoiceReviewPage() {
         <FilterBar
           search={invoiceSearch}
           onSearchChange={setInvoiceSearch}
-          searchPlaceholder="بحث باسم العميل أو رقم الهاتف أو الموزع..."
+          searchPlaceholder="بحث برقم العقد أو اسم العميل أو رقم الهاتف أو الموزع..."
           dateFrom={dateFrom}
           dateTo={dateTo}
           onDateFromChange={setDateFrom}

@@ -12,6 +12,7 @@ import { ContractReviewDecisionPanel } from '../components/contracts/ContractRev
 import { ContractReviewDetails } from '../components/contracts/ContractReviewDetails'
 import { Icon } from '../components/Icon'
 import { SalesPageShell } from '../components/SalesPageShell'
+import { InstallationReservationNotice } from '../components/contracts/InstallationReservationNotice'
 import { StatusBadge } from '../components/StatusBadge'
 import { useAuthStore } from '../stores/authStore'
 import { contractSourceLabel, fmtInvoiceContractDateTime } from '../lib/contractFields'
@@ -139,6 +140,7 @@ export function InvoiceReviewDetailPage() {
               label={reviewStatusLabel(invoice.review_status)}
             />
             {invoice.payment_status ? <StatusBadge status={invoice.payment_status} /> : null}
+            <InstallationReservationNotice invoice={invoice} />
           </div>
         ) : undefined
       }
@@ -237,6 +239,11 @@ export function InvoiceReviewDetailPage() {
                           يجب تأكيد البندين أعلاه قبل الاعتماد.
                         </p>
                       ) : null}
+                      {invoice.is_ready_for_review === false ? (
+                        <p className="text-xs text-on-surface-variant">
+                          الجهاز محجوز حتى يتم التركيب. الاعتماد يتاح بعد إتمام التركيب.
+                        </p>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() =>
@@ -249,7 +256,8 @@ export function InvoiceReviewDetailPage() {
                         disabled={
                           approveMutation.isPending ||
                           rejectMutation.isPending ||
-                          !checklistComplete
+                          !checklistComplete ||
+                          invoice.is_ready_for_review === false
                         }
                         className="flex w-full items-center justify-center gap-xs rounded-lg bg-secondary px-md py-3 text-sm font-bold text-on-secondary disabled:opacity-60"
                       >

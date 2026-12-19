@@ -213,7 +213,7 @@ export function PosContractSummary({
       <button
         type="submit"
         data-tour="pos-submit"
-        disabled={submitPending}
+        disabled={submitDisabled}
         aria-disabled={submitDisabled}
         className={`hidden w-full items-center justify-center gap-xs rounded-lg bg-primary py-4 text-base font-bold text-on-primary transition-opacity lg:flex ${
           submitInvalid ? 'opacity-60' : 'hover:opacity-90'

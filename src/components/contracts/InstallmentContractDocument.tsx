@@ -541,18 +541,18 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
     }
   })
 
-  const vehicleTypeKey = line?.vehicle_type ?? ''
+  const vehicleTypeKey = line?.vehicle_type || invoice.vehicle_type || ''
   const vehicleTypeLabel = vehicleTypeKey
     ? (vehicleTypeLabels[vehicleTypeKey] ?? vehicleTypeKey)
     : ''
   const plateLetters =
-    line?.vehicle_type === 'tuk_tuk'
-      ? (line.chassis_number?.trim() ?? '')
-      : (line?.vehicle_plate_letters?.trim() ?? '')
+    vehicleTypeKey === 'tuk_tuk'
+      ? (line?.chassis_number?.trim() || invoice.chassis_number?.trim() || '')
+      : (line?.vehicle_plate_letters?.trim() || invoice.vehicle_plate_letters?.trim() || '')
   const plateNumbers =
-    line?.vehicle_type === 'tuk_tuk'
-      ? (line.engine_number?.trim() ?? '')
-      : (line?.vehicle_plate_numbers?.trim() ?? '')
+    vehicleTypeKey === 'tuk_tuk'
+      ? (line?.engine_number?.trim() || invoice.engine_number?.trim() || '')
+      : (line?.vehicle_plate_numbers?.trim() || invoice.vehicle_plate_numbers?.trim() || '')
 
   const cashField = (label: string, value: ReactNode, opts?: { dir?: 'ltr' | 'rtl' }) => (
     <div className="ic-cash-cell">
@@ -729,7 +729,6 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
                   {cashField('السيد :', customer?.name ?? '')}
                   {cashField('رقم العميل :', customer?.phone ?? '', { dir: 'ltr' })}
                   {cashField('رقم الشريحة :', resolveSim(line, customer), { dir: 'ltr' })}
-                  {cashField('سريال الشريحة :', '', { dir: 'ltr' })}
                   {cashField('اسم المستخدم :', resolveUsername(line, customer))}
                   {cashField('السيريال :', resolveSerial(line, customer), { dir: 'ltr' })}
                 </div>

@@ -3,7 +3,8 @@ import type { ContractKind, Employee, GpsProduct } from '../../api/types'
 import { resolveGpsUnitPrice } from '../../lib/gpsProductPricing'
 import type { DiscountMode } from '../../lib/discount'
 import { parseLocalizedNumber } from '../../lib/normalizeDigits'
-import { normalizeScannedDigits, normalizeScannedInput } from '../../lib/scanner'
+import { normalizeDigits } from '../../lib/normalizeDigits'
+import { normalizeScannedInput } from '../../lib/scanner'
 import { computeMinDownPayment, suggestInstallmentAmount } from '../../lib/sales'
 import { cashRemainder, isCustomCashSchedule, seedCashScheduleItems } from '../../lib/cashSchedule'
 import {
@@ -96,7 +97,10 @@ export function useDeviceLineEditor({
   }, [index, autoFocusSerial, lockedFromSource])
 
   const patchScanned = (field: 'serialNumber' | 'simNumber' | 'username', raw: string) => {
-    const next = field === 'serialNumber' ? normalizeScannedInput(raw) : field === 'username' ? normalizeScannedInput(raw) : normalizeScannedDigits(raw)
+    const next =
+      field === 'simNumber'
+        ? normalizeDigits(raw.replace(/[\r\n\t]/g, ''))
+        : normalizeScannedInput(raw)
     patch({ [field]: next } as Partial<DeviceLineDraft>)
   }
 
@@ -119,8 +123,22 @@ export function useDeviceLineEditor({
   const deviceValidation = validateDeviceLine(line, minDownPercent, maxInstallmentCount, {
     requireTechnician: !lockedFromSource && !hidePaymentSection,
     skipPayment: hidePaymentSection,
+    requireVehicle: contractKind === 'new_contract' && !lockedFromSource,
   })
-  const fieldErrors = showErrors ? deviceValidation.fieldErrors : {}
+  const fieldErrors = showErrors
+    ? deviceValidation.fieldErrors
+    : Object.fromEntries(
+        Object.entries(deviceValidation.fieldErrors).filter(([key]) => {
+          if (key === 'serialNumber') return Boolean(line.serialNumber.trim())
+          if (key === 'simNumber') return Boolean(line.simNumber.trim())
+          if (key === 'vehicleType') return Boolean(line.vehicleType)
+          if (key === 'vehiclePlateLetters') return Boolean(line.vehiclePlateLetters.trim())
+          if (key === 'vehiclePlateNumbers') return Boolean(line.vehiclePlateNumbers.trim())
+          if (key === 'chassisNumber') return Boolean(line.chassisNumber.trim())
+          if (key === 'engineNumber') return Boolean(line.engineNumber.trim())
+          return false
+        }),
+      )
   const installmentValidation = validateInstallmentLine(line, minDownPercent, maxInstallmentCount)
   const cashValidation = validateCashLine(line, maxInstallmentCount)
   const cashRemainderAmount = cashRemainder(net, line.downPayment)

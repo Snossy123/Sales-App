@@ -201,9 +201,9 @@ export function CustomerPublicProfilePage() {
           <div className="mx-auto mb-md flex h-14 w-14 items-center justify-center rounded-full bg-error/10 text-error">
             <Icon name="link_off" size={28} />
           </div>
-          <h1 className="text-lg font-bold text-on-surface">الرابط غير صالح أو منتهي</h1>
+          <h1 className="text-lg font-bold text-on-surface">الرابط غير صالح</h1>
           <p className="mt-xs text-sm text-on-surface-variant">
-            يرجى التأكد من الرابط المرسل إليك عبر واتساب أو التواصل مع خدمة العملاء للحصول على رابط محدث.
+            يرجى التأكد من الرابط المرسل إليك عبر واتساب أو التواصل مع خدمة العملاء.
           </p>
         </div>
       </div>

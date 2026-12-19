@@ -238,6 +238,21 @@ describe('lineFinancialSummary', () => {
     })
   })
 
+  it('adds the net installation share to immediate cash paid', () => {
+    const line = makeLine(1, 6800, 'cash')
+    const invoice = makeInvoice([line], {
+      payment_term: 'cash',
+      paid_amount: 6850,
+      balance_due: 0,
+      installation_fee: 50,
+    })
+
+    expect(lineFinancialSummary(line, invoice)).toMatchObject({
+      paid: 6850,
+      balance: 0,
+    })
+  })
+
   it('keeps invoice remaining when the plan is invoice-level', () => {
     const line = makeLine(1, 5000, 'installment')
     const invoicePlan = makePlan(99, null, 1500, [
