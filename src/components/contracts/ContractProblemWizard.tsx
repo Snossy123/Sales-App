@@ -12,6 +12,32 @@ import {
 import type { CollectionPaymentAccount, Employee, PaginatedResponse, ProductUnit, SalesInvoice } from '../../api/types'
 import { Icon } from '../Icon'
 import { NumericInput } from '../ui/NumericInput'
+import { AppDatePicker } from '../AppDatePicker'
+import { CashInstallmentScheduleEditor } from '../pos/CashInstallmentScheduleEditor'
+import { CashScheduleSelector } from '../pos/CashScheduleSelector'
+import { PosMoneyInput } from '../pos/PosMoneyInput'
+import {
+  posInputClass,
+  posLabelClass,
+  posModeToggle,
+  posModeToggleGroupClass,
+  posStaticFieldClass,
+} from '../pos/posFormStyles'
+import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
+import { cashRemainder, isCustomCashSchedule, type CashSchedule, type CashScheduleItem } from '../../lib/cashSchedule'
+import { nextInstallmentInterval } from '../../lib/installmentSchedule'
+import {
+  applyReturnCashSchedule,
+  buildReturnDebtSettlementPayload,
+  defaultReturnDebtSettlement,
+  returnDebtPaidNow,
+  returnDebtRemainder,
+  todayDateOnly,
+  validateReturnDebtSettlement,
+  type ReturnDebtSettlementDraft,
+  type ReturnIntervalType,
+  type ReturnSettlementTerm,
+} from '../../lib/returnDebtSettlement'
 
 
 type CaseType = 'support' | 'return' | 'exchange' | 'cancel'
@@ -119,11 +145,15 @@ type WizardDraft = {
   scheduledAt: string
   refundVia: 'cash' | 'account'
   refundAccountId: number | ''
-  settlementTerm: 'cash' | 'installment'
+  settlementTerm: ReturnSettlementTerm
   debtPaymentMethod: 'cash' | 'wallet' | 'instapay' | 'bank_transfer'
   debtAccountId: number | ''
   senderTransferNumber: string
-  installmentCount: string
+  cashSchedule: CashSchedule
+  cashScheduleItems: CashScheduleItem[]
+  downPayment: string
+  installmentAmount: string
+  intervalType: ReturnIntervalType
   firstDueDate: string
 }
 
@@ -143,11 +173,15 @@ function applyWizardDraft(
     setScheduledAt: (value: string) => void
     setRefundVia: (value: 'cash' | 'account') => void
     setRefundAccountId: (value: number | '') => void
-    setSettlementTerm: (value: 'cash' | 'installment') => void
+    setSettlementTerm: (value: ReturnSettlementTerm) => void
     setDebtPaymentMethod: (value: 'cash' | 'wallet' | 'instapay' | 'bank_transfer') => void
     setDebtAccountId: (value: number | '') => void
     setSenderTransferNumber: (value: string) => void
-    setInstallmentCount: (value: string) => void
+    setCashSchedule: (value: CashSchedule) => void
+    setCashScheduleItems: (value: CashScheduleItem[]) => void
+    setDownPayment: (value: string) => void
+    setInstallmentAmount: (value: string) => void
+    setIntervalType: (value: ReturnIntervalType) => void
     setFirstDueDate: (value: string) => void
   },
 ) {
@@ -168,7 +202,11 @@ function applyWizardDraft(
   setters.setDebtPaymentMethod(draft.debtPaymentMethod ?? 'cash')
   setters.setDebtAccountId(draft.debtAccountId ?? '')
   setters.setSenderTransferNumber(draft.senderTransferNumber ?? '')
-  setters.setInstallmentCount(draft.installmentCount ?? '3')
+  setters.setCashSchedule(draft.cashSchedule ?? 'immediate')
+  setters.setCashScheduleItems(draft.cashScheduleItems ?? [])
+  setters.setDownPayment(draft.downPayment ?? '')
+  setters.setInstallmentAmount(draft.installmentAmount ?? '')
+  setters.setIntervalType(draft.intervalType ?? 'monthly')
   setters.setFirstDueDate(draft.firstDueDate ?? '')
 }
 
@@ -195,12 +233,18 @@ export function ContractProblemWizard({
   const [refundReference, setRefundReference] = useState('')
   const [refundVia, setRefundVia] = useState<'cash' | 'account'>('cash')
   const [refundAccountId, setRefundAccountId] = useState<number | ''>('')
-  const [settlementTerm, setSettlementTerm] = useState<'cash' | 'installment'>('cash')
+  const [settlementTerm, setSettlementTerm] = useState<ReturnSettlementTerm>('cash')
   const [debtPaymentMethod, setDebtPaymentMethod] = useState<'cash' | 'wallet' | 'instapay' | 'bank_transfer'>('cash')
   const [debtAccountId, setDebtAccountId] = useState<number | ''>('')
   const [senderTransferNumber, setSenderTransferNumber] = useState('')
-  const [installmentCount, setInstallmentCount] = useState('3')
+  const [cashSchedule, setCashSchedule] = useState<CashSchedule>('immediate')
+  const [cashScheduleItems, setCashScheduleItems] = useState<CashScheduleItem[]>([])
+  const [downPayment, setDownPayment] = useState('')
+  const [installmentAmount, setInstallmentAmount] = useState('')
+  const [intervalType, setIntervalType] = useState<ReturnIntervalType>('monthly')
   const [firstDueDate, setFirstDueDate] = useState('')
+  const maxInstallmentCount = useOrgSettingsStore((s) => s.sales?.max_installment_months ?? 24)
+  const settlementDate = todayDateOnly()
   const invoiceDetailsQuery = useQuery({
     queryKey: ['sales-invoice', 'problem-wizard', invoice.id],
     queryFn: async () => {
@@ -250,7 +294,11 @@ export function ContractProblemWizard({
         setDebtPaymentMethod,
         setDebtAccountId,
         setSenderTransferNumber,
-        setInstallmentCount,
+        setCashSchedule,
+        setCashScheduleItems,
+        setDownPayment,
+        setInstallmentAmount,
+        setIntervalType,
         setFirstDueDate,
       })
       return
@@ -271,7 +319,11 @@ export function ContractProblemWizard({
     setDebtPaymentMethod('cash')
     setDebtAccountId('')
     setSenderTransferNumber('')
-    setInstallmentCount('3')
+    setCashSchedule('immediate')
+    setCashScheduleItems([])
+    setDownPayment('')
+    setInstallmentAmount('')
+    setIntervalType('monthly')
     setFirstDueDate('')
     if (initialCaseType) {
       setCaseType(initialCaseType)
@@ -301,7 +353,11 @@ export function ContractProblemWizard({
       debtPaymentMethod,
       debtAccountId,
       senderTransferNumber,
-      installmentCount,
+      cashSchedule,
+      cashScheduleItems,
+      downPayment,
+      installmentAmount,
+      intervalType,
       firstDueDate,
     }),
     [
@@ -322,7 +378,11 @@ export function ContractProblemWizard({
       debtPaymentMethod,
       debtAccountId,
       senderTransferNumber,
-      installmentCount,
+      cashSchedule,
+      cashScheduleItems,
+      downPayment,
+      installmentAmount,
+      intervalType,
       firstDueDate,
     ],
   )
@@ -359,6 +419,11 @@ export function ContractProblemWizard({
     enabled: open && step === 2 && caseType === 'return' && Boolean(openedCase),
   })
 
+  const liveReturnRemaining = Math.max(
+    0,
+    Number(deviceDebt || previewQuery.data?.device_debt_amount || 0) - Number(previewQuery.data?.total_paid ?? 0),
+  )
+
   const cancelPreviewQuery = useQuery({
     queryKey: ['contract-cancel-preview', invoice.id],
     queryFn: async () => {
@@ -393,6 +458,29 @@ export function ContractProblemWizard({
       setDeviceDebt(String(previewQuery.data.device_debt_amount))
     }
   }, [previewQuery.data, deviceDebt, caseType])
+
+  useEffect(() => {
+    if (!open || caseType !== 'return' || liveReturnRemaining <= 0.009) return
+    if (settlementTerm === 'cash' && cashSchedule === 'immediate') {
+      setDownPayment(String(liveReturnRemaining))
+    }
+    if (!firstDueDate) {
+      setFirstDueDate(nextInstallmentInterval(settlementDate, intervalType))
+    }
+    if (settlementTerm === 'installment' && installmentAmount === '' && liveReturnRemaining > 0) {
+      setInstallmentAmount(String(Math.ceil((liveReturnRemaining * 100) / 6) / 100))
+    }
+  }, [
+    cashSchedule,
+    caseType,
+    firstDueDate,
+    installmentAmount,
+    intervalType,
+    liveReturnRemaining,
+    open,
+    settlementDate,
+    settlementTerm,
+  ])
 
   const stockCountQuery = useQuery({
     queryKey: ['product-units', 'exchange-stock', warehouseId],
@@ -483,6 +571,34 @@ export function ContractProblemWizard({
     },
   })
 
+  const currentReturnSettlementDraft = (): ReturnDebtSettlementDraft => ({
+    settlementTerm,
+    cashSchedule,
+    cashScheduleItems,
+    downPayment: Number(downPayment) || 0,
+    installmentAmount: Number(installmentAmount) || 0,
+    intervalType,
+    firstDueDate: firstDueDate || nextInstallmentInterval(settlementDate, intervalType),
+  })
+
+  const applyReturnSettlementTerm = (term: ReturnSettlementTerm) => {
+    const remaining = liveReturnRemaining
+    const defaults = defaultReturnDebtSettlement(settlementDate, remaining)
+    setSettlementTerm(term)
+    if (term === 'cash') {
+      setCashSchedule('immediate')
+      setCashScheduleItems([])
+      setDownPayment(remaining > 0 ? String(remaining) : '')
+      return
+    }
+    setDownPayment('0')
+    setInstallmentAmount(
+      remaining > 0 ? String(Math.ceil((remaining * 100) / 6) / 100) : '',
+    )
+    setIntervalType('monthly')
+    setFirstDueDate(defaults.firstDueDate)
+  }
+
   const completeReturnMutation = useMutation({
     mutationFn: async () => {
       if (!openedCase) throw new Error('لم تُفتح الحالة')
@@ -494,15 +610,12 @@ export function ContractProblemWizard({
         notes: notes.trim() || undefined,
       }
       if (collectionAmount > 0.009) {
-        payload.settlement_term = settlementTerm
+        const settlementDraft = currentReturnSettlementDraft()
+        Object.assign(payload, buildReturnDebtSettlementPayload(settlementDraft, collectionAmount))
         payload.payment_method = debtPaymentMethod
-        if (debtPaymentMethod !== 'cash') {
+        if (returnDebtPaidNow(collectionAmount, settlementDraft) > 0.009 && debtPaymentMethod !== 'cash') {
           payload.collection_payment_account_id = debtAccountId || undefined
           payload.sender_transfer_number = senderTransferNumber.trim() || undefined
-        }
-        if (settlementTerm === 'installment') {
-          payload.installment_count = Number(installmentCount)
-          payload.first_due_date = firstDueDate
         }
       }
       const { data } = await api.post(`/contract-cases/${openedCase.id}/complete-return`, payload)
@@ -575,10 +688,19 @@ export function ContractProblemWizard({
     0,
     Number(deviceDebt || previewQuery.data?.device_debt_amount || 0) - Number(previewQuery.data?.total_paid ?? 0),
   )
+  const returnSettlementDraft = currentReturnSettlementDraft()
+  const returnPaidNow = returnDebtPaidNow(returnCollectionAmount, returnSettlementDraft)
+  const returnSettlementCheck = validateReturnDebtSettlement(
+    returnCollectionAmount,
+    returnSettlementDraft,
+    maxInstallmentCount,
+  )
   const returnSettlementReady =
     returnCollectionAmount <= 0.009 ||
-    ((debtPaymentMethod === 'cash' || (Boolean(debtAccountId) && senderTransferNumber.trim() !== '')) &&
-      (settlementTerm === 'cash' || (Number(installmentCount) >= 1 && firstDueDate !== '')))
+    (returnSettlementCheck.valid &&
+      (returnPaidNow <= 0.009 ||
+        debtPaymentMethod === 'cash' ||
+        (Boolean(debtAccountId) && senderTransferNumber.trim() !== '')))
   const cancelBlocked = caseType === 'cancel' && cancelPreviewQuery.data?.allowed === false
   const canCompleteCancel =
     cancelPreviewQuery.isSuccess && cancelPreviewQuery.data?.allowed === true &&
@@ -606,7 +728,9 @@ export function ContractProblemWizard({
         role="dialog"
         aria-modal="true"
         className={`max-h-[90vh] w-full overflow-y-auto rounded-2xl border border-outline-variant bg-surface-container-lowest p-lg shadow-xl ${
-          step === 2 && caseType === 'exchange' ? 'max-w-2xl' : 'max-w-lg'
+          step === 2 && (caseType === 'exchange' || (caseType === 'return' && returnCollectionAmount > 0.009))
+            ? 'max-w-2xl'
+            : 'max-w-lg'
         }`}
       >
         <div className="mb-md flex items-center justify-between">
@@ -768,19 +892,130 @@ export function ContractProblemWizard({
                         {returnCollectionAmount.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
                       </dd>
                     </div>
-                    <div>
-                      <p className="mb-xs text-on-surface-variant">طريقة السداد</p>
-                      <div className="flex flex-wrap gap-sm">
-                        <label className="flex items-center gap-1">
-                          <input type="radio" name="settlementTerm" checked={settlementTerm === 'cash'} onChange={() => setSettlementTerm('cash')} />
-                          فوري
-                        </label>
-                        <label className="flex items-center gap-1">
-                          <input type="radio" name="settlementTerm" checked={settlementTerm === 'installment'} onChange={() => setSettlementTerm('installment')} />
-                          قسط
-                        </label>
+                    <div className="flex flex-col gap-sm sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-on-surface-variant">طريقة السداد</p>
+                      <div className={`${posModeToggleGroupClass} w-full sm:w-[11rem] text-xs`}>
+                        {(['cash', 'installment'] as const).map((term) => (
+                          <button
+                            key={term}
+                            type="button"
+                            onClick={() => applyReturnSettlementTerm(term)}
+                            className={posModeToggle(settlementTerm === term)}
+                          >
+                            {term === 'cash' ? 'كاش' : 'تقسيط'}
+                          </button>
+                        ))}
                       </div>
                     </div>
+                    {settlementTerm === 'installment' ? (
+                      <div className="space-y-sm">
+                        <div className={`${posModeToggleGroupClass} w-full sm:w-[11rem] text-xs`}>
+                          {(['monthly', 'weekly'] as const).map((type) => (
+                            <button
+                              key={type}
+                              type="button"
+                              onClick={() => {
+                                setIntervalType(type)
+                                setFirstDueDate(nextInstallmentInterval(settlementDate, type))
+                              }}
+                              className={posModeToggle(intervalType === type)}
+                            >
+                              {type === 'monthly' ? 'شهري' : 'أسبوعي'}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-1 gap-sm sm:grid-cols-2">
+                          <div>
+                            <label className={posLabelClass}>المقدم</label>
+                            <PosMoneyInput
+                              min={0}
+                              step="0.01"
+                              value={downPayment}
+                              onChange={(e) => setDownPayment(e.target.value)}
+                            />
+                          </div>
+                          <div>
+                            <label className={posLabelClass}>قيمة القسط</label>
+                            <PosMoneyInput
+                              min={0}
+                              step="0.01"
+                              value={installmentAmount}
+                              onChange={(e) => setInstallmentAmount(e.target.value)}
+                            />
+                          </div>
+                          <div>
+                            <label className={posLabelClass}>عدد الأقساط</label>
+                            <div className={`${posStaticFieldClass} bg-surface-container-low font-medium tabular-nums`}>
+                              {returnSettlementCheck.installmentCount > 0 ? returnSettlementCheck.installmentCount : '—'}
+                            </div>
+                            <p className="mt-1 text-[11px] text-on-surface-variant">
+                              الحد الأقصى {maxInstallmentCount} قسط
+                            </p>
+                          </div>
+                          <div>
+                            <label className={posLabelClass}>أول استحقاق</label>
+                            <AppDatePicker
+                              value={firstDueDate}
+                              onChange={(value) => setFirstDueDate(value)}
+                              className={posInputClass}
+                            />
+                          </div>
+                        </div>
+                        <p className="text-xs text-on-surface-variant">
+                          المتبقي بعد المقدم:{' '}
+                          <span className="font-medium tabular-nums text-on-surface">
+                            {returnDebtRemainder(returnCollectionAmount, returnSettlementDraft).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+                          </span>
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-sm">
+                        <CashScheduleSelector
+                          schedule={cashSchedule}
+                          contractDate={settlementDate}
+                          lineTotal={returnCollectionAmount}
+                          downPayment={Number(downPayment) || 0}
+                          onChange={(nextSchedule) => {
+                            const next = applyReturnCashSchedule(
+                              returnSettlementDraft,
+                              nextSchedule,
+                              returnCollectionAmount,
+                              settlementDate,
+                            )
+                            setCashSchedule(next.cashSchedule)
+                            setDownPayment(String(next.downPayment || ''))
+                            setCashScheduleItems(next.cashScheduleItems)
+                          }}
+                        />
+                        {isCustomCashSchedule(cashSchedule) ? (
+                          <CashInstallmentScheduleEditor
+                            items={cashScheduleItems}
+                            remainder={cashRemainder(returnCollectionAmount, Number(downPayment) || 0)}
+                            maxCount={maxInstallmentCount}
+                            contractDate={settlementDate}
+                            onChange={setCashScheduleItems}
+                          />
+                        ) : null}
+                        <div>
+                          <label className={posLabelClass}>
+                            {cashSchedule === 'immediate' ? 'المبلغ المطلوب الآن' : 'مقدم (اختياري)'}
+                          </label>
+                          <PosMoneyInput
+                            min={0}
+                            max={returnCollectionAmount}
+                            step="0.01"
+                            value={cashSchedule === 'immediate' ? returnCollectionAmount : downPayment}
+                            disabled={cashSchedule === 'immediate'}
+                            onChange={(e) => setDownPayment(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {returnSettlementCheck.errors.map((message) => (
+                      <p key={message} className="text-xs text-error">
+                        {message}
+                      </p>
+                    ))}
                     <label className="block">
                       <span className="mb-xs block text-on-surface-variant">طريقة الدفع</span>
                       <select
@@ -794,7 +1029,7 @@ export function ContractProblemWizard({
                         <option value="bank_transfer">تحويل بنكي</option>
                       </select>
                     </label>
-                    {debtPaymentMethod !== 'cash' ? (
+                    {returnPaidNow > 0.009 && debtPaymentMethod !== 'cash' ? (
                       <>
                         <select
                           value={debtAccountId}
@@ -820,29 +1055,16 @@ export function ContractProblemWizard({
                         </label>
                       </>
                     ) : null}
-                    {settlementTerm === 'installment' ? (
-                      <div className="grid gap-sm sm:grid-cols-2">
-                        <label className="block">
-                          <span className="mb-xs block text-on-surface-variant">عدد الأقساط</span>
-                          <NumericInput
-                            type="number"
-                            min={1}
-                            value={installmentCount}
-                            onChange={(e) => setInstallmentCount(e.target.value)}
-                            className="w-full rounded border border-outline-variant px-sm py-2 tabular-nums"
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="mb-xs block text-on-surface-variant">تاريخ أول قسط</span>
-                          <input
-                            type="date"
-                            value={firstDueDate}
-                            onChange={(e) => setFirstDueDate(e.target.value)}
-                            className="w-full rounded border border-outline-variant px-sm py-2"
-                          />
-                        </label>
-                      </div>
-                    ) : null}
+                    {returnPaidNow > 0.009 ? (
+                      <p className="text-xs text-on-surface-variant">
+                        المطلوب الآن:{' '}
+                        <span className="font-medium tabular-nums text-on-surface">
+                          {returnPaidNow.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="text-xs text-on-surface-variant">لا يُحصَّل مبلغ الآن — يُجدول الباقي للتحصيل لاحقاً.</p>
+                    )}
                   </div>
                 ) : null}
               </dl>

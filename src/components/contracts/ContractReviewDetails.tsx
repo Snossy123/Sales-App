@@ -100,10 +100,12 @@ function MetricCell({
 function DeviceIdentifiersTable({
   lines,
   customer,
+  invoice,
   lineDetails,
 }: {
   lines: SalesInvoiceLine[]
   customer: SalesInvoice['customer']
+  invoice: SalesInvoice
   lineDetails?: Record<number, string> | null
 }) {
   const showPayment = lineDetails != null
@@ -152,7 +154,7 @@ function DeviceIdentifiersTable({
                 </span>
               </td>
               <td className="px-sm py-2 text-start align-middle font-medium">
-                {resolveVehicleDistinctiveDetail(line)}
+                {resolveVehicleDistinctiveDetail(line, invoice)}
               </td>
               {showPayment ? (
                 <td className="whitespace-pre-line px-sm py-2 text-start align-middle font-medium text-on-surface">
@@ -627,6 +629,7 @@ export function ContractReviewDetails({ invoice }: ContractReviewDetailsProps) {
             <DeviceIdentifiersTable
               lines={deviceLines}
               customer={customer}
+              invoice={invoice}
               lineDetails={mixedPaymentDetails}
             />
           </div>

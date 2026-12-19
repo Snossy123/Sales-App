@@ -15,6 +15,7 @@ import {
   linePaidNow,
   type CashSchedule,
 } from './cashSchedule'
+import { installmentDueDate } from './installmentSchedule'
 import { distributorLabel, isServiceDetailLine } from './sales'
 
 export const vehicleTypeLabels: Record<string, string> = {
@@ -120,10 +121,10 @@ export function usesCashContractTemplate(
 
 export function resolveSerial(line?: SalesInvoiceLine, customer?: Customer | null): string {
   return (
-    line?.serial_number ??
-    line?.product_unit?.serial_number ??
-    line?.product_unit?.imei ??
-    customer?.device_serial ??
+    line?.serial_number?.trim() ||
+    line?.product_unit?.serial_number?.trim() ||
+    line?.product_unit?.imei?.trim() ||
+    customer?.device_serial?.trim() ||
     ''
   )
 }
@@ -141,25 +142,32 @@ export function resolveProductModelName(line?: SalesInvoiceLine): string {
 }
 
 export function resolveSim(line?: SalesInvoiceLine, customer?: Customer | null): string {
-  return line?.sim_number ?? customer?.sim_number ?? ''
+  return (
+    line?.sim_number?.trim() ||
+    line?.product_unit?.sim_number?.trim() ||
+    customer?.sim_number?.trim() ||
+    ''
+  )
 }
 
 export function resolveVehicle(line?: SalesInvoiceLine, invoice?: SalesInvoice): string {
-  const typeKey = line?.vehicle_type ?? ''
+  const typeKey = line?.vehicle_type || invoice?.vehicle_type || ''
   const type = typeKey ? (vehicleTypeLabels[typeKey] ?? typeKey) : ''
 
   let detail = ''
-  if (line?.vehicle_type === 'other') {
-    const info = line.vehicle_info?.trim() ?? ''
+  if (typeKey === 'other') {
+    const info = (line?.vehicle_info ?? invoice?.vehicle_info ?? '').trim()
     detail = info && info.toLowerCase() !== 'other' ? info : ''
-  } else if (line?.vehicle_type === 'tuk_tuk') {
-    const chassis = line.chassis_number?.trim() ?? ''
-    const engine = line.engine_number?.trim() ?? ''
+  } else if (typeKey === 'tuk_tuk') {
+    const chassis = (line?.chassis_number ?? invoice?.chassis_number ?? '').trim()
+    const engine = (line?.engine_number ?? invoice?.engine_number ?? '').trim()
     if (chassis && engine) detail = `${chassis} — ${engine}`
     else detail = chassis || engine
-  } else if (line) {
-    const plate = resolvePlateLabel(line)
-    detail = plate !== '—' ? plate : ''
+  } else if (line || invoice) {
+    const letters = (line?.vehicle_plate_letters ?? invoice?.vehicle_plate_letters ?? '').trim()
+    const numbers = (line?.vehicle_plate_numbers ?? invoice?.vehicle_plate_numbers ?? '').trim()
+    const plate = `${letters} ${numbers}`.trim()
+    detail = plate
   }
 
   if (!detail) {
@@ -174,7 +182,7 @@ export function resolveVehicle(line?: SalesInvoiceLine, invoice?: SalesInvoice):
 }
 
 export function resolveUsername(line?: SalesInvoiceLine, customer?: Customer | null): string {
-  return line?.username ?? customer?.username ?? ''
+  return line?.username?.trim() || customer?.username?.trim() || ''
 }
 
 export function displayPersonName(name?: string | null): string {
@@ -284,7 +292,7 @@ export function lineFinancialSummary(
   if (usesCashContractTemplate(line, invoice)) {
     return {
       installationShare,
-      paid: lineTotal,
+      paid: lineTotal + installationShare,
       balance: 0,
     }
   }
@@ -336,7 +344,15 @@ const emptyInstallmentCell = (): InstallmentTableCell => ({
 /** Day/month/year without leading zeros, matching the printed installment contract. */
 function fmtInstallmentDMY(value: string | Date | null | undefined): string {
   if (value == null || value === '') return ''
-  const d = value instanceof Date ? value : new Date(value)
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return ''
+    return `${value.getDate()}/${value.getMonth() + 1}/${value.getFullYear()}`
+  }
+  const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (match) {
+    return `${Number(match[3])}/${Number(match[2])}/${Number(match[1])}`
+  }
+  const d = new Date(value)
   if (Number.isNaN(d.getTime())) return ''
   return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`
 }
@@ -348,19 +364,13 @@ function computeInstallmentDueDate(
 ): string {
   const start = plan?.first_due_date || fallbackStart
   if (!start) return ''
-  const base = new Date(start)
-  if (Number.isNaN(base.getTime())) return ''
-
-  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate())
-  if (plan?.interval_type === 'weekly') {
-    d.setDate(d.getDate() + indexZeroBased * (plan.interval_days ?? 7))
-  } else if (plan?.interval_days && plan.interval_type !== 'monthly') {
-    d.setDate(d.getDate() + indexZeroBased * plan.interval_days)
-  } else {
-    d.setMonth(d.getMonth() + indexZeroBased)
-  }
-
-  return fmtInstallmentDMY(d)
+  const iso = installmentDueDate(
+    start,
+    indexZeroBased,
+    plan?.interval_type,
+    plan?.interval_days,
+  )
+  return fmtInstallmentDMY(iso)
 }
 
 export function buildInstallmentRows(
@@ -580,16 +590,22 @@ function sumLineField(
   }, 0)
 }
 
-export function resolveVehicleDistinctiveDetail(line: SalesInvoiceLine): string {
-  if (line.vehicle_type === 'tuk_tuk') {
-    const chassis = line.chassis_number?.trim()
-    const engine = line.engine_number?.trim()
+export function resolveVehicleDistinctiveDetail(
+  line: SalesInvoiceLine,
+  invoice?: SalesInvoice,
+): string {
+  const typeKey = line.vehicle_type || invoice?.vehicle_type || ''
+  if (typeKey === 'tuk_tuk') {
+    const chassis = (line.chassis_number ?? invoice?.chassis_number)?.trim()
+    const engine = (line.engine_number ?? invoice?.engine_number)?.trim()
     if (chassis && engine) return `${chassis} / ${engine}`
-    return chassis || engine || displayValue(line.vehicle_info)
+    return chassis || engine || displayValue(line.vehicle_info ?? invoice?.vehicle_info)
   }
-  const plate = resolvePlateLabel(line)
-  if (plate !== '—') return plate
-  return displayValue(line.vehicle_info)
+  const letters = (line.vehicle_plate_letters ?? invoice?.vehicle_plate_letters)?.trim() ?? ''
+  const numbers = (line.vehicle_plate_numbers ?? invoice?.vehicle_plate_numbers)?.trim() ?? ''
+  const plate = `${letters} ${numbers}`.trim()
+  if (plate) return plate
+  return displayValue(line.vehicle_info ?? invoice?.vehicle_info)
 }
 
 export function invoiceContractSummary(invoice: SalesInvoice): InvoiceContractSummary {
@@ -739,13 +755,7 @@ export function linePaymentDisplay(
 }
 
 function addCalendarMonths(isoDate: string, months: number): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate)
-  if (!match) return isoDate
-  const date = new Date(Number(match[1]), Number(match[2]) - 1 + months, Number(match[3]))
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return installmentDueDate(isoDate, months, 'monthly')
 }
 
 function splitAmount(total: number, count: number): number[] {

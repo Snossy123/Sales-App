@@ -52,7 +52,7 @@ export function PosMobileCheckoutBar({
         <button
           type="submit"
           form="pos-checkout-form"
-          disabled={submitPending}
+          disabled={submitDisabled}
           aria-disabled={submitDisabled}
           className={`inline-flex min-h-12 shrink-0 items-center justify-center gap-xs rounded-xl bg-primary px-md py-3 text-sm font-bold text-on-primary transition-opacity disabled:cursor-not-allowed disabled:opacity-50 ${
             submitInvalid ? 'opacity-60' : 'hover:opacity-90'

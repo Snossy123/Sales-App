@@ -148,10 +148,15 @@ export function validateInstallmentLine(
   const minDown = computeMinDownPayment(net, minDownPercent)
   const count = lineInstallmentCount(line, maxInstallmentCount)
 
+  if (line.downPayment < 0) {
+    errors.push('المقدم لا يمكن أن يكون سالبًا')
+  }
   if (line.installmentAmount <= 0) {
     errors.push('قيمة القسط يجب أن تكون أكبر من صفر')
   }
-  if (line.downPayment >= net - 0.009) {
+  if (line.downPayment > net + 0.009) {
+    errors.push('المقدم يجب أن يكون أقل من أو يساوي صافي الجهاز')
+  } else if (line.downPayment >= net - 0.009) {
     errors.push('المقدم يجب أن يكون أقل من صافي الجهاز')
   }
   if (line.downPayment < minDown - 0.009) {
@@ -168,26 +173,54 @@ export function validateInstallmentLine(
   return { valid: errors.length === 0, errors }
 }
 
+const SIM_PATTERN = /^01[0125][0-9]{8}$/
+
 export function validateDeviceLine(
   line: DeviceLineDraft,
   minDownPercent: number,
   maxInstallmentCount: number,
-  options?: { requireTechnician?: boolean; skipPayment?: boolean },
+  options?: { requireTechnician?: boolean; skipPayment?: boolean; requireVehicle?: boolean },
 ): { valid: boolean; fieldErrors: DeviceLineFieldErrors; errors: string[] } {
   const fieldErrors: DeviceLineFieldErrors = {}
   const requireTechnician = options?.requireTechnician !== false
+  const requireVehicle = options?.requireVehicle === true
+  const serial = line.serialNumber.trim()
+  const sim = line.simNumber.trim()
 
-  if (!line.serialNumber.trim()) {
+  if (!serial) {
     fieldErrors.serialNumber = 'السريال مطلوب'
+  } else if (/\s/.test(serial)) {
+    fieldErrors.serialNumber = 'السريال لا يجب أن يحتوي على مسافات'
   }
-  if (!line.simNumber.trim()) {
+  if (!sim) {
     fieldErrors.simNumber = 'رقم الشريحة مطلوب'
+  } else if (!SIM_PATTERN.test(sim)) {
+    fieldErrors.simNumber = 'رقم الشريحة يجب أن يكون 11 رقمًا ويبدأ بـ 01'
   }
   if (!isGpsUsernameComplete(line.username)) {
     fieldErrors.username = 'اسم المستخدم مطلوب'
   }
   if (requireTechnician && !line.technician) {
     fieldErrors.technician = 'الفني مطلوب'
+  }
+  if (requireVehicle) {
+    if (!line.vehicleType) {
+      fieldErrors.vehicleType = 'نوع المركبة مطلوب'
+    } else if (line.vehicleType === 'car' || line.vehicleType === 'motorcycle') {
+      if (!line.vehiclePlateLetters.trim()) {
+        fieldErrors.vehiclePlateLetters = 'حروف اللوحة مطلوبة'
+      }
+      if (!line.vehiclePlateNumbers.trim()) {
+        fieldErrors.vehiclePlateNumbers = 'أرقام اللوحة مطلوبة'
+      }
+    } else if (line.vehicleType === 'tuk_tuk') {
+      if (!line.chassisNumber.trim()) {
+        fieldErrors.chassisNumber = 'رقم الشاسيه مطلوب'
+      }
+      if (!line.engineNumber.trim()) {
+        fieldErrors.engineNumber = 'رقم الموتور مطلوب'
+      }
+    }
   }
 
   const cashValidation = validateCashLine(line, maxInstallmentCount)
@@ -602,6 +635,9 @@ export function DeviceLineCard({
                     >
                       {computedCount > 0 ? computedCount : '—'}
                     </div>
+                    <p className="mt-1 text-[11px] text-on-surface-variant">
+                      الحد الأقصى {maxInstallmentCount} قسط
+                    </p>
                   </div>
                   <div>
                     <label className={posLabelClass}>أول استحقاق</label>
@@ -633,8 +669,7 @@ export function DeviceLineCard({
                     <strong className="text-on-surface">{lastDueDate ?? '—'}</strong>
                   </div>
                 </div>
-                {showErrors &&
-                  !installmentValidation.valid &&
+                {!installmentValidation.valid &&
                   installmentValidation.errors.map((msg) => (
                     <p key={msg} className="text-xs text-error">
                       {msg}

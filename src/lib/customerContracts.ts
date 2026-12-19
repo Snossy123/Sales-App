@@ -1,6 +1,7 @@
 import type { InstallmentItem, InstallmentPlan, PaymentTransaction, SalesInvoice } from '../api/types'
 import { resolveLinePlan } from './contractFields'
 import { formatNumber } from './format'
+import { installmentDueDate } from './installmentSchedule'
 import { formatInvoiceDate } from './sales'
 
 export type ContractStatusFilter = 'confirmed' | 'unconfirmed' | 'all'
@@ -175,6 +176,42 @@ export function buildContractSummary(invoice: SalesInvoice): ContractSummary {
   }
 }
 
+function plannedItemsFromPlan(
+  plan: InstallmentPlan,
+  invoice: SalesInvoice,
+  lineTotal: number,
+): InstallmentItem[] {
+  const count = Number(plan.installment_count ?? 0)
+  const firstDue = plan.first_due_date
+  if (count < 1 || !firstDue) return []
+
+  const financed = Math.max(0, Math.round((lineTotal - Number(plan.down_payment ?? 0)) * 100) / 100)
+  if (financed <= 0) return []
+
+  const fixed = plan.installment_amount != null ? Number(plan.installment_amount) : null
+  const baseAmount = fixed ?? Math.floor((financed / count) * 100) / 100
+  let remainingCents = Math.round(financed * 100)
+
+  return Array.from({ length: count }, (_, index) => {
+    const amountCents = index === count - 1
+      ? remainingCents
+      : Math.min(Math.round(baseAmount * 100), remainingCents)
+    remainingCents -= amountCents
+    const sequence = index + 1
+    return {
+      id: -((plan.id ?? 1) * 1000 + sequence),
+      sales_invoice_id: invoice.id,
+      installment_plan_id: plan.id,
+      installment_number: sequence,
+      sequence,
+      due_date: installmentDueDate(firstDue, index, plan.interval_type, plan.interval_days),
+      amount: amountCents / 100,
+      paid_amount: 0,
+      status: 'pending',
+    }
+  })
+}
+
 export function getInstallmentItems(invoice: SalesInvoice): InstallmentItem[] {
   const aggregated: InstallmentItem[] = []
 
@@ -193,7 +230,20 @@ export function getInstallmentItems(invoice: SalesInvoice): InstallmentItem[] {
     return plan.items
   }
 
-  return invoice.installment_items ?? []
+  if (invoice.installment_items?.length) {
+    return invoice.installment_items
+  }
+
+  const planned: InstallmentItem[] = []
+  for (const resolved of uniqueResolvedPlans(invoice)) {
+    const line = (invoice.lines ?? []).find((candidate) => candidate.id === resolved.sales_invoice_line_id)
+    const lineTotal = line
+      ? Number(line.line_total ?? line.unit_price ?? 0)
+      : Number(invoice.total ?? 0)
+    planned.push(...plannedItemsFromPlan(resolved, invoice, lineTotal))
+  }
+
+  return planned
 }
 
 export interface LegacyScheduleCredit {

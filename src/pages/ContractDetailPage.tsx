@@ -3,8 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { SalesInvoice } from '../api/types'
+import type { InvoiceDeviceProblemsResponse, SalesInvoice } from '../api/types'
 import { AsyncState } from '../components/AsyncState'
+import { ContractDeviceProblemsTab } from '../components/contracts/ContractDeviceProblemsTab'
 import { ContractFollowUpTab } from '../components/contracts/ContractFollowUpTab'
 import { ContractInstallmentsTab } from '../components/contracts/ContractInstallmentsTab'
 import { ContractPaymentsTab } from '../components/contracts/ContractPaymentsTab'
@@ -14,6 +15,7 @@ import { ContractProblemWizard } from '../components/contracts/ContractProblemWi
 import { ConvertCashToInstallmentModal } from '../components/contracts/ConvertCashToInstallmentModal'
 import { Icon } from '../components/Icon'
 import { SalesPageShell } from '../components/SalesPageShell'
+import { InstallationReservationNotice } from '../components/contracts/InstallationReservationNotice'
 import { StatusBadge } from '../components/StatusBadge'
 import { useAuthStore } from '../stores/authStore'
 import { userCanPerform } from '../lib/access'
@@ -38,6 +40,7 @@ import { canPrintWarrantyCard } from '../lib/warrantyCard'
 const CONTRACT_TABS = [
   { id: 'details', label: 'التفاصيل' },
   { id: 'warranty', label: 'كارت الضمان' },
+  { id: 'problems', label: 'مشاكل الجهاز' },
   { id: 'installments', label: 'الأقساط' },
   { id: 'payments', label: 'سجل المدفوعات' },
   { id: 'follow_up', label: 'متابعة التحصيل' },
@@ -91,6 +94,15 @@ export function ContractDetailPage() {
       ? tabParam
       : 'details'
 
+  const problemsQuery = useQuery({
+    queryKey: ['sales-invoice', 'device-problems', id],
+    queryFn: async () => {
+      const { data } = await api.get<InvoiceDeviceProblemsResponse>(`/sales-invoices/${id}/device-problems`)
+      return data
+    },
+    enabled: Boolean(id) && activeTab === 'problems',
+  })
+
   const setActiveTab = (tab: ContractTabId) => {
     setSearchParams(
       (prev) => {
@@ -140,6 +152,7 @@ export function ContractDetailPage() {
   const handleWizardComplete = () => {
     closeWizard()
     queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'contract-detail', id] })
+    queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'device-problems', id] })
     queryClient.invalidateQueries({ queryKey: ['contract-cases'] })
   }
 
@@ -170,6 +183,7 @@ export function ContractDetailPage() {
               label={contractStatusLabel(invoice.contract_status)}
             />
             {invoice.payment_status ? <StatusBadge status={invoice.payment_status} /> : null}
+            <InstallationReservationNotice invoice={invoice} />
           </div>
         ) : undefined
       }
@@ -277,6 +291,17 @@ export function ContractDetailPage() {
                 {invoice.problem_reason}
               </div>
             )}
+            {invoice.rejection_reason && (
+              <div className="mb-md rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm">
+                <span className="font-medium text-error">سبب الرفض: </span>
+                {invoice.rejection_reason}
+              </div>
+            )}
+            {invoice.review_status === 'approved' && (
+              <div className="mb-md rounded-lg border border-outline-variant bg-surface-container-low px-md py-sm text-sm text-on-surface-variant">
+                الرفض غير متاح بعد الاعتماد. عكس العقد المعتمد يتم بحذف العقد بصلاحية الحذف، مع تسجيل السبب في التدقيق، ويعكس المخزون والمبيعات والمستحقات.
+              </div>
+            )}
             <div className="mb-md overflow-x-auto border-b border-outline-variant">
               <div className="flex min-w-max gap-xs" role="tablist" aria-label="أقسام تفاصيل العقد">
                 {visibleTabs.map((tab) => (
@@ -305,6 +330,15 @@ export function ContractDetailPage() {
               </div>
             )}
             {activeTab === 'warranty' && <ContractWarrantySection invoice={invoice} />}
+            {activeTab === 'problems' && (
+              <ContractDeviceProblemsTab
+                cases={problemsQuery.data?.cases ?? []}
+                problemReason={problemsQuery.data?.problem_reason ?? invoice.problem_reason}
+                isLoading={problemsQuery.isLoading}
+                isError={problemsQuery.isError}
+                error={problemsQuery.error}
+              />
+            )}
             {activeTab === 'installments' && <ContractInstallmentsTab invoice={invoice} />}
             {activeTab === 'payments' && (
               <ContractPaymentsTab invoice={invoice} active={activeTab === 'payments'} />

@@ -11,6 +11,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useMemo, useState, useEffect, useRef, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
+import { assertCheckoutIdentitiesAvailable } from '../lib/deviceIdentityAvailability'
 import type {
   Branch,
   CheckoutPayload,
@@ -1400,10 +1401,14 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   const checkoutPaymentError = checkoutPayment.paymentError(needsCheckoutPayment)
 
   const hasTransferSource = Boolean(sourceTransferInvoice || sourceTransferDevice)
-  const deviceLineValidationOptions = {
-    requireTechnician: contractKind !== 'subscription_renewal' && !isOwnershipTransfer,
-    skipPayment: isOwnershipTransfer,
-  }
+  const deviceLineValidationOptions = useMemo(
+    () => ({
+      requireTechnician: contractKind !== 'subscription_renewal' && !isOwnershipTransfer,
+      skipPayment: isOwnershipTransfer,
+      requireVehicle: contractKind === 'new_contract',
+    }),
+    [contractKind, isOwnershipTransfer],
+  )
   const replacementIncomplete = executionBranchChanged && !manualDeviceEntry && (
     !warehouseId || unitsQuery.isFetching || unitsQuery.isError ||
     deviceLines.some((line) => !unitsQuery.data?.some((unit) => unit.id === line.productUnitId)) ||
@@ -1600,6 +1605,11 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
 
   const checkoutMutation = useMutation({
     mutationFn: async (payload: CheckoutPayload) => {
+      await assertCheckoutIdentitiesAvailable(
+        payload.contract_kind,
+        payload.lines,
+        isEditMode ? editInvoiceId ?? undefined : undefined,
+      )
       if (isEditMode && editInvoiceId) {
         const { data } = await api.put<SalesInvoice>(`/sales-invoices/${editInvoiceId}`, payload)
         return data
@@ -1669,6 +1679,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       useSuspendedPosStore.getState().finish(draftUserId, draftIdentity.generation)
       draftCompleted.current = true
       clearLegacyDraft()
+      resetDeviceForm()
       setSearchParams({}, { replace: true })
       onSessionChange()
     } catch { setDraftError('تعذر مسح المسودة من التخزين. لم يتم تفريغ الفورم.') }
@@ -2056,6 +2067,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     warehouseId,
     minDownPercent,
     maxInstallmentCount,
+    deviceLineValidationOptions,
     contractKind,
     isOwnershipTransfer,
     hasTransferSource,

@@ -612,7 +612,12 @@ export function DashboardPage() {
                     key: 'status',
                     header: 'الحالة',
                     className: 'text-center whitespace-nowrap',
-                    render: (row) => <StatusBadge status={String(row.status)} />,
+                    render: (row) =>
+                      String(row.review_status ?? '') === 'pending' ? (
+                        <StatusBadge status="pending_review" label="بانتظار المراجعة" />
+                      ) : (
+                        <StatusBadge status={String(row.status)} />
+                      ),
                   },
                 ]}
                 emptyMessage={recentInvoicesEmptyForPeriod(period)}

@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
+import { Modal } from '../Modal'
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   `inline-flex items-center justify-center rounded-lg px-md py-2 text-sm font-bold transition-colors ${
@@ -12,6 +14,8 @@ interface PosContractTypeTabsProps {
 }
 
 export function PosContractTypeTabs({ onClear }: PosContractTypeTabsProps) {
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
   return (
     <div className="mb-md flex flex-wrap items-center justify-between gap-sm">
       <div className="flex flex-wrap gap-xs">
@@ -28,16 +32,41 @@ export function PosContractTypeTabs({ onClear }: PosContractTypeTabsProps) {
       {onClear ? (
         <button
           type="button"
-          onClick={() => {
-            if (window.confirm('هتمسح كل بيانات الفورم الحالي؟')) {
-              onClear()
-            }
-          }}
+          onClick={() => setConfirmOpen(true)}
           className="inline-flex items-center rounded-lg border border-outline-variant px-md py-2 text-sm font-bold text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
         >
           مسح البيانات
         </button>
       ) : null}
+      <Modal
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title="مسح البيانات"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-sm">
+            <button
+              type="button"
+              onClick={() => setConfirmOpen(false)}
+              className="rounded-lg border border-outline-variant px-md py-2 text-sm font-bold text-on-surface-variant"
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmOpen(false)
+                onClear?.()
+              }}
+              className="rounded-lg bg-error px-md py-2 text-sm font-bold text-on-error"
+            >
+              مسح البيانات
+            </button>
+          </div>
+        }
+      >
+        <p className="text-sm text-on-surface">هتمسح كل بيانات الفورم الحالي؟</p>
+      </Modal>
     </div>
   )
 }

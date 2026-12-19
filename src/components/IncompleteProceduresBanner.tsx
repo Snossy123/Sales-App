@@ -6,6 +6,8 @@ import {
   useProcedureDraftStore,
 } from '../stores/procedureDraftStore'
 import { useAuthStore } from '../stores/authStore'
+import { PROCEDURE_DRAFT_IDS } from '../stores/procedureDraftStore'
+import { useSuspendedPosStore } from '../stores/suspendedPosStore'
 
 export function IncompleteProceduresBanner() {
   const userId = useAuthStore((s) => s.user?.id ?? null)
@@ -61,6 +63,16 @@ export function IncompleteProceduresBanner() {
                       const title = draft.titleAr
                       if (window.confirm('تجاهل مسودة ' + title + '؟')) {
                         clearDraft(draft.id, draft.userId)
+                        if (draft.id === PROCEDURE_DRAFT_IDS.posDevice) {
+                          const session = useSuspendedPosStore.getState().sessions[draft.userId]
+                          if (session?.activeId) {
+                            try {
+                              useSuspendedPosStore.getState().finish(draft.userId, session.generation)
+                            } catch {
+                              /* The ignored draft should still disappear from the banner. */
+                            }
+                          }
+                        }
                       }
                     }}
                     className="rounded-lg border border-outline-variant px-sm py-1 text-xs font-bold text-on-surface-variant hover:bg-surface-container-lowest"

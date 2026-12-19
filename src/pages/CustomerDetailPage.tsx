@@ -183,7 +183,7 @@ export function CustomerDetailPage() {
   const profileLinkQuery = useQuery({
     queryKey: ['customer', id, 'public-profile-link'],
     queryFn: async () => {
-      const { data } = await api.get<{ url: string; public_token: string; expires_at: string }>(
+      const { data } = await api.get<{ url: string; public_token: string; expires_at: string | null }>(
         `/customers/${id}/public-profile-link`,
       )
       return data
@@ -312,9 +312,6 @@ export function CustomerDetailPage() {
                           </a>
                           <span dir="ltr" className="max-w-64 truncate text-xs text-on-surface-variant">
                             {profileLinkQuery.data.url}
-                          </span>
-                          <span className="text-xs text-on-surface-variant">
-                            ينتهي {new Date(profileLinkQuery.data.expires_at).toLocaleDateString('ar-EG')}
                           </span>
                         </div>
                       ) : null}

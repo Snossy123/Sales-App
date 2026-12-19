@@ -592,6 +592,51 @@ export interface ProductUnit {
   warehouse?: Warehouse
 }
 
+export interface ProductUnitHistoryEvent {
+  id: string
+  type: string
+  occurred_at?: string | null
+  title: string
+  details?: string | null
+  actor_name?: string | null
+  invoice_id?: number | null
+  invoice_number?: string | null
+}
+
+export interface ProductUnitHistoryCase {
+  id: number
+  case_type: string
+  status: string
+  reason?: string | null
+  notes?: string | null
+  created_at?: string | null
+  completed_at?: string | null
+  opened_by?: { id: number; name: string } | null
+  completed_by?: { id: number; name: string } | null
+  sales_invoice?: {
+    id: number
+    invoice_number?: string | null
+    customer?: { id: number; name: string } | null
+  } | null
+  serial_number?: string | null
+  device_exchange?: {
+    old_serial?: string | null
+    new_serial?: string | null
+    exchanged_at?: string | null
+  } | null
+}
+
+export interface InvoiceDeviceProblemsResponse {
+  contract_status?: string | null
+  problem_reason?: string | null
+  cases: ProductUnitHistoryCase[]
+}
+
+export interface ProductUnitHistoryResponse {
+  events: ProductUnitHistoryEvent[]
+  cases: ProductUnitHistoryCase[]
+}
+
 export interface CustodyVoucher {
   id: number
   status?: 'open' | 'closed' | 'voided'
@@ -960,6 +1005,7 @@ export type ContractKind =
 
 export interface SalesInvoice {
   installation_executed?: boolean
+  is_ready_for_review?: boolean
   action_branch_id?: number | null
   action_branch?: Branch | null
   user?: { id: number; name: string } | null

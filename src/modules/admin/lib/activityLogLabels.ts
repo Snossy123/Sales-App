@@ -9,6 +9,12 @@ const DESCRIPTIONS: Record<string, string> = {
   'Role created': 'تم إنشاء دور',
   'Role updated': 'تم تحديث دور',
   'Organization settings updated': 'تم تحديث إعدادات المؤسسة',
+  invoice_created: 'تم إنشاء عقد',
+  customer_created: 'تم إنشاء عميل',
+  customer_updated: 'تم تحديث عميل',
+  customer_deleted: 'تم حذف عميل',
+  invoice_approved: 'تم اعتماد عقد',
+  invoice_rejected: 'تم رفض عقد',
 }
 
 const LOG_NAMES: Record<string, string> = {

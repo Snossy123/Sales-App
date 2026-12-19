@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../../api/client'
+import { assertCheckoutIdentitiesAvailable } from '../../../lib/deviceIdentityAvailability'
 import type {
   AccessoryCheckoutPayload,
   CheckoutPayload,
@@ -217,6 +218,7 @@ export function PosFlowPage() {
                     enableInstallationFee,
                     payment,
                   })
+      await assertCheckoutIdentitiesAvailable(payload.contract_kind, payload.lines)
       const { data } = await api.post<SalesInvoice>('/sales-invoices/checkout', payload)
       return data
     },

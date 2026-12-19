@@ -11,6 +11,7 @@ import {
   invoiceContractSummary,
 } from '../../lib/contractFields'
 import { contractKindLabel } from '../../lib/contractKinds'
+import { installationReviewBadge } from '../../lib/installationReviewStatus'
 import { distributorLabel, reviewStatusForBadge, reviewStatusLabel } from '../../lib/sales'
 import { ContractPrintActions } from './ContractPrintActions'
 import { ContractActionsMenu } from './ContractActionsMenu'
@@ -172,12 +173,11 @@ export function buildContractListColumns(
     columns.splice(6, 0, {
       key: 'installation_executed',
       header: 'حالة التركيب',
-      render: (row) => row.installation_executed == null ? '—' : (
-        <StatusBadge
-          status={row.installation_executed ? 'completed' : 'pending'}
-          label={row.installation_executed ? 'تم تنفيذ التركيب' : 'لم يتم تنفيذ التركيب'}
-        />
-      ),
+      render: (row) => {
+        const badge = installationReviewBadge(row)
+        if (!badge) return '—'
+        return <StatusBadge status={badge.status} label={badge.label} />
+      },
     })
   }
 
