@@ -8,7 +8,7 @@ import { AsyncState } from '../components/AsyncState'
 import { WarrantyCardDocument } from '../components/contracts/WarrantyCardDocument'
 import { Icon } from '../components/Icon'
 import { printWarrantyCardElement } from '../lib/printWarrantyCard'
-import { warrantyCardLines } from '../lib/warrantyCard'
+import { canPrintWarrantyCard, warrantyCardLines } from '../lib/warrantyCard'
 import '../styles/warranty-card.css'
 
 type PrintSide = 'front' | 'back' | 'both'
@@ -49,7 +49,8 @@ export function WarrantyCardPrintPage() {
     enabled: Boolean(customerId),
   })
 
-  const line = query.data
+  const canPrint = query.data ? canPrintWarrantyCard(query.data) : false
+  const line = query.data && canPrint
     ? warrantyCardLines(query.data).find((item) => (lineId ? item.id === lineId : true))
     : undefined
 
@@ -119,7 +120,12 @@ export function WarrantyCardPrintPage() {
       </div>
 
       <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
-        {query.data && !line && (
+        {query.data && !canPrint && (
+          <p className="mx-auto max-w-md text-center text-sm text-on-surface">
+            طباعة كارت الضمان متاحة لتعاقد جديد فقط.
+          </p>
+        )}
+        {query.data && canPrint && !line && (
           <p className="mx-auto max-w-md text-center text-sm text-on-surface">
             لا يوجد جهاز في هذا التعاقد لطباعة كارت الضمان.
           </p>

@@ -1,34 +1,74 @@
 import { describe, expect, it } from 'vitest'
 import type { SalesInvoice, SalesInvoiceLine } from '../api/types'
-import { WARRANTY_CARD_PASSWORD, warrantyCardFields, warrantyCardLines, warrantyCardPrintPath } from './warrantyCard'
+import {
+  WARRANTY_CARD_PASSWORD,
+  canPrintWarrantyCard,
+  warrantyCardFields,
+  warrantyCardLines,
+  warrantyCardPrintPath,
+  warrantyCardsFromInvoices,
+} from './warrantyCard'
 
 function line(partial: Partial<SalesInvoiceLine> & Pick<SalesInvoiceLine, 'id'>): SalesInvoiceLine {
   return { unit_price: 0, ...partial }
 }
 
-function invoice(lines: SalesInvoiceLine[]): SalesInvoice {
+function invoice(lines: SalesInvoiceLine[], contractKind?: SalesInvoice['contract_kind']): SalesInvoice {
   return {
     id: 9,
     invoice_number: 'INV-9',
     invoice_date: '2026-03-15',
     customer_id: 42,
     customer: { id: 42, name: 'أحمد علي', phone: '0100' },
+    contract_kind: contractKind,
     lines,
   } as SalesInvoice
 }
 
+describe('canPrintWarrantyCard', () => {
+  it('allows printing only for a new contract', () => {
+    expect(canPrintWarrantyCard(invoice([], 'new_contract'))).toBe(true)
+    expect(canPrintWarrantyCard(invoice([]))).toBe(true)
+    expect(canPrintWarrantyCard(invoice([], 'subscription_renewal'))).toBe(false)
+    expect(canPrintWarrantyCard(invoice([], 'external_device'))).toBe(false)
+    expect(canPrintWarrantyCard(invoice([], 'ownership_transfer'))).toBe(false)
+    expect(canPrintWarrantyCard(invoice([], 'mixed'))).toBe(false)
+  })
+})
+
 describe('warrantyCardLines', () => {
-  it('keeps device, external, and renewal lines and drops services and accessories', () => {
+  it('keeps new-contract device lines and drops services and accessories', () => {
     const lines = warrantyCardLines(invoice([
       line({ id: 1, line_type: 'device', username: 'user1', sim_number: '010' }),
       line({ id: 2, line_type: 'service', description: 'تركيب' }),
       line({ id: 3, line_type: 'accessory', description: 'شريط' }),
       line({ id: 4, line_type: 'package', description: 'باكدج' }),
-      line({ id: 5, line_contract_kind: 'subscription_renewal', renewal_type: 'annual', username: 'user2' }),
-      line({ id: 6, line_contract_kind: 'external_device', serial_number: 'SN1', sim_number: '011' }),
-    ]))
+    ], 'new_contract'))
 
-    expect(lines.map((item) => item.id)).toEqual([1, 5, 6])
+    expect(lines.map((item) => item.id)).toEqual([1])
+  })
+
+  it('returns no cards for renewal, external device, transfer, or mixed contracts', () => {
+    const device = line({ id: 1, line_type: 'device', username: 'user1', sim_number: '010' })
+    const renewal = line({ id: 5, line_contract_kind: 'subscription_renewal', renewal_type: 'annual', username: 'user2' })
+    const external = line({ id: 6, line_contract_kind: 'external_device', serial_number: 'SN1', sim_number: '011' })
+
+    expect(warrantyCardLines(invoice([renewal], 'subscription_renewal'))).toEqual([])
+    expect(warrantyCardLines(invoice([external], 'external_device'))).toEqual([])
+    expect(warrantyCardLines(invoice([device], 'ownership_transfer'))).toEqual([])
+    expect(warrantyCardLines(invoice([device, renewal], 'mixed'))).toEqual([])
+  })
+})
+
+describe('warrantyCardsFromInvoices', () => {
+  it('lists cards from new contracts only', () => {
+    const device = line({ id: 1, line_type: 'device', username: 'user1', sim_number: '010' })
+    const cards = warrantyCardsFromInvoices([
+      invoice([device], 'new_contract'),
+      { ...invoice([device], 'subscription_renewal'), id: 10 },
+    ])
+
+    expect(cards.map((card) => card.invoice.id)).toEqual([9])
   })
 })
 

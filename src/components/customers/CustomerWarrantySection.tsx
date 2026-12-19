@@ -17,7 +17,7 @@ export function CustomerWarrantySection({ invoices }: CustomerWarrantySectionPro
         <div className="rounded-lg border border-dashed border-outline-variant bg-surface-container-lowest px-md py-lg text-center">
           <p className="text-sm font-medium text-on-surface">لا توجد كروت ضمان</p>
           <p className="mt-1 text-xs text-on-surface-variant">
-            يظهر كارت الضمان لكل جهاز في تعاقدات العميل
+            يظهر كارت الضمان لأجهزة التعاقد الجديد فقط
           </p>
         </div>
       ) : (

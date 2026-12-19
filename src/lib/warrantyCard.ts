@@ -19,7 +19,13 @@ export function isWarrantyDeviceLine(line: SalesInvoiceLine): boolean {
   return !isServiceInvoiceLine(line)
 }
 
+/** Warranty cards print only for a new GPS contract. Missing kind is treated as new. */
+export function canPrintWarrantyCard(invoice: Pick<SalesInvoice, 'contract_kind'>): boolean {
+  return !invoice.contract_kind || invoice.contract_kind === 'new_contract'
+}
+
 export function warrantyCardLines(invoice: SalesInvoice): SalesInvoiceLine[] {
+  if (!canPrintWarrantyCard(invoice)) return []
   return (invoice.lines ?? []).filter(isWarrantyDeviceLine)
 }
 

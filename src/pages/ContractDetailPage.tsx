@@ -33,6 +33,7 @@ import { contractStatusLabel } from '../lib/contractStatus'
 import { reviewStatusForBadge, reviewStatusLabel } from '../lib/sales'
 import { ContractReviewDecisionPanel } from '../components/contracts/ContractReviewDecisionPanel'
 import { ContractWarrantySection } from '../components/contracts/ContractWarrantySection'
+import { canPrintWarrantyCard } from '../lib/warrantyCard'
 
 const CONTRACT_TABS = [
   { id: 'details', label: 'التفاصيل' },
@@ -59,12 +60,29 @@ export function ContractDetailPage() {
   const [wizardCaseType, setWizardCaseType] = useState<ContractProblemCaseType | null>(null)
   const [convertOpen, setConvertOpen] = useState(false)
 
+  const query = useQuery({
+    queryKey: ['sales-invoice', 'contract-detail', id],
+    queryFn: async () => {
+      const { data } = await api.get<SalesInvoice>(`/sales-invoices/${id}`, {
+        params: {
+          include:
+            'customer.guarantors,branch,distributor,salesUser,lines,lines.productUnit,lines.service,lines.technician,lines.installmentPlan.items,sourceInvoice.customer,sourceInvoice.lines.installmentPlan.items,sourceInvoice.installmentPlans.items,ownershipTransferRecord.fromCustomer,ownershipTransferRecord.toCustomer,paymentTransactions.user,paymentTransactions.installmentItem',
+        },
+      })
+      return data
+    },
+    enabled: Boolean(id),
+  })
+
+  const invoice = query.data
   const visibleTabs = useMemo(
     () =>
-      CONTRACT_TABS.filter(
-        (tab) => tab.id !== 'follow_up' || canViewFollowUpHistory,
-      ),
-    [canViewFollowUpHistory],
+      CONTRACT_TABS.filter((tab) => {
+        if (tab.id === 'follow_up' && !canViewFollowUpHistory) return false
+        if (tab.id === 'warranty' && invoice && !canPrintWarrantyCard(invoice)) return false
+        return true
+      }),
+    [canViewFollowUpHistory, invoice],
   )
 
   const tabParam = searchParams.get('tab')
@@ -91,21 +109,6 @@ export function ContractDetailPage() {
     }
   }, [searchParams])
 
-  const query = useQuery({
-    queryKey: ['sales-invoice', 'contract-detail', id],
-    queryFn: async () => {
-      const { data } = await api.get<SalesInvoice>(`/sales-invoices/${id}`, {
-        params: {
-          include:
-            'customer.guarantors,branch,distributor,salesUser,lines,lines.productUnit,lines.service,lines.technician,lines.installmentPlan.items,sourceInvoice.customer,sourceInvoice.lines.installmentPlan.items,sourceInvoice.installmentPlans.items,ownershipTransferRecord.fromCustomer,ownershipTransferRecord.toCustomer,paymentTransactions.user,paymentTransactions.installmentItem',
-        },
-      })
-      return data
-    },
-    enabled: Boolean(id),
-  })
-
-  const invoice = query.data
   const canOperate = canOperateContract(user, invoice)
   const canReject = canRejectContract(user, invoice)
   const canExchange = canExchangeContract(user, invoice)
