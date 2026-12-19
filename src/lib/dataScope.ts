@@ -159,8 +159,7 @@ export function mergeCustomerListParams<T extends Record<string, unknown>>(
   _user: AuthUser | null,
   params: T,
 ): T & Record<string, string | number> {
-  const extra: Record<string, string | number> = {}
-  return { ...params, ...extra }
+  return { ...params } as T & Record<string, string | number>
 }
 
 /**
@@ -172,8 +171,7 @@ export function mergeInvoiceReviewListParams<T extends Record<string, unknown>>(
   _user: AuthUser | null,
   params: T,
 ): T & Record<string, string | number> {
-  const extra: Record<string, string | number> = {}
-  return { ...params, ...extra }
+  return { ...params } as T & Record<string, string | number>
 }
 
 /** Stable react-query key segment for administration-scoped list endpoints. */
