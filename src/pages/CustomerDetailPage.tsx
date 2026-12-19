@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api } from '../api/client'
+import { api, getErrorMessage } from '../api/client'
 import type { Customer, Distributor, SalesInvoice } from '../api/types'
 import { CustomerAttachmentsSection } from '../components/customers/CustomerAttachmentsSection'
 import { CustomerCallTimelineSection } from '../components/customers/CustomerCallTimelineSection'
@@ -32,6 +32,7 @@ import {
 } from '../lib/sales'
 import { useAuthStore } from '../stores/authStore'
 import { customerToPhoneEntries } from '../lib/customerForm'
+import { canViewFullPii, displayAddress, displayNationalId, displayPhone } from '../lib/pii'
 import { listCustomerEvaluations } from '../modules/review/api'
 
 function getCustomerDistributorProfile(customer: Customer): Distributor | undefined {
@@ -122,6 +123,7 @@ export function CustomerDetailPage() {
   const user = useAuthStore((s) => s.user)
   const crudConfig = getEntityCrudConfig('customers')
   const canManage = ['super_admin', 'admin', 'sales'].includes(getUserRole(user))
+  const canSeeFullPii = canViewFullPii(user)
   const canDelete = userCanCrud(user, 'customers', 'delete')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -299,7 +301,9 @@ export function CustomerDetailPage() {
                       <StatusBadge status={customer.status} />
                     </div>
                     <div className="flex max-w-full flex-col items-stretch gap-xs sm:items-end">
-                      {profileLinkQuery.data?.url ? (
+                      {profileLinkQuery.isError ? (
+                        <p className="text-xs text-error">{getErrorMessage(profileLinkQuery.error)}</p>
+                      ) : profileLinkQuery.data?.url ? (
                         <div className="flex max-w-full flex-wrap items-center justify-end gap-xs">
                           <a
                             href={profileLinkQuery.data.url}
@@ -314,6 +318,8 @@ export function CustomerDetailPage() {
                             {profileLinkQuery.data.url}
                           </span>
                         </div>
+                      ) : profileLinkQuery.isLoading ? (
+                        <p className="text-xs text-on-surface-variant">جارٍ تحميل رابط العميل...</p>
                       ) : null}
                       <div className="flex flex-wrap items-center justify-end gap-md">
                       <button
@@ -428,18 +434,18 @@ export function CustomerDetailPage() {
                           key={`${entry.number}-${index}`}
                           icon="call"
                           label={(entry.label ?? '').trim() || `رقم الهاتف ${index + 1}`}
-                          value={entry.number}
+                          value={displayPhone(entry.number, canSeeFullPii)}
                         />
                       ))}
                     <ProfileDetailItem
                       icon="badge"
                       label="الرقم القومي"
-                      value={customer.national_id}
+                      value={displayNationalId(customer.national_id, canSeeFullPii)}
                     />
                     <ProfileDetailItem
                       icon="location_on"
                       label="العنوان"
-                      value={customer.address}
+                      value={displayAddress(customer.address, canSeeFullPii)}
                       className="sm:col-span-2"
                     />
                     {customer.distinctive_mark && (
@@ -478,11 +484,11 @@ export function CustomerDetailPage() {
                     </div>
 
                     <dl className="grid gap-md p-lg sm:grid-cols-2 lg:grid-cols-3">
-                      <ProfileDetailItem icon="call" label="رقم الهاتف" value={guarantor.phone} />
+                      <ProfileDetailItem icon="call" label="رقم الهاتف" value={displayPhone(guarantor.phone, canSeeFullPii)} />
                       <ProfileDetailItem
                         icon="badge"
                         label="الرقم القومي"
-                        value={guarantor.national_id}
+                        value={displayNationalId(guarantor.national_id, canSeeFullPii)}
                       />
                       <ProfileDetailItem
                         icon="group"
@@ -492,7 +498,7 @@ export function CustomerDetailPage() {
                       <ProfileDetailItem
                         icon="location_on"
                         label="العنوان"
-                        value={guarantor.address}
+                        value={displayAddress(guarantor.address, canSeeFullPii)}
                         className="sm:col-span-2 lg:col-span-3"
                       />
                     </dl>

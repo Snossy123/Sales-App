@@ -9,12 +9,12 @@ import {
   parseManual,
 } from '../lib/userManual'
 
-const manualModules = import.meta.glob('../../docs/client-user-manual-ar.md', {
+const manualModules = import.meta.glob('../../../docs/client-user-manual-ar.md', {
   query: '?raw',
   import: 'default',
   eager: true,
 }) as Record<string, string>
-const manualSource = manualModules['../../docs/client-user-manual-ar.md'] ?? ''
+const manualSource = manualModules['../../../docs/client-user-manual-ar.md'] ?? ''
 const manual = parseManual(manualSource)
 
 interface SectionMeta {

@@ -36,7 +36,7 @@ export function InvoiceReviewPage() {
   const [convertInvoice, setConvertInvoice] = useState<SalesInvoice | null>(null)
   const listScopeKey = getListScopeQueryKey(user)
   const [searchParams] = useSearchParams()
-  const canViewFullPii = userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
+  const canViewFullPii = userHasPermission(user, 'customers.view_sensitive') || userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
   const [invoiceSearch, setInvoiceSearch] = useState('')
   const [dateFrom, setDateFrom] = useState(searchParams.get('from') ?? '')
   const [dateTo, setDateTo] = useState(searchParams.get('to') ?? '')

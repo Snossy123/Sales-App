@@ -30,7 +30,17 @@ export function BranchSwitcher() {
   })
 
   if (!canPickBranch(user)) {
-    return null
+    const lockedBranch = branchId != null ? branches.find((b) => b.id === branchId) : undefined
+    const lockedName = lockedBranch?.name_ar || lockedBranch?.name || user?.branch?.name_ar || user?.branch?.name
+    if (!lockedName) return null
+    return (
+      <div className="flex flex-wrap items-center gap-xs text-xs sm:text-sm" title="فرع العمل مقفول على فرعك. تبديل الفرع غير متاح لهذا الدور.">
+        <Icon name="store" size={16} className="text-primary no-flip" />
+        <span className="text-on-surface-variant">فرع العمل</span>
+        <span className="font-medium text-on-surface">{lockedName}</span>
+        <span className="text-on-surface-variant">التبديل غير متاح لهذا الدور</span>
+      </div>
+    )
   }
 
   const userCanPickAdmin = canPickAdministration(user)

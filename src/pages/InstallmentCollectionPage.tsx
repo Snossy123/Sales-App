@@ -1232,7 +1232,7 @@ export function InstallmentCollectionPage() {
                 'filter[suspended]': contractTierFilter === 'suspended' ? 1 : undefined,
               }
               const rows = await fetchAllPages<InstallmentCollectionRow>('/installments', params, 10)
-              const canViewFullPii = userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
+              const canViewFullPii = userHasPermission(user, 'customers.view_sensitive') || userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
               downloadCsv(
                 `collection-${new Date().toISOString().slice(0, 10)}.csv`,
                 ['العقد', 'العميل', 'الهاتف', 'الاستحقاق', 'المتبقي', 'الحالة'],

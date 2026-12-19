@@ -270,6 +270,7 @@ const PERMISSIONS: PermissionDefinition[] = [
   { key: 'accessory_stock.return', module: 'accessory_stock', category: 'other', label: 'مرتجع مخزون إكسسوارات', description: 'إرجاع كمية إكسسوارات من فرع للإدارة' },
   { key: 'customers.manage', module: 'customers', category: 'other', label: 'إدارة العملاء', description: 'إنشاء وتعديل بيانات العملاء والضامنين' },
   { key: 'customers.view', module: 'customers', category: 'view', label: 'عرض العملاء', description: 'استعراض قائمة العملاء وملفاتهم' },
+  { key: 'customers.view_sensitive', module: 'customers', category: 'view', label: 'عرض بيانات العميل الحساسة', description: 'إظهار الرقم القومي والهاتف والعنوان كاملة' },
   { key: 'customers.add', module: 'customers', category: 'add', label: 'إضافة عميل', description: 'إنشاء عميل جديد' },
   { key: 'customers.edit', module: 'customers', category: 'edit', label: 'تعديل عميل', description: 'تعديل بيانات العميل والضامنين' },
   { key: 'customers.delete', module: 'customers', category: 'delete', label: 'حذف عميل', description: 'حذف سجل العميل' },

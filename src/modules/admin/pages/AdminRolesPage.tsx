@@ -98,6 +98,9 @@ export function AdminRolesPage() {
                     >
                       {readOnly ? 'عرض الصلاحيات' : adminOverride ? 'تعديل صلاحيات الإدارة' : 'تعديل الصلاحيات'}
                     </button>
+                    {orgWide && isProtectedRoleSlug(row.name) && (
+                      <span className="text-xs text-on-surface-variant">دور نظام محمي — لا يُحذف</span>
+                    )}
                     {orgWide && !isProtectedRoleSlug(row.name) && (
                       <button
                         type="button"

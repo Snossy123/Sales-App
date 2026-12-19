@@ -41,6 +41,7 @@ export function AdminUsersPage() {
   const [editId, setEditId] = useState<number | null>(null)
   const [form, setForm] = useState(emptyForm)
   const [toast, setToast] = useState('')
+  const [inviteUrl, setInviteUrl] = useState('')
   const [formError, setFormError] = useState('')
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -143,16 +144,21 @@ export function AdminUsersPage() {
         const { data } = await api.put<AdminUser>(`/admin/users/${editId}`, { ...payload, disabled: form.disabled })
         return data
       }
-      const { data } = await api.post<AdminUser>('/admin/users', { ...payload, create_employee: form.create_employee })
+      const { data } = await api.post<AdminUser & { invite_url?: string }>('/admin/users', { ...payload, create_employee: form.create_employee })
       return data
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
       setPanelOpen(false)
       setEditId(null)
       setForm(emptyForm)
       setFormError('')
-      setToast('تم حفظ المستخدم')
+      if (data && 'invite_url' in data && data.invite_url) {
+        setInviteUrl(data.invite_url)
+        setToast('تم إنشاء المستخدم. انسخ رابط الدعوة ليضع كلمة المرور بنفسه.')
+      } else {
+        setToast('تم حفظ المستخدم')
+      }
     },
     onError: (err) => setFormError(getErrorMessage(err)),
   })
@@ -366,6 +372,22 @@ export function AdminUsersPage() {
         }
       />
       {toast && <ToastBanner message={toast} onDismiss={() => setToast('')} />}
+      {inviteUrl && (
+        <div className="mb-md flex flex-wrap items-center gap-sm rounded-lg border border-primary/30 bg-primary/5 p-md">
+          <span className="text-sm text-on-surface">رابط الدعوة / إعادة التعيين:</span>
+          <code dir="ltr" className="max-w-full truncate text-xs">{inviteUrl}</code>
+          <button
+            type="button"
+            className="rounded-lg border border-primary px-sm py-1 text-xs font-medium text-primary"
+            onClick={() => {
+              void navigator.clipboard.writeText(inviteUrl)
+              setToast('تم نسخ رابط الدعوة')
+            }}
+          >
+            نسخ الرابط
+          </button>
+        </div>
+      )}
 
       <FilterBar
         search={search}
@@ -435,8 +457,9 @@ export function AdminUsersPage() {
                     type="button"
                     className="text-xs text-primary hover:underline"
                     onClick={() => {
-                      api.post(`/admin/users/${row.id}/password-invite`).then(() => {
-                        setToast('تم إرسال رابط تعيين كلمة المرور')
+                      api.post<{ invite_url?: string }>(`/admin/users/${row.id}/password-invite`).then(({ data }) => {
+                        if (data.invite_url) setInviteUrl(data.invite_url)
+                        setToast('انسخ رابط تعيين كلمة المرور وأرسله للمستخدم')
                       }).catch((err) => setFormError(getErrorMessage(err)))
                     }}
                   >

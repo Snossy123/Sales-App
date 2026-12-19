@@ -423,7 +423,10 @@ export interface DashboardInvoiceSummary {
   invoice_number?: string
   invoice_date: string
   total: string | number
+  transportation_fee?: string | number | null
   status: string
+  review_status?: string | null
+  contract_status?: string | null
   payment_term?: string
   customer?: { id: number; name: string; phone?: string }
   lines?: Array<{ id?: number }>

@@ -41,13 +41,14 @@ export function useContextData() {
   })
 
   const organizationWide = getUserDataScope(user) === 'organization'
+  const administrationFilterId = departmentId ?? user?.administration_id ?? null
   const branchesQuery = useQuery({
-    queryKey: ['branches', organizationWide ? 'organization' : departmentId, allowedBranchIds.join(',')],
+    queryKey: ['branches', organizationWide ? 'organization' : administrationFilterId, allowedBranchIds.join(',')],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<Branch>>('/branches', {
         params: {
           per_page: 100,
-          ...(organizationWide ? {} : { 'filter[administration_id]': departmentId }),
+          ...(organizationWide ? {} : { 'filter[administration_id]': administrationFilterId }),
         },
       })
       const rows = data.data
@@ -56,7 +57,7 @@ export function useContextData() {
       }
       return rows
     },
-    enabled: organizationWide || Boolean(departmentId),
+    enabled: organizationWide || Boolean(administrationFilterId) || !userCanPickBranch,
   })
 
   const warehousesQuery = useQuery({

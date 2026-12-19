@@ -28,10 +28,31 @@ import { canAccessRoute, getUserRole } from '../lib/permissions'
 import { canPickAdministration, canPickBranch, getScopedBranchIds } from '../lib/dataScope'
 import { formatCalendarYmd } from '../lib/format'
 import { formatMoney } from '../lib/theme'
+import { contractStatusLabel } from '../lib/contractStatus'
 import { dashboardPeriodRange, downloadCsv } from '../lib/listExport'
 import { useContextStore } from '../stores/contextStore'
 import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { useAuthStore } from '../stores/authStore'
+
+function dashboardContractAmount(row: { total?: unknown; transportation_fee?: unknown }): number {
+  const total = Number(row.total ?? 0)
+  const fee = Number(row.transportation_fee ?? 0)
+  return Math.max(0, Math.round((total - fee) * 100) / 100)
+}
+
+function dashboardContractStatus(row: Record<string, unknown>): { status: string; label?: string } {
+  if (String(row.review_status ?? '') === 'pending') {
+    return { status: 'pending_review', label: 'بانتظار المراجعة' }
+  }
+  const contractStatus = String(row.contract_status ?? '')
+  if (contractStatus && contractStatus !== 'active') {
+    return { status: contractStatus, label: contractStatusLabel(contractStatus) }
+  }
+  if (contractStatus === 'active') {
+    return { status: 'active', label: 'نشط' }
+  }
+  return { status: String(row.status ?? '') }
+}
 
 function daysOverdueFromRow(row: DashboardInstallmentSummary): number {
   if (row.days_overdue != null) return row.days_overdue
@@ -153,9 +174,7 @@ export function DashboardPage() {
   const invoicesPeriodTo = periodRange
     ? `/invoices?kind=new_contract&from=${periodRange.from}&to=${periodRange.to}`
     : '/invoices?kind=new_contract'
-  const reviewPeriodTo = periodRange
-    ? `/invoices/review?from=${periodRange.from}&to=${periodRange.to}`
-    : '/invoices/review'
+  const reviewPeriodTo = '/invoices/review'
 
   const formatChangeTrend = (change: number | null | undefined) => {
     if (change == null) return undefined
@@ -328,7 +347,7 @@ export function DashboardPage() {
                     ['مبيعات الفترة', query.data.sales_today ?? '', 'عدد تعاقدات الأجهزة الجديدة المؤكدة غير المرفوضة في الفترة'],
                     ['عقود الفترة', query.data.invoices_today ?? '', 'عدد تعاقدات الأجهزة الجديدة في الفترة'],
                     ['إجمالي العملاء', query.data.customers_count ?? '', 'نفس نطاق قائمة العملاء'],
-                    ['تعاقدات بانتظار المراجعة', query.data.pending_reviews ?? '', 'عقود مؤكدة بانتظار المراجعة ومقيدة بفترة لوحة التحكم'],
+                    ['تعاقدات بانتظار المراجعة', query.data.pending_reviews ?? '', 'عقود مؤكدة بانتظار المراجعة بلا فلتر فترة، بنفس قائمة المراجعة'],
                     ['عقود متأخرة', query.data.overdue_installments ?? '', 'نفس تصنيف التحصيل بعد فترة السماح مع استبعاد المعلّق والمنقول'],
                     ['مستحقة هذا الأسبوع', query.data.due_this_week ?? '', 'نفس شريحة مستحق قريباً في التحصيل'],
                     ['رصيد مستحق', query.data.outstanding_balance ?? '', 'المتبقي مرة واحدة بعد استبعاد أصل المصدر المنقول'],
@@ -415,7 +434,7 @@ export function DashboardPage() {
                 trend={formatChangeTrend(prev?.invoices_change_percent)}
                 trendUp={(prev?.invoices_change_percent ?? 0) >= 0}
               />
-              <KpiCard to="/customers" label="إجمالي العملاء" value={query.data.customers_count} icon="group" hint="نفس نطاق قائمة العملاء حسب صلاحية الإدارة أو الفرع" />
+              <KpiCard to="/customers" label="إجمالي العملاء" value={query.data.customers_count} icon="group" hint="نفس نطاق قائمة العملاء: الشركة أو إدارة المستخدم كاملة" />
             </div>
 
             <SectionTitle>العقود والتحصيل</SectionTitle>
@@ -426,7 +445,7 @@ export function DashboardPage() {
                   label="تعاقدات بانتظار المراجعة"
                   value={query.data.pending_reviews ?? 0}
                   icon="fact_check"
-                  hint="عقود مؤكدة بانتظار المراجعة داخل فترة لوحة التحكم؛ النقر يفتح القائمة بنفس الفترة"
+                  hint="عقود مؤكدة بانتظار المراجعة بلا فلتر فترة؛ النقر يفتح قائمة المراجعة"
                   trend={(query.data.pending_reviews ?? 0) > 0 ? 'تحتاج مراجعة' : undefined}
                   trendUp={false}
                   alert={(query.data.pending_reviews ?? 0) > 0}
@@ -603,7 +622,7 @@ export function DashboardPage() {
                           </p>
                         </div>
                         <span className="tabular-nums font-medium text-on-surface">
-                          {fmtMoney(Number(inv.total))}
+                          {fmtMoney(dashboardContractAmount(inv))}
                         </span>
                       </Link>
                     ))}
@@ -655,20 +674,18 @@ export function DashboardPage() {
                   },
                   {
                     key: 'total',
-                    header: 'الإجمالي',
+                    header: 'إجمالي التعاقد',
                     className: 'text-start whitespace-nowrap tabular-nums',
-                    render: (row) => fmtMoney(Number(row.total)),
+                    render: (row) => fmtMoney(dashboardContractAmount(row)),
                   },
                   {
                     key: 'status',
                     header: 'الحالة',
                     className: 'text-center whitespace-nowrap',
-                    render: (row) =>
-                      String(row.review_status ?? '') === 'pending' ? (
-                        <StatusBadge status="pending_review" label="بانتظار المراجعة" />
-                      ) : (
-                        <StatusBadge status={String(row.status)} />
-                      ),
+                    render: (row) => {
+                      const badge = dashboardContractStatus(row)
+                      return <StatusBadge status={badge.status} label={badge.label} />
+                    },
                   },
                 ]}
                 emptyMessage={recentInvoicesEmptyForPeriod(period)}

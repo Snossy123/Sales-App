@@ -30,6 +30,8 @@ import { CustomerAttachmentsSection } from '../customers/CustomerAttachmentsSect
 import { DataTable } from '../DataTable'
 import { PosSectionCard } from '../pos/PosSectionCard'
 import { StatusBadge } from '../StatusBadge'
+import { canViewFullPii, displayAddress, displayNationalId, displayPhone } from '../../lib/pii'
+import { useAuthStore } from '../../stores/authStore'
 
 function hasAmount(value: string | number | null | undefined): boolean {
   return Number(value ?? 0) > 0
@@ -564,6 +566,7 @@ function ContractKindReviewNotice({ invoice }: { invoice: SalesInvoice }) {
 }
 
 export function ContractReviewDetails({ invoice }: ContractReviewDetailsProps) {
+  const canSeeFullPii = canViewFullPii(useAuthStore((s) => s.user))
   const customer = invoice.customer
   const allLines = invoice.lines ?? []
   const deviceLines = allLines.filter((line) => !isServiceDetailLine(line, invoice))
@@ -720,12 +723,12 @@ export function ContractReviewDetails({ invoice }: ContractReviewDetailsProps) {
           <CustomerField label="الاسم" value={customer?.name ?? ''} />
           <CustomerField
             label="الرقم القومي"
-            value={displayValue(customer?.national_id)}
+            value={displayNationalId(customer?.national_id, canSeeFullPii)}
             dir="ltr"
           />
-          <CustomerField label="رقم الهاتف 1" value={displayValue(customer?.phone)} dir="ltr" />
-          <CustomerField label="رقم الهاتف 2" value={displayValue(customer?.phone_2)} dir="ltr" />
-          <CustomerField label="العنوان" value={displayValue(customer?.address)} />
+          <CustomerField label="رقم الهاتف 1" value={displayPhone(customer?.phone, canSeeFullPii)} dir="ltr" />
+          <CustomerField label="رقم الهاتف 2" value={displayPhone(customer?.phone_2, canSeeFullPii)} dir="ltr" />
+          <CustomerField label="العنوان" value={displayAddress(customer?.address, canSeeFullPii)} />
           <CustomerField label="علامة مميزة" value={displayValue(customer?.distinctive_mark)} />
         </div>
 
@@ -738,11 +741,11 @@ export function ContractReviewDetails({ invoice }: ContractReviewDetailsProps) {
               pageSize={10}
               columns={[
                 { key: 'name', header: 'الاسم', render: (row) => String(row.name ?? '—') },
-                { key: 'phone', header: 'الجوال', render: (row) => String(row.phone ?? '—') },
+                { key: 'phone', header: 'الجوال', render: (row) => displayPhone(String(row.phone ?? ''), canSeeFullPii) },
                 {
                   key: 'national_id',
                   header: 'الرقم القومي',
-                  render: (row) => String(row.national_id ?? '—'),
+                  render: (row) => displayNationalId(String(row.national_id ?? ''), canSeeFullPii),
                 },
                 {
                   key: 'relationship',

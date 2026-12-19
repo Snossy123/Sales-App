@@ -26,6 +26,7 @@ import {
 } from '../lib/inventoryBuckets'
 import { formatDatetime12hDisplay } from '../lib/datetime12h'
 import { userCanPerform } from '../lib/access'
+import { getActiveBranchId } from '../lib/activeBranch'
 import { useAuthStore } from '../stores/authStore'
 
 type InventoryView = 'custody' | 'log'
@@ -130,6 +131,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
   const [branchFilter, setBranchFilter] = useState('')
   const [reviewDay, setReviewDay] = useState('')
   const user = useAuthStore((s) => s.user)
+  const workBranchId = useAuthStore((s) => s.branchId)
   const canAdd = !reviewMode && userCanPerform(user, 'inventory.branch.add')
   const canEdit = !reviewMode && userCanPerform(user, 'inventory.branch.edit')
   const canDelete = !reviewMode && userCanPerform(user, 'inventory.branch.delete')
@@ -141,7 +143,7 @@ export function BranchInventoryPage({ reviewMode = false }: { reviewMode?: boole
   const canViewIssues = reviewMode || userCanPerform(user, 'inventory.branch.issue.view')
   const canViewVouchers = canViewReceipts || canViewIssues
   const canMarkVisit = !reviewMode && (canReceive || userCanPerform(user, 'inventory.branch.maintenance'))
-  const branchId = reviewMode ? Number(branchFilter) || undefined : user?.branch_id
+  const branchId = reviewMode ? Number(branchFilter) || undefined : getActiveBranchId(user, workBranchId) ?? undefined
   const inventoryEndpoint = reviewMode ? '/review/branch-inventory' : '/inventory/branch'
   const vouchersEndpoint = reviewMode ? '/review/branch-inventory/vouchers' : '/inventory/custody/vouchers'
   const queryClient = useQueryClient()

@@ -28,6 +28,8 @@ const statusLabels: Record<string, string> = {
   sold: 'مباع',
   maintenance: 'صيانة',
   in_transfer: 'قيد النقل',
+  in_problem: 'في مشكلة',
+  cancelled: 'ملغى',
   returned: 'مرتجع',
   exchanged: 'مستبدل',
   custody_customer: 'أجهزة عملاء',

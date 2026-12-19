@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import manualSource from '../../../docs/client-user-manual-ar.md?raw'
+import manualSource from '../../../../docs/client-user-manual-ar.md?raw'
 import {
   countManualMatches,
   manualHeadingId,

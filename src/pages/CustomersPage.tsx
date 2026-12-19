@@ -15,8 +15,8 @@ import { EntityRowActions } from '../components/crud/EntityRowActions'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { getEntityCrudConfig } from '../lib/crud/entityCrudRegistry'
 import { type ApiPaginated, customerStatusOptions, paginatedMeta } from '../lib/sales'
-import { userCanCrud, userHasPermission } from '../lib/access'
-import { maskNationalId, maskPhone } from '../lib/pii'
+import { userCanCrud } from '../lib/access'
+import { canViewFullPii as userCanViewFullPii, displayAddress, displayNationalId, displayPhone } from '../lib/pii'
 import { getAdministrationScopeQueryKey, mergeAdministrationListParams } from '../lib/dataScope'
 import { useAuthStore } from '../stores/authStore'
 
@@ -32,7 +32,7 @@ export function CustomersPage() {
   const user = useAuthStore((s) => s.user)
   const listScopeKey = getAdministrationScopeQueryKey(user)
   const canCreate = userCanCrud(user, 'customers', 'add')
-  const canViewFullPii = userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
+  const canViewFullPii = userCanViewFullPii(user)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)
@@ -168,7 +168,7 @@ export function CustomersPage() {
                   <div className="flex flex-col gap-0.5 text-xs tabular-nums" dir="ltr">
                     {phones.map((phone) => (
                       <a key={phone} href={canViewFullPii ? `tel:${phone}` : undefined} className="text-primary hover:underline">
-                        {canViewFullPii ? phone : maskPhone(phone)}
+                        {displayPhone(phone, canViewFullPii)}
                       </a>
                     ))}
                   </div>
@@ -179,14 +179,14 @@ export function CustomersPage() {
               key: 'national_id',
               header: 'الرقم القومي',
               className: 'tabular-nums',
-              render: (row) => canViewFullPii ? (row.national_id?.trim() || '—') : maskNationalId(row.national_id),
+              render: (row) => displayNationalId(row.national_id, canViewFullPii),
             },
             {
               key: 'address',
               header: 'العنوان',
               render: (row) => (
                 <span className="line-clamp-2 max-w-[14rem] text-on-surface-variant">
-                  {row.address?.trim() || '—'}
+                  {displayAddress(row.address, canViewFullPii)}
                 </span>
               ),
             },

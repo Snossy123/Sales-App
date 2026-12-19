@@ -71,7 +71,7 @@ export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
   })
   const listScopeKey = getListScopeQueryKey(user)
   const [searchParams] = useSearchParams()
-  const canViewFullPii = userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
+  const canViewFullPii = userHasPermission(user, 'customers.view_sensitive') || userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
   const [statusFilter, setStatusFilter] = useState('')
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('')
   const [contractKindFilter, setContractKindFilter] = useState(searchParams.get('kind') ?? '')
