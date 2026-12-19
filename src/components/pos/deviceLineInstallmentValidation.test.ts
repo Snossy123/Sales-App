@@ -3,7 +3,7 @@ import { createDeviceLine, validateInstallmentLine, type DeviceLineDraft } from 
 
 function installmentLine(overrides: Partial<DeviceLineDraft> = {}): DeviceLineDraft {
   return {
-    ...createDeviceLine(undefined, 8100, 8100, '2026-12-19', 10),
+    ...createDeviceLine(8100, undefined, { contractDate: '2026-12-19', minDownPercent: 10 }),
     paymentTerm: 'installment',
     unitPrice: 8100,
     discountAmount: 0,
