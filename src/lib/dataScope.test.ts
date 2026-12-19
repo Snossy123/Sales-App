@@ -18,6 +18,8 @@ import {
   isBranchInDataScope,
   isOrgWideDataScope,
   mergeAdministrationListParams,
+  mergeCustomerListParams,
+  mergeInvoiceReviewListParams,
   mergeScopedListParams,
 } from './dataScope'
 
@@ -166,6 +168,21 @@ describe('dataScope', () => {
     })
     expect(getAdministrationScopeQueryKey(adminUser)).toBe(3)
     expect(getAdministrationScopeQueryKey(orgUser)).toBe('all')
+
+    useAuthStore.setState({ departmentId: 2, branchId: 6 })
+    expect(mergeCustomerListParams(orgUser, { page: 1, per_page: 25 })).toEqual({
+      page: 1,
+      per_page: 25,
+    })
+    expect(mergeCustomerListParams(adminUser, { page: 1 })).toEqual({ page: 1 })
+    expect(mergeInvoiceReviewListParams(branchUser, {
+      'filter[review_status]': 'pending',
+      'filter[status]': 'confirmed',
+    })).toEqual({
+      'filter[review_status]': 'pending',
+      'filter[status]': 'confirmed',
+    })
+    useAuthStore.setState({ departmentId: null, branchId: null })
 
     const multiBranch = user({ data_scope: 'branches', allowed_branch_ids: [8, 9] })
     expect(getListBranchFilter(branchUser)).toEqual({ 'filter[branch_id]': 6 })

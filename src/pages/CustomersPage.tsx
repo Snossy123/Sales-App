@@ -17,7 +17,7 @@ import { getEntityCrudConfig } from '../lib/crud/entityCrudRegistry'
 import { type ApiPaginated, customerStatusOptions, paginatedMeta } from '../lib/sales'
 import { userCanCrud } from '../lib/access'
 import { canViewFullPii as userCanViewFullPii, displayAddress, displayNationalId, displayPhone } from '../lib/pii'
-import { getAdministrationScopeQueryKey, mergeAdministrationListParams } from '../lib/dataScope'
+import { getUserDataScope, mergeCustomerListParams } from '../lib/dataScope'
 import { useAuthStore } from '../stores/authStore'
 
 import { customerAllPhoneNumbers } from '../lib/customerForm'
@@ -30,7 +30,7 @@ function customerGuarantorLabel(customer: Customer): string {
 
 export function CustomersPage() {
   const user = useAuthStore((s) => s.user)
-  const listScopeKey = getAdministrationScopeQueryKey(user)
+  const listScopeKey = getUserDataScope(user) === 'organization' ? 'all' : (user?.administration_id ?? 'all')
   const canCreate = userCanCrud(user, 'customers', 'add')
   const canViewFullPii = userCanViewFullPii(user)
   const [search, setSearch] = useState('')
@@ -42,7 +42,7 @@ export function CustomersPage() {
   const query = useQuery({
     queryKey: ['customers', debouncedSearch, statusFilter, listScopeKey, page],
     queryFn: async () => {
-      const params = mergeAdministrationListParams(user, {
+      const params = mergeCustomerListParams(user, {
         per_page: 25,
         page,
         include: 'guarantors',

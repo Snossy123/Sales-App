@@ -150,6 +150,30 @@ export function mergeAdministrationListParams<T extends Record<string, unknown>>
   return { ...params, ...getListAdministrationFilter(user) }
 }
 
+/**
+ * Customer list params. The API applies AdministrationScope::applyCustomerScope
+ * (company-wide, or the user's administration). Work administration/branch must
+ * not shrink the list, so dashboard customer counts stay aligned.
+ */
+export function mergeCustomerListParams<T extends Record<string, unknown>>(
+  _user: AuthUser | null,
+  params: T,
+): T {
+  return { ...params }
+}
+
+/**
+ * Review-queue params. The API already applies BranchScope::applyInvoice
+ * (`branch_id` or `action_branch_id`). Do not add `filter[branch_id]`, which
+ * the invoice list maps onto `action_branch_id` and would under-count vs dashboard.
+ */
+export function mergeInvoiceReviewListParams<T extends Record<string, unknown>>(
+  _user: AuthUser | null,
+  params: T,
+): T {
+  return { ...params }
+}
+
 /** Stable react-query key segment for administration-scoped list endpoints. */
 export function getAdministrationScopeQueryKey(user: AuthUser | null): number | 'all' {
   return getResolvedAdministrationId(user) ?? 'all'

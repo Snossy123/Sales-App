@@ -19,7 +19,7 @@ import { DataTable } from '../components/DataTable'
 import { FilterBar } from '../components/FilterBar'
 import { SalesPageShell } from '../components/SalesPageShell'
 import type { ContractProblemCaseType } from '../lib/contractCases'
-import { getListScopeQueryKey, mergeScopedListParams } from '../lib/dataScope'
+import { getUserDataScope, mergeInvoiceReviewListParams } from '../lib/dataScope'
 import { CONTRACT_KINDS, REVIEW_CONTRACT_KIND_OPTIONS } from '../lib/contractKinds'
 import { useAuthStore } from '../stores/authStore'
 import { downloadCsv, fetchAllPages } from '../lib/listExport'
@@ -34,7 +34,7 @@ export function InvoiceReviewPage() {
   const [problemInvoice, setProblemInvoice] = useState<SalesInvoice | null>(null)
   const [problemCaseType, setProblemCaseType] = useState<ContractProblemCaseType | null>(null)
   const [convertInvoice, setConvertInvoice] = useState<SalesInvoice | null>(null)
-  const listScopeKey = getListScopeQueryKey(user)
+  const listScopeKey = getUserDataScope(user)
   const [searchParams] = useSearchParams()
   const canViewFullPii = userHasPermission(user, 'customers.view_sensitive') || userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
   const [invoiceSearch, setInvoiceSearch] = useState('')
@@ -46,7 +46,7 @@ export function InvoiceReviewPage() {
   const query = useQuery({
     queryKey: ['sales-invoices', 'review', listScopeKey, dateFrom, dateTo, contractKindFilter, branchFilter, invoiceSearch],
     queryFn: async () => {
-      const params = mergeScopedListParams(user, {
+      const params = mergeInvoiceReviewListParams(user, {
         per_page: 100,
         include: 'customer,distributor,branch,lines',
         'filter[review_status]': 'pending',
@@ -106,7 +106,7 @@ export function InvoiceReviewPage() {
           type="button"
           className="inline-flex items-center gap-xs rounded-lg border border-outline-variant px-md py-sm text-sm font-medium"
           onClick={async () => {
-            const params = mergeScopedListParams(user, {
+            const params = mergeInvoiceReviewListParams(user, {
               include: 'customer,distributor,branch,lines',
               'filter[review_status]': 'pending',
               'filter[status]': 'confirmed',
