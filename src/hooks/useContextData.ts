@@ -35,6 +35,7 @@ export function useContextData() {
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<Department>>('/administrations', {
         params: { per_page: 100 },
+        skipGlobalLoader: true,
       })
       return data.data
     },
@@ -43,16 +44,17 @@ export function useContextData() {
   const organizationWide = getUserDataScope(user) === 'organization'
   const administrationFilterId = departmentId ?? user?.administration_id ?? null
   const branchesQuery = useQuery({
-    queryKey: ['branches', organizationWide ? 'organization' : administrationFilterId, allowedBranchIds.join(',')],
+    queryKey: ['branches', organizationWide ? 'organization' : administrationFilterId, organizationWide ? 'all' : allowedBranchIds.join(',')],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<Branch>>('/branches', {
         params: {
           per_page: 100,
           ...(organizationWide ? {} : { 'filter[administration_id]': administrationFilterId }),
         },
+        skipGlobalLoader: true,
       })
       const rows = data.data
-      if (allowedBranchIds.length > 0) {
+      if (!organizationWide && allowedBranchIds.length > 0) {
         return rows.filter((branch) => allowedBranchIds.includes(branch.id))
       }
       return rows
@@ -65,6 +67,7 @@ export function useContextData() {
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<Warehouse>>('/warehouses', {
         params: { per_page: 100, 'filter[branch_id]': branchId },
+        skipGlobalLoader: true,
       })
       return data.data
     },

@@ -5,6 +5,7 @@ import { api, getErrorMessage } from '../api/client'
 import type { Customer } from '../api/types'
 import { useProcedureDraft } from '../hooks/useProcedureDraft'
 import { useAuthStore } from '../stores/authStore'
+import { userCanPerform } from '../lib/access'
 import {
   PROCEDURE_DRAFT_IDS,
   readProcedureDraft,
@@ -52,13 +53,16 @@ const emptyCustomerFields = { name: '', national_id: '', address: '', distinctiv
 
 export function CustomerAddPage() {
   const navigate = useNavigate()
-  const userId = useAuthStore((s) => s.user?.id ?? null)
+  const user = useAuthStore((s) => s.user)
+  const userId = user?.id ?? null
   const branchId = useAuthStore((s) => s.branchId)
+  const canCreateDistributor = userCanPerform(user, 'distributors.add') || userCanPerform(user, 'distributors.manage')
   const saved = readProcedureDraft<CustomerCreateDraft>(PROCEDURE_DRAFT_IDS.customerCreate, userId)
   const [phones, setPhones] = useState<CustomerPhoneEntry[]>(() => saved?.phones ?? defaultPhoneEntries())
   const [form, setForm] = useState(() => saved?.form ?? emptyCustomerFields)
   const [withGuarantor, setWithGuarantor] = useState(() => saved?.withGuarantor ?? false)
   const [guarantor, setGuarantor] = useState(() => saved?.guarantor ?? emptyGuarantorForm)
+  const [createDistributorProfile, setCreateDistributorProfile] = useState(false)
   const [pendingFiles, setPendingFiles] = useState<PendingAttachment[]>([])
   const [isLegacyCustomer, setIsLegacyCustomer] = useState(() => saved?.isLegacyCustomer ?? false)
   const [legacyDevices, setLegacyDevices] = useState<LegacyDeviceDraft[]>(
@@ -103,6 +107,7 @@ export function CustomerAddPage() {
         ...form,
         ...phoneEntriesToPayload(phones),
         ...(branchId ? { branch_id: branchId } : {}),
+        ...(createDistributorProfile ? { create_distributor_profile: true } : {}),
       }
 
       if (withGuarantor && hasGuarantorData(guarantor)) {
@@ -297,6 +302,18 @@ export function CustomerAddPage() {
           pendingFiles={pendingFiles}
           onPendingChange={setPendingFiles}
         />
+
+        {canCreateDistributor ? (
+          <label className="flex cursor-pointer items-center gap-xs rounded-lg border border-outline-variant bg-surface-container-lowest p-sm text-sm text-on-surface">
+            <input
+              type="checkbox"
+              checked={createDistributorProfile}
+              onChange={(e) => setCreateDistributorProfile(e.target.checked)}
+              className="size-4 shrink-0 accent-primary"
+            />
+            <span>تفعيل العميل كموزّع (إنشاء ملف موزع اختياريًا — لا يتم تلقائيًا)</span>
+          </label>
+        ) : null}
 
         {createMutation.isError && (
           <p className="text-sm text-error">{getErrorMessage(createMutation.error)}</p>

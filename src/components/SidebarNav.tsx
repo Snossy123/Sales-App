@@ -27,7 +27,9 @@ export function SidebarNav({ entries, user, collapsed = false, onExpand }: Sideb
     if (activeGroup?.type === 'group') {
       setOpenGroupId(activeGroup.group.id)
     }
-  }, [entries, pathname, user])
+    // Sync open group only when route or user changes so background re-renders do not collapse/reset user clicks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, user?.id])
 
   return (
     <nav className="flex flex-col gap-sm py-xs">

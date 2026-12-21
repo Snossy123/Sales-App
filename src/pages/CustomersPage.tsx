@@ -16,12 +16,12 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { getEntityCrudConfig } from '../lib/crud/entityCrudRegistry'
 import { type ApiPaginated, customerStatusOptions, paginatedMeta } from '../lib/sales'
 import { userCanCrud } from '../lib/access'
-import { canViewFullPii as userCanViewFullPii, displayAddress, displayNationalId, displayPhone } from '../lib/pii'
+import { displayAddress, displayNationalId, displayPhone } from '../lib/pii'
 import { getUserDataScope, mergeCustomerListParams } from '../lib/dataScope'
 import { useAuthStore } from '../stores/authStore'
 
 import { customerAllPhoneNumbers } from '../lib/customerForm'
-import { downloadAuthenticatedCsv } from '../lib/listExport'
+import { downloadAuthenticatedCsv, confirmCsvExport } from '../lib/listExport'
 function customerGuarantorLabel(customer: Customer): string {
   const guarantor = customer.guarantors?.[0]
   if (!guarantor?.name?.trim()) return 'بدون ضامن'
@@ -32,7 +32,6 @@ export function CustomersPage() {
   const user = useAuthStore((s) => s.user)
   const listScopeKey = getUserDataScope(user) === 'organization' ? 'all' : (user?.administration_id ?? 'all')
   const canCreate = userCanCrud(user, 'customers', 'add')
-  const canViewFullPii = userCanViewFullPii(user)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(1)
@@ -82,6 +81,7 @@ export function CustomersPage() {
             type="button"
             className="flex items-center gap-xs rounded-lg border border-outline-variant px-md py-sm text-sm font-medium"
             onClick={() => {
+              if (!confirmCsvExport('العملاء', meta?.total)) return
               const params: Record<string, string> = {}
               const searchTerm = debouncedSearch.trim()
               if (searchTerm) {
@@ -135,6 +135,9 @@ export function CustomersPage() {
         isError={query.isError}
         error={query.error}
       >
+        <p className="mb-sm text-xs text-on-surface-variant">
+          البيانات الشخصية مخفية افتراضيًا في القائمة لحماية الخصوصية. لفتحها مع التسجيل في سجل التدقيق افتح ملف العميل واضغط «إظهار البيانات الشخصية».
+        </p>
         <DataTable<Customer & Record<string, unknown>>
           data={rows as (Customer & Record<string, unknown>)[]}
           keyExtractor={(row) => row.id}
@@ -167,9 +170,9 @@ export function CustomersPage() {
                 return (
                   <div className="flex flex-col gap-0.5 text-xs tabular-nums" dir="ltr">
                     {phones.map((phone) => (
-                      <a key={phone} href={canViewFullPii ? `tel:${phone}` : undefined} className="text-primary hover:underline">
-                        {displayPhone(phone, canViewFullPii)}
-                      </a>
+                      <span key={phone} className="text-on-surface">
+                        {displayPhone(phone, false)}
+                      </span>
                     ))}
                   </div>
                 )
@@ -179,14 +182,14 @@ export function CustomersPage() {
               key: 'national_id',
               header: 'الرقم القومي',
               className: 'tabular-nums',
-              render: (row) => displayNationalId(row.national_id, canViewFullPii),
+              render: (row) => displayNationalId(row.national_id, false),
             },
             {
               key: 'address',
               header: 'العنوان',
               render: (row) => (
                 <span className="line-clamp-2 max-w-[14rem] text-on-surface-variant">
-                  {displayAddress(row.address, canViewFullPii)}
+                  {displayAddress(row.address, false)}
                 </span>
               ),
             },

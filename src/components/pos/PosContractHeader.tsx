@@ -1,4 +1,5 @@
 import { AppDatePicker } from '../AppDatePicker'
+import { cairoTodayYmd } from '../../lib/format'
 import type { Branch, Customer, Distributor, SalesRep } from '../../api/types'
 import { distributorLabel } from '../../lib/sales'
 import { Icon } from '../Icon'
@@ -237,6 +238,7 @@ export function PosContractHeader({
           <div className="relative">
             <AppDatePicker
               value={contractDate}
+              max={cairoTodayYmd()}
               onChange={(e) => onContractDateChange(e)}
               className={`${posInputClass} pe-9`}
             />

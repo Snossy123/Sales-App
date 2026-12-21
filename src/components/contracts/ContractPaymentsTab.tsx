@@ -1,9 +1,13 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import type { PaymentTransaction, SalesInvoice } from '../../api/types'
 import { formatContractMoney, reconcileContractLedger } from '../../lib/customerContracts'
+import { openPaymentReceiptPrint } from '../../lib/paymentReceipt'
+import { userCanPerform } from '../../lib/access'
+import { useAuthStore } from '../../stores/authStore'
 import { PaymentVerificationPanel } from './PaymentVerificationPanel'
+import { RefundPaymentModal, type RefundPaymentTarget } from '../payments/RefundPaymentModal'
 import { formatInvoiceDate } from '../../lib/sales'
 import { AsyncState } from '../AsyncState'
 import { DataTable } from '../DataTable'
@@ -47,6 +51,9 @@ function installmentLabel(payment: PaymentTransaction): string | number {
 }
 
 export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProps) {
+  const user = useAuthStore((s) => s.user)
+  const canRefund = userCanPerform(user, 'payments.refund')
+  const [refundTarget, setRefundTarget] = useState<RefundPaymentTarget | null>(null)
   const embeddedPayments = invoice.payment_transactions ?? []
   const shouldFetchFallback = active && embeddedPayments.length === 0
 
@@ -124,7 +131,45 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
               header: 'ملاحظات',
               render: (row) => [row.notes?.trim(), row.refund_of_id && row.reference ? `مرجع الصرف ${row.reference}` : null].filter(Boolean).join(' · ') || '—',
             },
+            {
+              key: 'actions',
+              header: 'إجراءات',
+              render: (row) => (
+                <div className="flex flex-wrap items-center gap-xs">
+                  {row.status === 'active' && Number(row.amount ?? 0) !== 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => openPaymentReceiptPrint(row.id)}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      طباعة الإيصال
+                    </button>
+                  ) : null}
+                  {canRefund && row.status === 'active' && Number(row.amount ?? 0) > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRefundTarget({
+                          id: row.id,
+                          amount: row.amount ?? 0,
+                          refunded_amount: row.refunded_amount ?? 0,
+                          transaction_number: row.transaction_number,
+                        })
+                      }
+                      className="text-xs font-medium text-error hover:underline"
+                    >
+                      عكس التحصيل
+                    </button>
+                  ) : null}
+                </div>
+              ),
+            },
           ]}
+        />
+        <RefundPaymentModal
+          payment={refundTarget}
+          open={refundTarget !== null}
+          onClose={() => setRefundTarget(null)}
         />
         {legacyCredits.length > 0 ? (
           <div className="mt-md">

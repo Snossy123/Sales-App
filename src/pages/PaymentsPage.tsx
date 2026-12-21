@@ -15,7 +15,7 @@ import { isAnyAdmin, userCanPerform } from '../lib/access'
 import { canPickBranch } from '../lib/dataScope'
 import { paymentMethodLabels, paymentSourceFilterOptions, paymentSourceLabels } from '../lib/paymentSources'
 import { useAuthStore } from '../stores/authStore'
-import { downloadCsv, fetchAllPages } from '../lib/listExport'
+import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
 
 export interface PaymentTransactionRow {
   id: number
@@ -182,6 +182,7 @@ export function PaymentsPage() {
             } else {
               params.period = period
             }
+            if (!confirmCsvExport('سجل المدفوعات')) return
             const rows = await fetchAllPages<PaymentTransactionRow>('/payment-transactions', params)
             downloadCsv(
               `payments-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -196,6 +197,7 @@ export function PaymentsPage() {
                 row.paid_at ?? '',
               ]),
             )
+            void logClientAuditEvent({ event: 'csv_exported', resource: 'payments', row_count: rows.length })
           }}
         >
           تصدير CSV
@@ -434,9 +436,10 @@ export function PaymentsPage() {
                       <button
                         type="button"
                         onClick={() => setRefundTarget(r)}
+                        title="عكس التحصيل أو استرداد الدفعة بسبب موثق"
                         className="text-sm text-error hover:underline"
                       >
-                        استرداد
+                        عكس التحصيل
                       </button>
                     ) : null}
                   </div>

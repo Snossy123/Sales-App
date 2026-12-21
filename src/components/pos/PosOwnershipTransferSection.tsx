@@ -81,7 +81,7 @@ export function PosOwnershipTransferSection({
     queryFn: async () => {
       const params: Record<string, string> = { per_page: '20' }
       const q = previousOwnerSearch.trim()
-      if (q) params['filter[name]'] = q
+      if (q) params['filter[search]'] = q
       const { data } = await api.get<{ data: Customer[] }>('/customers', { params })
       return data.data
     },

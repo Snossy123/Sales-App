@@ -41,7 +41,7 @@ export function CeoInstallationList({ items, count, formatDateTime }: CeoInstall
   return (
     <CeoCard
       title="التركيبات اليوم"
-      subtitle={`${count} مهام مجدولة`}
+      subtitle={`${count} مهام تركيب (مجدولة أو منفذة اليوم، باستثناء الملغاة)`}
       icon={
         <div
           className="flex h-8 w-8 items-center justify-center rounded-[9px]"

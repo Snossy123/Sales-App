@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ActiveRewardsBar } from '../components/ActiveRewardsBar'
 import { Icon } from '../components/Icon'
@@ -82,7 +82,10 @@ export function AppShell() {
   const shellRef = useRef<HTMLDivElement>(null)
   const showStockTicker = shouldShowStockTicker(location.pathname)
   const enabledModules = organization?.enabled_modules ?? user?.organization?.enabled_modules
-  const navEntries = getNavEntriesForUser(user, { departmentId, departments, enabledModules })
+  const navEntries = useMemo(
+    () => getNavEntriesForUser(user, { departmentId, departments, enabledModules }),
+    [user, departmentId, departments, enabledModules],
+  )
   const role = getUserRole(user)
   const dataScopeLabel = getDataScopeLabel(user)
   const showPosShortcut = role === 'super_admin' || role === 'admin' || role === 'sales'

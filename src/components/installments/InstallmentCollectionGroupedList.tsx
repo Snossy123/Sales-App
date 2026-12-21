@@ -20,6 +20,7 @@ import { formatInvoiceDate, normalizeInstallmentItem } from '../../lib/sales'
 import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
 import { userCanPerform, userHasPermission } from '../../lib/access'
 import { useAuthStore } from '../../stores/authStore'
+import { canViewFullPii, displayPhone } from '../../lib/pii'
 import { CollapsibleSection } from '../CollapsibleSection'
 import { Icon } from '../Icon'
 import { StatusBadge } from '../StatusBadge'
@@ -775,11 +776,11 @@ export function InstallmentCollectionGroupedList({
                     {(entry.label ?? '').trim() || `رقم ${index + 1}`}
                   </p>
                   <a
-                    href={`tel:${entry.number.replace(/\s+/g, '')}`}
+                    href={canViewFullPii(user) ? `tel:${entry.number.replace(/\s+/g, '')}` : undefined}
                     dir="ltr"
                     className="mt-1 block text-sm font-bold tabular-nums text-primary hover:underline"
                   >
-                    {entry.number}
+                    {displayPhone(entry.number, canViewFullPii(user))}
                   </a>
                 </div>
               ))}

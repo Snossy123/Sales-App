@@ -14,13 +14,13 @@ describe('payment receipt printing', () => {
     expect(open).toHaveBeenCalledWith('/payments/44/receipt?print=1', '_blank', 'noopener,noreferrer')
   })
 
-  it('opens collection receipts after a successful collection instead of doing nothing', () => {
+  it('opens a single consolidated receipt after a split collection', () => {
     const open = vi.fn()
     vi.stubGlobal('window', { open })
 
-    openCollectionReceipts({ id: 12, related_payment_ids: [13] })
+    openCollectionReceipts({ id: 12, related_payment_ids: [12, 13] })
 
-    expect(open).toHaveBeenCalledWith('/payments/12/receipt?print=1', '_blank', 'noopener,noreferrer')
+    expect(open).toHaveBeenCalledTimes(1)
     expect(open).toHaveBeenCalledWith('/payments/13/receipt?print=1', '_blank', 'noopener,noreferrer')
   })
 })

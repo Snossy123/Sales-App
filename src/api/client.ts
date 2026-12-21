@@ -74,6 +74,9 @@ export function getErrorMessage(error: unknown): string {
     if (data?.message) return data.message
     if (error.response?.status === 401) return 'انتهت الجلسة، يرجى تسجيل الدخول مرة أخرى.'
     if (error.response?.status === 422) return 'بيانات غير صالحة.'
+    if (error.response?.status && error.response.status >= 400 && error.response.status < 500) {
+      return `تعذر تنفيذ الطلب (${error.response.status})`
+    }
     if (error.response?.status) return `خطأ في الخادم (${error.response.status})`
     return 'تعذر الاتصال بالخادم.'
   }

@@ -5,6 +5,7 @@ import { api, getErrorMessage } from '../api/client'
 import type { LoginResponse } from '../api/types'
 import { useAuthStore } from '../stores/authStore'
 import { getDefaultRoute } from '../lib/permissions'
+import { AppVersion } from '../components/AppVersion'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -181,6 +182,9 @@ export function LoginPage() {
             </form>
           </div>
         </section>
+      </div>
+      <div className="fixed bottom-2 inset-x-0 z-10 pointer-events-none">
+        <AppVersion />
       </div>
     </div>
   )

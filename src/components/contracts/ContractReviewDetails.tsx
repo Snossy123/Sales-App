@@ -30,7 +30,7 @@ import { CustomerAttachmentsSection } from '../customers/CustomerAttachmentsSect
 import { DataTable } from '../DataTable'
 import { PosSectionCard } from '../pos/PosSectionCard'
 import { StatusBadge } from '../StatusBadge'
-import { canViewFullPii, displayAddress, displayNationalId, displayPhone } from '../../lib/pii'
+import { canViewFullPii, displayAddress, displayIdentifier, displayNationalId, displayPhone } from '../../lib/pii'
 import { useAuthStore } from '../../stores/authStore'
 
 function hasAmount(value: string | number | null | undefined): boolean {
@@ -112,6 +112,8 @@ function DeviceIdentifiersTable({
   lineDetails?: Record<number, string> | null
 }) {
   const showPayment = lineDetails != null
+  const user = useAuthStore((s) => s.user)
+  const allowFull = canViewFullPii(user)
   return (
     <div className="overflow-x-auto rounded-lg border border-outline-variant/60">
       <table className="w-full min-w-[36rem] text-sm">
@@ -143,7 +145,7 @@ function DeviceIdentifiersTable({
               </td>
               <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium">
                 <span dir="ltr" className="inline-block tabular-nums">
-                  {resolveSerial(line, customer)}
+                  {displayIdentifier(resolveSerial(line, customer), allowFull)}
                 </span>
               </td>
               <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium">
@@ -153,11 +155,11 @@ function DeviceIdentifiersTable({
               </td>
               <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium">
                 <span dir="ltr" className="inline-block tabular-nums">
-                  {resolveSim(line, customer)}
+                  {displayIdentifier(resolveSim(line, customer), allowFull)}
                 </span>
               </td>
               <td className="px-sm py-2 text-start align-middle font-medium">
-                {resolveVehicleDistinctiveDetail(line, invoice)}
+                {allowFull ? resolveVehicleDistinctiveDetail(line, invoice) : 'مخفي'}
               </td>
               {showPayment ? (
                 <td className="whitespace-pre-line px-sm py-2 text-start align-middle font-medium text-on-surface">

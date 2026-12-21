@@ -218,7 +218,7 @@ export function ContractDetailPage() {
         ) : undefined
       }
       actions={
-        <div className="flex max-w-full items-center gap-sm overflow-x-auto">
+        <div className="flex max-w-full flex-wrap items-center gap-sm">
           {invoice && canEditContract(user, invoice) ? (
             <Link
               to={contractEditPath(invoice.id)}

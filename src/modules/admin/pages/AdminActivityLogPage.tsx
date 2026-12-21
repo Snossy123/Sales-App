@@ -11,6 +11,8 @@ import { Icon } from '../../../components/Icon'
 import { KpiCard } from '../../../components/KpiCard'
 import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
+import { Pagination } from '../../../components/Pagination'
+import { useContextStore } from '../../../stores/contextStore'
 import {
   ACTION_LABELS,
   getActionLabel,
@@ -55,6 +57,7 @@ interface Filters {
   logName: string
   action: string
   causerId: string
+  branchId: string
   from: string
   to: string
 }
@@ -64,32 +67,40 @@ const emptyFilters: Filters = {
   logName: '',
   action: '',
   causerId: '',
+  branchId: '',
   from: '',
   to: '',
 }
 
+const DEFAULT_LOG_NAMES = ['admin', 'sales', 'payments', 'security', 'support', 'crm', 'default']
+
 export function AdminActivityLogPage() {
+  const branches = useContextStore((s) => s.branches)
   const [draft, setDraft] = useState<Filters>(emptyFilters)
   const [filters, setFilters] = useState<Filters>(emptyFilters)
+  const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<ActivityLogEntry | null>(null)
+  const [exportConfirmOpen, setExportConfirmOpen] = useState(false)
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users', 'activity-log-filter'],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<AdminUser>>('/admin/users', {
         params: { per_page: 100 },
+        skipGlobalLoader: true,
       })
       return data.data
     },
   })
 
   const query = useQuery({
-    queryKey: ['admin', 'activity-log', filters],
+    queryKey: ['admin', 'activity-log', filters, page],
     queryFn: async () => {
-      const params: Record<string, string | number> = { per_page: 100 }
+      const params: Record<string, string | number> = { per_page: 25, page }
       if (filters.search) params.search = filters.search
       if (filters.logName) params.log_name = filters.logName
       if (filters.causerId) params.causer_id = filters.causerId
+      if (filters.branchId) params.branch_id = filters.branchId
       if (filters.from) params.from = filters.from
       if (filters.to) params.to = filters.to
       const { data } = await api.get<ActivityLogListResponse>('/admin/activity-log', { params })
@@ -117,8 +128,17 @@ export function AdminActivityLogPage() {
     }
   }, [entries, query.data?.stats, query.data?.total])
 
-  const applyFilters = () => setFilters({ ...draft })
+  const availableLogNames = useMemo(() => {
+    const dynamic = Object.keys(query.data?.stats?.by_log_name ?? {})
+    return [...new Set([...DEFAULT_LOG_NAMES, ...dynamic])]
+  }, [query.data?.stats?.by_log_name])
+
+  const applyFilters = () => {
+    setPage(1)
+    setFilters({ ...draft })
+  }
   const resetFilters = () => {
+    setPage(1)
     setDraft(emptyFilters)
     setFilters(emptyFilters)
   }
@@ -128,6 +148,7 @@ export function AdminActivityLogPage() {
     if (filters.search) params.search = filters.search
     if (filters.logName) params.log_name = filters.logName
     if (filters.causerId) params.causer_id = filters.causerId
+    if (filters.branchId) params.branch_id = filters.branchId
     if (filters.from) params.from = filters.from
     if (filters.to) params.to = filters.to
     void downloadAuthenticatedCsv(
@@ -135,17 +156,20 @@ export function AdminActivityLogPage() {
       `activity-log-${new Date().toISOString().slice(0, 10)}.csv`,
       params,
     )
+    setExportConfirmOpen(false)
   }
+
+  const statsLoading = query.isLoading && !query.data
 
   return (
     <div>
       <PageHeader
         title="سجل التدقيق"
-        subtitle="تتبع التغييرات والعمليات الإدارية. الإجمالي واليوم والأسبوع من كامل النطاق المفلتر. بطاقات نوع العملية تبقى من الصفحة الحالية."
+        subtitle="تتبع التغييرات والعمليات الإدارية والأمنية بترتيب زمني وتسلسلي كامل مع ترقيم من الخادم."
         actions={
           <button
             type="button"
-            onClick={exportCsv}
+            onClick={() => setExportConfirmOpen(true)}
             disabled={!query.data?.stats?.total && entries.length === 0}
             className="flex items-center gap-xs rounded-lg bg-secondary px-md py-sm text-sm font-bold text-on-secondary disabled:opacity-50"
           >
@@ -156,55 +180,70 @@ export function AdminActivityLogPage() {
       />
 
       <div className="mb-md grid grid-cols-1 gap-md sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="إجمالي السجلات" value={insights.total} icon="history" />
-        <KpiCard label="اليوم" value={insights.todayCount} icon="today" />
-        <KpiCard label="آخر 7 أيام" value={insights.weekCount} icon="date_range" />
-        <KpiCard label="مستخدمون نشطون" value={insights.uniqueUsers} icon="group" />
+        <KpiCard label="إجمالي السجلات" value={statsLoading ? '—' : insights.total} icon="history" />
+        <KpiCard label="اليوم" value={statsLoading ? '—' : insights.todayCount} icon="today" />
+        <KpiCard label="آخر 7 أيام" value={statsLoading ? '—' : insights.weekCount} icon="date_range" />
+        <KpiCard label="مستخدمون نشطون" value={statsLoading ? '—' : insights.uniqueUsers} icon="group" />
       </div>
 
       <div className="mb-md grid grid-cols-1 gap-md lg:grid-cols-2">
         <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
-          <h3 className="mb-sm text-sm font-bold text-on-surface">حسب نوع العملية</h3>
-          <div className="flex flex-wrap gap-sm">
-            {(Object.keys(ACTION_LABELS) as ActivityAction[]).map((action) => {
-              const count = insights.byAction[action]
-              if (count === 0) return null
-              return (
-                <div
-                  key={action}
-                  className={`rounded-lg px-sm py-xs text-sm font-medium ${ACTION_STYLES[action]}`}
-                >
-                  {ACTION_LABELS[action]}: {count}
-                </div>
-              )
-            })}
-            {Object.values(insights.byAction).every((c) => c === 0) && (
-              <p className="text-sm text-on-surface-variant">لا توجد بيانات</p>
-            )}
-          </div>
+          <h3 className="mb-sm text-sm font-bold text-on-surface">حسب نوع العملية (الصفحة الحالية)</h3>
+          {statsLoading ? (
+            <div className="flex gap-sm">
+              <div className="h-7 w-24 rounded-lg bg-surface-container motion-safe:animate-pulse" />
+              <div className="h-7 w-24 rounded-lg bg-surface-container motion-safe:animate-pulse" />
+              <div className="h-7 w-24 rounded-lg bg-surface-container motion-safe:animate-pulse" />
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-sm">
+              {(Object.keys(ACTION_LABELS) as ActivityAction[]).map((action) => {
+                const count = insights.byAction[action]
+                if (count === 0) return null
+                return (
+                  <div
+                    key={action}
+                    className={`rounded-lg px-sm py-xs text-sm font-medium ${ACTION_STYLES[action]}`}
+                  >
+                    {ACTION_LABELS[action]}: {count}
+                  </div>
+                )
+              })}
+              {Object.values(insights.byAction).every((c) => c === 0) && (
+                <p className="text-sm text-on-surface-variant">لا توجد بيانات</p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
-          <h3 className="mb-sm text-sm font-bold text-on-surface">أكثر المستخدمين نشاطاً</h3>
-          <div className="flex flex-col gap-xs">
-            {insights.topUsers.map((user) => (
-              <div
-                key={user.name}
-                className="flex items-center justify-between rounded-lg bg-surface-container-low px-sm py-xs text-sm"
-              >
-                <span className="text-on-surface">{user.name}</span>
-                <span className="tabular-nums font-medium text-primary">{user.count}</span>
-              </div>
-            ))}
-            {insights.topUsers.length === 0 && (
-              <p className="text-sm text-on-surface-variant">لا توجد بيانات</p>
-            )}
-          </div>
+          <h3 className="mb-sm text-sm font-bold text-on-surface">أكثر المستخدمين نشاطاً (الصفحة الحالية)</h3>
+          {statsLoading ? (
+            <div className="space-y-xs">
+              <div className="h-7 w-full rounded-lg bg-surface-container motion-safe:animate-pulse" />
+              <div className="h-7 w-4/5 rounded-lg bg-surface-container motion-safe:animate-pulse" />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-xs">
+              {insights.topUsers.map((user) => (
+                <div
+                  key={user.name}
+                  className="flex items-center justify-between rounded-lg bg-surface-container-low px-sm py-xs text-sm"
+                >
+                  <span className="text-on-surface">{user.name}</span>
+                  <span className="tabular-nums font-medium text-primary">{user.count}</span>
+                </div>
+              ))}
+              {insights.topUsers.length === 0 && (
+                <p className="text-sm text-on-surface-variant">لا توجد بيانات</p>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="mb-md rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
-        <div className="mb-sm grid grid-cols-1 gap-sm md:grid-cols-2 xl:grid-cols-6">
+        <div className="mb-sm grid grid-cols-1 gap-sm md:grid-cols-2 xl:grid-cols-7">
           <input
             placeholder="بحث في الوصف..."
             value={draft.search}
@@ -217,8 +256,11 @@ export function AdminActivityLogPage() {
             className={inputClass}
           >
             <option value="">كل الأنواع</option>
-            <option value="admin">إدارة</option>
-            <option value="default">افتراضي</option>
+            {availableLogNames.map((name) => (
+              <option key={name} value={name}>
+                {translateLogName(name)}
+              </option>
+            ))}
           </select>
           <select
             value={draft.action}
@@ -241,6 +283,19 @@ export function AdminActivityLogPage() {
             {(usersQuery.data ?? []).map((user) => (
               <option key={user.id} value={user.id}>
                 {user.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={draft.branchId}
+            onChange={(e) => setDraft((f) => ({ ...f, branchId: e.target.value }))}
+            aria-label="فرع التدقيق"
+            className={inputClass}
+          >
+            <option value="">كل الفروع</option>
+            {branches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name_ar || branch.name}
               </option>
             ))}
           </select>
@@ -279,7 +334,6 @@ export function AdminActivityLogPage() {
         <DataTable<ActivityLogEntry & Record<string, unknown>>
           data={entries as (ActivityLogEntry & Record<string, unknown>)[]}
           keyExtractor={(row) => row.id}
-          pageSize={10}
           emptyMessage="لا توجد سجلات مطابقة"
           columns={[
             { key: 'id', header: '#', render: (row) => row.id },
@@ -343,7 +397,37 @@ export function AdminActivityLogPage() {
             },
           ]}
         />
+        {query.data && (
+          <Pagination
+            currentPage={query.data.current_page}
+            lastPage={query.data.last_page}
+            total={query.data.total}
+            onPageChange={setPage}
+          />
+        )}
       </AsyncState>
+
+      <Modal open={exportConfirmOpen} onClose={() => setExportConfirmOpen(false)} title="تأكيد تصدير سجل التدقيق">
+        <p className="mb-md text-sm text-on-surface">
+          سيتم تنزيل ملف CSV يحتوي على {query.data?.stats?.total ?? query.data?.total ?? entries.length} سجل مطابق للفلتر الحالي، وسيُسجَّل هذا التصدير في سجل التدقيق الأمني.
+        </p>
+        <div className="flex justify-end gap-xs">
+          <button
+            type="button"
+            onClick={() => setExportConfirmOpen(false)}
+            className="rounded-lg border border-outline-variant px-md py-2 text-sm"
+          >
+            إلغاء
+          </button>
+          <button
+            type="button"
+            onClick={exportCsv}
+            className="rounded-lg bg-secondary px-md py-2 text-sm font-bold text-on-secondary"
+          >
+            تأكيد التصدير
+          </button>
+        </div>
+      </Modal>
 
       <Modal open={selected !== null} onClose={() => setSelected(null)} title="تفاصيل السجل" size="lg">
         {selected && (

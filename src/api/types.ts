@@ -1147,6 +1147,20 @@ export interface PaymentTransaction {
   installment_item?: { id?: number; sequence?: number; installment_number?: number }
   user?: { id?: number; name?: string }
   notes?: string | null
+  refunded_amount?: string | number | null
+  batch_payment_ids?: number[]
+  batch_transaction_numbers?: string[]
+  batch_total?: number
+  batch_allocations?: {
+    id: number
+    payment_transaction_id?: number
+    installment_item_id: number
+    sequence?: number | null
+    principal: number
+    late_fee: number
+    amount: number
+  }[]
+  contract_balance_after?: number | null
   collection_payment_account?: { id?: number; phone?: string; beneficiary_name?: string }
 }
 

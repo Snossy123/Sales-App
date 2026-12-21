@@ -14,7 +14,8 @@ export function getAllowedBranchIds(user: AuthUser | null): number[] {
     return explicit
   }
 
-  if (getUserDataScope(user) === 'administration') {
+  const scope = getUserDataScope(user)
+  if (scope === 'administration' || scope === 'organization') {
     return []
   }
 

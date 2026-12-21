@@ -26,6 +26,27 @@ export async function fetchAllPages<T>(
   return rows
 }
 
+export async function logClientAuditEvent(payload: {
+  event: 'csv_exported' | 'document_printed' | 'sensitive_data_viewed'
+  resource: string
+  resource_id?: number
+  row_count?: number
+  context?: string
+}): Promise<void> {
+  try {
+    await api.post('/audit/events', payload, { skipGlobalLoader: true })
+  } catch {
+    // Non-blocking audit telemetry for client-side actions.
+  }
+}
+
+export function confirmCsvExport(label: string, rowCount?: number): boolean {
+  const countText = typeof rowCount === 'number' ? ` (${rowCount} صف)` : ''
+  return window.confirm(
+    `تنبيه خصوصية: سيتم تصدير ${label}${countText} إلى ملف CSV وقد يحتوي على بيانات تشغيلية أو حساسة. سيُسجَّل التصدير في سجل التدقيق. هل تريد المتابعة؟`,
+  )
+}
+
 export async function downloadAuthenticatedCsv(url: string, filename: string, params: Record<string, unknown> = {}) {
   const { data } = await api.get<Blob>(url, { params, responseType: 'blob' })
   const blob = data instanceof Blob ? data : new Blob([data], { type: 'text/csv;charset=utf-8;' })

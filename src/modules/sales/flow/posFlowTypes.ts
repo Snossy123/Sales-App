@@ -206,7 +206,7 @@ export function emptyPosFlowDraft(): PosFlowDraft {
     transferDownPayment: 0,
     transferInstallmentCount: 1,
     transferIntervalType: 'monthly',
-    transferFirstDueDate: todayIso(),
+    transferFirstDueDate: '',
     transferSubscriptionUpgradeAmount: 0,
     feeLines: [],
     feeTechnician: null,

@@ -33,7 +33,8 @@ import type { ContractProblemCaseType } from '../lib/contractCases'
 import { useAuthStore } from '../stores/authStore'
 import { userCanPerform } from '../lib/access'
 import { REVIEW_CONTRACT_KIND_OPTIONS } from '../lib/contractKinds'
-import { downloadCsv, fetchAllPages } from '../lib/listExport'
+import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
+import { invoiceContractSummary } from '../lib/contractFields'
 import { maskPhone } from '../lib/pii'
 import { userHasPermission } from '../lib/access'
 
@@ -252,21 +253,27 @@ export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
               if (contractKindFilter) params['filter[contract_kind]'] = contractKindFilter
               if (installationFilter) params['filter[installation_executed]'] = installationFilter
               if (contractSearch.trim()) params['filter[search]'] = contractSearch.trim()
+              if (!confirmCsvExport('قائمة العقود')) return
               const rows = await fetchAllPages<SalesInvoice>('/sales-invoices', params)
               downloadCsv(
                 `contracts-${new Date().toISOString().slice(0, 10)}.csv`,
-                ['رقم العقد', 'العميل', 'الهاتف', 'التاريخ', 'النوع', 'الإجمالي', 'المتبقي', 'المراجعة'],
-                rows.map((row) => [
-                  row.invoice_number ?? row.id,
-                  row.customer?.name ?? '',
-                  canViewFullPii ? (row.customer?.phone ?? '') : maskPhone(row.customer?.phone),
-                  row.invoice_date ?? '',
-                  row.contract_kind ?? '',
-                  row.total ?? '',
-                  row.balance_due ?? '',
-                  row.review_status ?? '',
-                ]),
+                ['رقم العقد', 'العميل', 'الهاتف', 'التاريخ', 'النوع', 'إجمالي التعاقد (شامل التركيب)', 'التنقلات', 'المتبقي', 'المراجعة'],
+                rows.map((row) => {
+                  const summary = invoiceContractSummary(row)
+                  return [
+                    row.invoice_number ?? row.id,
+                    row.customer?.name ?? '',
+                    canViewFullPii ? (row.customer?.phone ?? '') : maskPhone(row.customer?.phone),
+                    row.invoice_date ?? '',
+                    row.contract_kind ?? '',
+                    summary.contractAmount,
+                    Number(row.transportation_fee ?? 0),
+                    row.balance_due ?? '',
+                    row.review_status ?? '',
+                  ]
+                }),
               )
+              void logClientAuditEvent({ event: 'csv_exported', resource: 'contracts', row_count: rows.length })
             }}
           >
             تصدير CSV

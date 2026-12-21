@@ -105,7 +105,7 @@ export function RenewalDetailsStep({ draft, onPatch, showErrors = false }: Renew
   const annualRenewalPrice = Number(productQuery.data?.annual_renewal_price ?? 0)
   const line = draft.deviceLines[0]
   const renewalType = line?.renewalType ?? 'annual'
-  const paymentTerm = line?.paymentTerm ?? 'installment'
+  const paymentTerm = line?.paymentTerm ?? 'cash'
   const unitPrice = productQuery.data
     ? resolveGpsUnitPrice(productQuery.data, {
         contractKind: 'subscription_renewal',
@@ -142,7 +142,11 @@ export function RenewalDetailsStep({ draft, onPatch, showErrors = false }: Renew
     }
     const base = existing
       ? repriceDeviceLine(existing, unitPrice, minDownPercent, maxInstallmentCount)
-      : createDeviceLine(unitPrice, undefined, { contractDate: draft.contractDate, minDownPercent })
+      : createDeviceLine(unitPrice, undefined, {
+          contractDate: draft.contractDate,
+          minDownPercent,
+          defaultPaymentTerm: 'cash',
+        })
     const next = applyContractDeviceIdentity(
       { ...base, renewalType: existing?.renewalType ?? 'annual' },
       identity,

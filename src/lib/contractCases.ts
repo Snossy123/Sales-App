@@ -56,5 +56,7 @@ export function canSupportContract(user: AuthUser | null, invoice?: SalesInvoice
 }
 
 export function canCancelContract(user: AuthUser | null, invoice?: SalesInvoice | null): boolean {
-  return canSupportContract(user, invoice)
+  return canOperateContract(user, invoice)
+    && canManageContractProblems(user)
+    && isContractEligibleForProblems(invoice)
 }

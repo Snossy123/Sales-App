@@ -255,7 +255,7 @@ export function OwnershipTransferDetailsStep({
         onInstallmentCountChange={(val) => onPatch({ transferInstallmentCount: val })}
         intervalType={draft.transferIntervalType ?? 'monthly'}
         onIntervalTypeChange={(val) => onPatch({ transferIntervalType: val })}
-        firstDueDate={draft.transferFirstDueDate ?? draft.contractDate}
+        firstDueDate={draft.transferFirstDueDate ?? ''}
         onFirstDueDateChange={(val) => onPatch({ transferFirstDueDate: val })}
         ownershipFee={ownershipFee}
         uninstallFee={uninstallFee}

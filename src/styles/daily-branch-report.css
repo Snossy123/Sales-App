@@ -112,6 +112,8 @@
   border: 1px solid #111;
   padding: 1mm 1.5mm;
   vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .dbr-table th {
