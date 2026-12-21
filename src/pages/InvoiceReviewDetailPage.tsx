@@ -207,6 +207,9 @@ export function InvoiceReviewDetailPage() {
               {canReview ? (
                 <>
                   <div className="space-y-xs rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm">
+                    <p className="text-[11px] font-medium text-on-surface-variant">
+                      إقرارات مراجعة اختيارية تُسجَّل في سجل التدقيق ولا توقف الاعتماد عند عدم انطباقها (مثل العقود التي لا تتطلب تحديث كلمة مرور التطبيق).
+                    </p>
                     <label className="flex cursor-pointer items-center gap-xs text-xs font-medium text-on-surface">
                       <input
                         type="checkbox"
@@ -214,7 +217,7 @@ export function InvoiceReviewDetailPage() {
                         onChange={(e) => setCustomerDataReviewedOverride(e.target.checked)}
                         className="size-4 shrink-0 accent-primary"
                       />
-                      <span>هل تم مراجعة بيانات العميل</span>
+                      <span>هل تم مراجعة بيانات العميل (اختياري للتوثيق)</span>
                     </label>
                     <label className="flex cursor-pointer items-center gap-xs text-xs font-medium text-on-surface">
                       <input
@@ -223,7 +226,7 @@ export function InvoiceReviewDetailPage() {
                         onChange={(e) => setCustomerAppPasswordUpdatedOverride(e.target.checked)}
                         className="size-4 shrink-0 accent-primary"
                       />
-                      <span>هل تم تحديث الباسورد للعميل على التطبيق</span>
+                      <span>هل تم تحديث الباسورد للعميل على التطبيق (اختياري، للمسؤول عن حساب التطبيق فقط)</span>
                     </label>
                   </div>
 
@@ -249,12 +252,12 @@ export function InvoiceReviewDetailPage() {
                     <>
                       {!checklistComplete ? (
                         <p className="text-xs text-on-surface-variant">
-                          يجب تأكيد البندين أعلاه قبل الاعتماد.
+                          سيُحفظ الاعتماد بحالة الإقرارات المختارة أعلاه في سجل التدقيق.
                         </p>
                       ) : null}
                       {invoice.is_ready_for_review === false ? (
                         <p className="text-xs text-on-surface-variant">
-                          الجهاز محجوز حتى يتم التركيب. الاعتماد يتاح بعد إتمام التركيب.
+                          سياسة النظام: يتم تنفيذ التركيب أولاً ثم اعتماد المراجعة. الجهاز محجوز حتى إتمام مهمة الدعم.
                         </p>
                       ) : null}
                       <button
@@ -269,7 +272,6 @@ export function InvoiceReviewDetailPage() {
                         disabled={
                           approveMutation.isPending ||
                           rejectMutation.isPending ||
-                          !checklistComplete ||
                           invoice.is_ready_for_review === false
                         }
                         className="flex w-full items-center justify-center gap-xs rounded-lg bg-secondary px-md py-3 text-sm font-bold text-on-secondary disabled:opacity-60"

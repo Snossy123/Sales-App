@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, getErrorMessage } from '../api/client'
 import type { Customer, Distributor, SalesInvoice } from '../api/types'
@@ -23,7 +23,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { DeleteConfirmDialog } from '../components/crud/DeleteConfirmDialog'
 import { getEntityCrudConfig } from '../lib/crud/entityCrudRegistry'
 import { useSoftDelete } from '../lib/crud/useSoftDelete'
-import { userCanCrud } from '../lib/access'
+import { userCanCrud, userCanPerform } from '../lib/access'
 import { getUserRole } from '../lib/permissions'
 import {
   distributorLabel,
@@ -122,11 +122,19 @@ export function CustomerDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const user = useAuthStore((s) => s.user)
   const crudConfig = getEntityCrudConfig('customers')
+  const queryClient = useQueryClient()
   const canManage = ['super_admin', 'admin', 'sales'].includes(getUserRole(user))
   const canSeeFullPii = canViewFullPii(user)
+  const canCreateDistributor = userCanPerform(user, 'distributors.add') || userCanPerform(user, 'distributors.manage')
   const canDelete = userCanCrud(user, 'customers', 'delete')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const [revealedPii, setRevealedPii] = useState<{
+    phone?: string | null
+    national_id?: string | null
+    address?: string | null
+  } | null>(null)
+  const [distributorEnableError, setDistributorEnableError] = useState('')
 
   const tabParam = searchParams.get('tab')
   const activeTab: ProfileTabId = isProfileTabId(tabParam) ? tabParam : 'profile'
@@ -226,6 +234,29 @@ export function CustomerDetailPage() {
       : null
 
   const [copiedProfileLink, setCopiedProfileLink] = useState(false)
+
+  const revealPiiMutation = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<{ phone?: string | null; national_id?: string | null; address?: string | null }>(
+        `/customers/${id}/reveal-pii`,
+        { reason: 'عرض البيانات الشخصية من ملف العميل' },
+      )
+      return data
+    },
+    onSuccess: (data) => setRevealedPii(data),
+  })
+
+  const enableDistributorMutation = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post<Distributor>(`/customers/${id}/distributor-profile`)
+      return data
+    },
+    onSuccess: () => {
+      setDistributorEnableError('')
+      void queryClient.invalidateQueries({ queryKey: ['customer', id] })
+    },
+    onError: (err) => setDistributorEnableError(getErrorMessage(err)),
+  })
 
   const handleCopyProfileLink = async () => {
     const url = profileLinkQuery.data?.url
@@ -333,6 +364,17 @@ export function CustomerDetailPage() {
                       </button>
                       {canManage && (
                         <>
+                          {!distributorProfile && canCreateDistributor && (
+                            <button
+                              type="button"
+                              onClick={() => enableDistributorMutation.mutate()}
+                              disabled={enableDistributorMutation.isPending}
+                              className="inline-flex items-center gap-1 text-sm text-primary hover:underline disabled:opacity-60"
+                            >
+                              <Icon name="local_shipping" size={16} />
+                              {enableDistributorMutation.isPending ? 'جاري التفعيل...' : 'تفعيل كموزّع'}
+                            </button>
+                          )}
                           <Link
                             to={`/customers/${customer.id}/edit`}
                             className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
@@ -395,6 +437,7 @@ export function CustomerDetailPage() {
                     )}
                   </div>
                   {deleteError && <p className="mt-xs text-xs text-error">{deleteError}</p>}
+                  {distributorEnableError && <p className="mt-xs text-xs text-error">{distributorEnableError}</p>}
                 </div>
               </div>
             </section>
@@ -423,8 +466,23 @@ export function CustomerDetailPage() {
             {activeTab === 'profile' && (
               <>
                 <section className="mb-md overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
-                  <div className="border-b border-outline-variant/60 px-lg py-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-sm border-b border-outline-variant/60 px-lg py-sm">
                     <h2 className="text-lg font-semibold">بيانات العميل</h2>
+                    {canSeeFullPii && (
+                      <button
+                        type="button"
+                        onClick={() => (revealedPii ? setRevealedPii(null) : revealPiiMutation.mutate())}
+                        disabled={revealPiiMutation.isPending}
+                        className="inline-flex items-center gap-1 rounded-lg border border-outline-variant px-sm py-1 text-xs font-medium text-primary hover:bg-surface-container-low disabled:opacity-60"
+                      >
+                        <Icon name={revealedPii ? 'visibility_off' : 'visibility'} size={15} />
+                        {revealedPii
+                          ? 'إخفاء البيانات الشخصية'
+                          : revealPiiMutation.isPending
+                            ? 'جارٍ الإظهار...'
+                            : 'إظهار البيانات الشخصية (مسجَّل في التدقيق)'}
+                      </button>
+                    )}
                   </div>
                   <dl className="grid gap-md p-lg sm:grid-cols-2 lg:grid-cols-3">
                     {customerToPhoneEntries(customer)
@@ -434,18 +492,22 @@ export function CustomerDetailPage() {
                           key={`${entry.number}-${index}`}
                           icon="call"
                           label={(entry.label ?? '').trim() || `رقم الهاتف ${index + 1}`}
-                          value={displayPhone(entry.number, canSeeFullPii)}
+                          value={
+                            index === 0 && revealedPii?.phone
+                              ? revealedPii.phone
+                              : displayPhone(entry.number, Boolean(revealedPii))
+                          }
                         />
                       ))}
                     <ProfileDetailItem
                       icon="badge"
                       label="الرقم القومي"
-                      value={displayNationalId(customer.national_id, canSeeFullPii)}
+                      value={revealedPii?.national_id ?? displayNationalId(customer.national_id, Boolean(revealedPii))}
                     />
                     <ProfileDetailItem
                       icon="location_on"
                       label="العنوان"
-                      value={displayAddress(customer.address, canSeeFullPii)}
+                      value={revealedPii?.address ?? displayAddress(customer.address, Boolean(revealedPii))}
                       className="sm:col-span-2"
                     />
                     {customer.distinctive_mark && (

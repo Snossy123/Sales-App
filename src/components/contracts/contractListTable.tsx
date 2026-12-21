@@ -6,10 +6,12 @@ import { StatusBadge } from '../StatusBadge'
 import {
   contractSourceLabel,
   contractSortTimestamp,
-  fmtInvoiceContractDateTime,
+  fmtContractDate,
+  fmtContractDateTime,
   fmtContractMoney,
   invoiceContractSummary,
 } from '../../lib/contractFields'
+import { displayPhone } from '../../lib/pii'
 import { contractKindLabel } from '../../lib/contractKinds'
 import { installationReviewBadge } from '../../lib/installationReviewStatus'
 import { distributorLabel, reviewStatusForBadge, reviewStatusLabel } from '../../lib/sales'
@@ -55,7 +57,7 @@ export function buildContractListColumns(
           <p className="font-medium">{row.customer?.name ?? '—'}</p>
           {row.customer?.phone && (
             <p className="text-xs text-on-surface-variant" dir="ltr">
-              {row.customer.phone}
+              {displayPhone(row.customer.phone, false)}
             </p>
           )}
         </div>
@@ -78,8 +80,17 @@ export function buildContractListColumns(
     },
     {
       key: 'invoice_date',
-      header: 'تاريخ التعاقد',
-      render: (row) => fmtInvoiceContractDateTime(row),
+      header: 'تاريخ العقد',
+      render: (row) => (
+        <div className="whitespace-nowrap">
+          <p>{fmtContractDate(row.invoice_date)}</p>
+          {row.confirmed_at ? (
+            <p className="text-[11px] text-on-surface-variant">
+              تسجيل: {fmtContractDateTime(row.confirmed_at)}
+            </p>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: 'fee_net',
@@ -143,7 +154,7 @@ export function buildContractListColumns(
     },
     {
       key: 'balance_due',
-      header: 'المتبقي (للأقساط)',
+      header: 'المتبقي',
       render: (row) => (
         <span className="tabular-nums whitespace-nowrap">
           {fmtContractMoney(row.balance_due)}

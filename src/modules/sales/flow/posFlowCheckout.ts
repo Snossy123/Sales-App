@@ -327,7 +327,7 @@ export function buildOwnershipTransferCheckout(
     downPayment: draft.transferDownPayment ?? 0,
     installmentCount: Math.max(1, draft.transferInstallmentCount ?? 1),
     intervalType: draft.transferIntervalType ?? 'monthly',
-    firstDueDate: draft.transferFirstDueDate ?? new Date().toISOString().split('T')[0],
+    firstDueDate: draft.transferFirstDueDate ?? '',
   })
 
   const feeMeta: Record<

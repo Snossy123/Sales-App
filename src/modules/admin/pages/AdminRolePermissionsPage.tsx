@@ -137,7 +137,8 @@ export function AdminRolePermissionsPage() {
             <button
               type="button"
               onClick={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending || !roleNameAr.trim()}
+              disabled={saveMutation.isPending || !roleNameAr.trim() || permissions.length === 0}
+              title={permissions.length === 0 ? 'يجب اختيار صلاحية واحدة على الأقل' : undefined}
               className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary disabled:opacity-60"
             >
               <Icon name="save" size={18} />
@@ -146,6 +147,12 @@ export function AdminRolePermissionsPage() {
           )}
         </div>
       </div>
+
+      {canEdit && permissions.length === 0 && (
+        <p role="alert" className="mb-md rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm text-error">
+          لا يمكن حفظ دور بدون صلاحيات. اختر صلاحية واحدة على الأقل.
+        </p>
+      )}
 
       {toast && <ToastBanner message={toast} onDismiss={() => setToast('')} />}
 

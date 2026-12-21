@@ -22,6 +22,11 @@ export function InstallationReservationNotice({ invoice }: { invoice: SalesInvoi
   return (
     <div className="mt-xs flex flex-wrap items-center gap-xs">
       <StatusBadge status={badge.status} label={badge.label} />
+      {reserved ? (
+        <span className="text-xs text-on-surface-variant">
+          (يتم تنفيذ التركيب أولاً ثم اعتماد المراجعة)
+        </span>
+      ) : null}
       {reserved && installPath ? (
         <Link
           to={installPath}

@@ -16,6 +16,8 @@ import { formatRoleLabel } from '../../../lib/roleCatalog'
 import { EntityRowActions } from '../../../components/crud/EntityRowActions'
 import { getEntityCrudConfig } from '../../../lib/crud/entityCrudRegistry'
 import { getAdministrationApiFilters } from '../../../lib/administrationScope'
+import { displayEmail } from '../../../lib/pii'
+import { logClientAuditEvent } from '../../../lib/listExport'
 
 const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 text-sm'
 const PER_PAGE = 15
@@ -48,6 +50,7 @@ export function AdminUsersPage() {
   const [adminFilter, setAdminFilter] = useState(() => (scopedAdminId ? String(scopedAdminId) : ''))
   const [branchFilter, setBranchFilter] = useState('')
   const [sectionFilter, setSectionFilter] = useState('')
+  const [showEmails, setShowEmails] = useState(false)
   const crudConfig = getEntityCrudConfig('adminUsers')
 
   const usersQuery = useQuery({
@@ -426,12 +429,32 @@ export function AdminUsersPage() {
       />
 
       <AsyncState isLoading={usersQuery.isLoading} isError={usersQuery.isError} error={usersQuery.error}>
+        <div className="mb-xs flex justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !showEmails
+              setShowEmails(next)
+              if (next) {
+                void logClientAuditEvent({
+                  event: 'sensitive_data_viewed',
+                  resource: 'admin_users_emails',
+                  row_count: usersQuery.data?.data?.length ?? 0,
+                })
+              }
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-outline-variant px-sm py-1 text-xs font-medium text-primary hover:bg-surface-container-low"
+          >
+            <Icon name={showEmails ? 'visibility_off' : 'visibility'} size={15} />
+            {showEmails ? 'إخفاء البريد الإلكتروني' : 'إظهار البريد الإلكتروني (مسجَّل)'}
+          </button>
+        </div>
         <DataTable<AdminUser & Record<string, unknown>>
           data={(usersQuery.data?.data ?? []) as (AdminUser & Record<string, unknown>)[]}
           keyExtractor={(row) => row.id}
           columns={[
             { key: 'name', header: 'الاسم' },
-            { key: 'email', header: 'البريد', className: 'tabular-nums', render: (row) => row.email },
+            { key: 'email', header: 'البريد', className: 'tabular-nums', render: (row) => displayEmail(row.email, showEmails) },
             {
               key: 'administration',
               header: 'الإدارة',

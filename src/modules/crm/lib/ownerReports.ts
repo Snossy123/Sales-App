@@ -13,8 +13,10 @@ export function defaultOwnerReportDateRange() {
 
 export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>) {
   const escape = (value: string | number) => {
-    const text = String(value ?? '')
-    if (/[",\n]/.test(text)) {
+    const raw = String(value ?? '')
+    const text =
+      typeof value === 'string' && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+    if (/[",\n\r]/.test(text)) {
       return `"${text.replace(/"/g, '""')}"`
     }
     return text

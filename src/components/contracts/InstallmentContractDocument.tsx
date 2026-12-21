@@ -893,6 +893,12 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
                   <span className="ic-pill ic-pill--date">{fmtDMYWeekday(invoice.invoice_date)}</span>
                 </span>
                 <span className="ic-srow-item ic-srow-item--amount">
+                  <span className="ic-pill-label">الإجمالي بالرسوم</span>
+                  <span className="ic-pill ic-pill--num-sm">
+                    {fmtAmount(Number(line?.line_total ?? 0) + feesDisplay || Number(invoice.total ?? 0) - Number(invoice.transportation_fee ?? 0))}
+                  </span>
+                </span>
+                <span className="ic-srow-item ic-srow-item--amount">
                   <span className="ic-pill-label">رسوم</span>
                   <span className="ic-pill ic-pill--num-sm">{fmtAmount(feesDisplay)}</span>
                 </span>

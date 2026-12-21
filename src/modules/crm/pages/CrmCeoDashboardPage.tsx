@@ -20,6 +20,7 @@ import {
 } from '../components/ceo-dashboard/CeoPeriodToggle'
 import { CeoTargetGauge } from '../components/ceo-dashboard/CeoTargetGauge'
 import { downloadCsv } from '../lib/ownerReports'
+import { confirmCsvExport, logClientAuditEvent } from '../../../lib/listExport'
 
 function toLocalIsoDate(date: Date): string {
   const y = date.getFullYear()
@@ -126,6 +127,7 @@ export function CrmCeoDashboardPage() {
 
       const { data } = await api.get<CeoDashboard>('/crm/ceo/dashboard', {
         params,
+        skipGlobalLoader: true,
       })
       return data
     },
@@ -190,6 +192,7 @@ export function CrmCeoDashboardPage() {
             className="rounded-lg border px-3 py-1.5 text-sm"
             onClick={() => {
               if (!query.data) return
+              if (!confirmCsvExport('ملخص لوحة المدير التنفيذي', 4)) return
               downloadCsv(
                 `ceo-dashboard-${new Date().toISOString().slice(0, 10)}.csv`,
                 ['المؤشر', 'القيمة', 'التعريف'],
@@ -200,6 +203,7 @@ export function CrmCeoDashboardPage() {
                   ['الرسوم', query.data.fee_sales ?? 0, 'رسوم التركيب والتنقل'],
                 ],
               )
+              void logClientAuditEvent({ event: 'csv_exported', resource: 'ceo_dashboard', row_count: 4 })
             }}
           >
             تصدير CSV

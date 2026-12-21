@@ -10,9 +10,11 @@ export function collectionReceiptIds(
   return [...new Set(ids)]
 }
 
-/** Open the printable receipt after a successful collection. */
+/** Open the single consolidated printable receipt after a successful collection. */
 export function openCollectionReceipts(
   data?: { id?: number; related_payment_ids?: number[] } | null,
 ): void {
-  collectionReceiptIds(data).forEach((id) => openPaymentReceiptPrint(id))
+  const ids = collectionReceiptIds(data)
+  if (ids.length === 0) return
+  openPaymentReceiptPrint(ids[ids.length - 1])
 }

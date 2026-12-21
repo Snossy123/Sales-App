@@ -62,6 +62,22 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
     null
   const accountLabel = receivingAccountLabel(payment)
   const installmentNumber = payment.installment_item?.sequence ?? payment.installment_item?.installment_number
+  const totalAmount =
+    typeof payment.batch_total === 'number' && payment.batch_total > 0
+      ? payment.batch_total
+      : Number(payment.amount ?? 0)
+  const displayAllocations =
+    payment.batch_allocations && payment.batch_allocations.length > 0
+      ? payment.batch_allocations
+      : (payment.active_installment_allocations ?? []).map((allocation) => ({
+          id: allocation.id,
+          sequence: allocation.installment_item?.sequence ?? null,
+          amount: Number(allocation.principal) + Number(allocation.late_fee),
+        }))
+  const txnNumbers =
+    payment.batch_transaction_numbers && payment.batch_transaction_numbers.length > 1
+      ? payment.batch_transaction_numbers.join('، ')
+      : payment.transaction_number
 
   return (
     <article ref={ref} className="payment-receipt">
@@ -80,7 +96,7 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
       <dl className="pr-meta">
         <div className="pr-row">
           <dt>رقم العملية</dt>
-          <dd dir="ltr">{payment.transaction_number}</dd>
+          <dd dir="ltr">{txnNumbers}</dd>
         </div>
         <div className="pr-row">
           <dt>التاريخ</dt>
@@ -100,14 +116,17 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
           <dt>الفاتورة</dt>
           <dd dir="ltr">{payment.sales_invoice?.invoice_number ?? '—'}</dd>
         </div>
-        {payment.active_installment_allocations?.length ? (
+        {displayAllocations.length > 0 ? (
           <div className="pr-row">
             <dt>توزيع المبلغ على الأقساط</dt>
-            <dd>{payment.active_installment_allocations.map((allocation) => (
-              <div key={allocation.id}>
-                #{allocation.installment_item?.sequence ?? '—'} · {(Number(allocation.principal) + Number(allocation.late_fee)).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
-              </div>
-            ))}</dd>
+            <dd>
+              {displayAllocations.map((allocation) => (
+                <div key={`${allocation.id}-${allocation.sequence ?? 'x'}`}>
+                  قسط #{allocation.sequence ?? '—'} ·{' '}
+                  {Number(allocation.amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+                </div>
+              ))}
+            </dd>
           </div>
         ) : installmentNumber != null ? (
           <div className="pr-row">
@@ -150,10 +169,20 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
       </dl>
 
       <div className="pr-amount-box">
-        <p className="pr-amount-label">المبلغ المحصّل</p>
-        <p className="pr-amount-value">
-          {Number(payment.amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+        <p className="pr-amount-label">
+          {displayAllocations.length > 1 ? 'إجمالي الدفعة المحصّلة' : 'المبلغ المحصّل'}
         </p>
+        <p className="pr-amount-value">
+          {totalAmount.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+        </p>
+        {payment.contract_balance_after != null ? (
+          <p className="pr-balance-after mt-xs text-xs text-on-surface-variant">
+            المتبقي على العقد بعد السداد:{' '}
+            <strong className="tabular-nums">
+              {Number(payment.contract_balance_after).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+            </strong>
+          </p>
+        ) : null}
       </div>
 
       <footer className="pr-footer">

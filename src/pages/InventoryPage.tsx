@@ -22,7 +22,7 @@ import { DonutChartPanel } from '../components/charts/DonutChartPanel'
 import { StackedBarChartPanel } from '../components/charts/StackedBarChartPanel'
 import { userCanPerform } from '../lib/access'
 import { getUserRole } from '../lib/permissions'
-import { downloadCsv, fetchAllPages } from '../lib/listExport'
+import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
 import {
   computeInventoryBranchStackData,
   computeInventoryDeptDonutData,
@@ -156,6 +156,7 @@ export function InventoryPage() {
                 type="button"
                 className="flex items-center gap-xs rounded-lg border border-outline-variant px-md py-sm text-sm font-medium text-on-surface hover:bg-surface-container"
                 onClick={() => {
+                  if (!confirmCsvExport('مخزون GPS', filtered.length)) return
                   downloadCsv(
                     `inventory-${new Date().toISOString().slice(0, 10)}.csv`,
                     ['النوع', 'الإدارة', 'الفرع', 'الكمية', 'المتاح للبيع', 'المعلق'],
@@ -168,6 +169,7 @@ export function InventoryPage() {
                       row.pending ?? (row.row_type === 'administration_pending' ? row.quantity : 0),
                     ]),
                   )
+                  void logClientAuditEvent({ event: 'csv_exported', resource: 'inventory', row_count: filtered.length })
                 }}
               >
                 تصدير CSV

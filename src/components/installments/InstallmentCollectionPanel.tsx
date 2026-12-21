@@ -1,6 +1,6 @@
 import { AppDatePicker } from '../AppDatePicker'
-import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { getErrorMessage } from '../../api/client'
 import type { AdminUser, CollectionPaymentAccount, Distributor, Employee } from '../../api/types'
@@ -217,6 +217,7 @@ export function InstallmentCollectionPanel({
   resumeMutation,
   onOpenProfile,
 }: InstallmentCollectionPanelProps) {
+  const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const canViewCustomers = userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.view')
   const canCollectPayment =
@@ -1083,7 +1084,12 @@ export function InstallmentCollectionPanel({
                       const { api } = await import('../../api/client')
                       await api.post(`/installments/${selected.id}/reset-overdue`, { reason: resetReason.trim() })
                       setResetReason('')
-                      window.location.reload()
+                      await Promise.all([
+                        queryClient.invalidateQueries({ queryKey: ['installments'] }),
+                        queryClient.invalidateQueries({ queryKey: ['collection-daily-stats'] }),
+                        queryClient.invalidateQueries({ queryKey: ['collection-actions-summary'] }),
+                        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+                      ])
                     } catch (error) {
                       setResetError(getErrorMessage(error))
                     } finally {

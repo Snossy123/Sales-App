@@ -6,7 +6,9 @@ export function ActiveRewardsBar() {
   const rewardsQuery = useQuery({
     queryKey: ['pricing', 'promotions', 'active-rewards'],
     queryFn: async () => {
-      const { data } = await api.get<{ data: Promotion[] }>('/pricing/promotions/active-rewards')
+      const { data } = await api.get<{ data: Promotion[] }>('/pricing/promotions/active-rewards', {
+        skipGlobalLoader: true,
+      })
       return data.data ?? []
     },
   })

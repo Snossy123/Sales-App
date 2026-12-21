@@ -19,11 +19,11 @@ function accessoryName(row: AccessoryWarehouseStock): string {
   return row.product_model?.name_ar || row.product_model?.name || `إكسسوار #${row.product_model_id}`
 }
 
-function TickerTrack({ items, hidden }: { items: TickerItem[]; hidden?: boolean }) {
+function TickerTrack({ items }: { items: TickerItem[] }) {
   return (
-    <div className="flex shrink-0 items-center gap-6 px-6" aria-hidden={hidden || undefined}>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 px-md py-1.5">
       {items.map((item) => (
-        <span key={item.key} className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-xs">
+        <span key={item.key} className="inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-xs">
           <span className="text-on-surface-variant">{item.label}</span>
           <span className="tabular-nums font-bold text-on-surface">{item.value}</span>
         </span>
@@ -40,6 +40,7 @@ export function BranchStockTickerBar() {
     queryFn: async () => {
       const { data } = await api.get<GpsStock>('/gps-stock', {
         params: { 'filter[warehouse_id]': warehouseId },
+        skipGlobalLoader: true,
       })
       return data
     },
@@ -51,6 +52,7 @@ export function BranchStockTickerBar() {
     queryFn: async () => {
       const { data } = await api.get<{ data: AccessoryWarehouseStock[] }>('/accessories/stocks', {
         params: { warehouse_id: warehouseId },
+        skipGlobalLoader: true,
       })
       return data.data ?? []
     },
@@ -88,17 +90,9 @@ export function BranchStockTickerBar() {
   if (gpsQuery.isError || accessoriesQuery.isError) return null
   if (items.length === 0) return null
 
-  const durationSec = Math.max(20, items.length * 4)
-
   return (
-    <div className="overflow-hidden border-b border-outline-variant bg-surface-container-low print:hidden">
-      <div
-        className="stock-ticker-track flex w-max hover:[animation-play-state:paused]"
-        style={{ animationDuration: `${durationSec}s` }}
-      >
-        <TickerTrack items={items} />
-        <TickerTrack items={items} hidden />
-      </div>
+    <div className="border-b border-outline-variant bg-surface-container-low print:hidden">
+      <TickerTrack items={items} />
     </div>
   )
 }

@@ -112,6 +112,9 @@ function DashboardView({ stats }: { stats: HrmDashboard }) {
   )
   const deptTotal = deptData.reduce((sum, slice) => sum + slice.value, 0)
   const totalEmployees = stats.total_employees ?? (deptTotal || stats.present_today)
+  const activeEmployees = stats.active_employees ?? (deptTotal || totalEmployees)
+  const staleOpenSessions = Number((stats as HrmDashboard & { stale_open_sessions?: number }).stale_open_sessions ?? 0)
+  const payrollDueCount = Number((stats as HrmDashboard & { payroll_due_count?: number }).payroll_due_count ?? 0)
 
   const leaveStatusData: DonutSlice[] = Object.entries(stats.leaves_by_status ?? {}).map(
     ([status, value]) => ({ label: LEAVE_STATUS_LABELS[status] ?? status, value: Number(value) }),
@@ -133,14 +136,14 @@ function DashboardView({ stats }: { stats: HrmDashboard }) {
           value={stats.present_today}
           icon="how_to_reg"
           accent="primary"
-          caption={`من ${totalEmployees} موظف`}
+          caption={`من ${activeEmployees} نشط / ${totalEmployees} إجمالي`}
         />
         <HrmStatCard
           label="مسجل حضور الآن"
           value={stats.clocked_in_now}
           icon="schedule"
           accent="secondary"
-          caption="جلسات مفتوحة"
+          caption={staleOpenSessions > 0 ? `جلسات اليوم (${staleOpenSessions} معلقة من أيام سابقة)` : 'جلسات اليوم المفتوحة'}
         />
         <HrmStatCard
           label="إجازات معلقة"
@@ -154,14 +157,14 @@ function DashboardView({ stats }: { stats: HrmDashboard }) {
           value={formatArNumber(Number(stats.payroll_due_total))}
           icon="payments"
           accent="error"
-          caption="غير مدفوعة"
+          caption={payrollDueCount > 0 ? `${payrollDueCount} كشف غير مدفوع` : 'غير مدفوعة'}
         />
       </div>
 
       <div className="mb-md grid grid-cols-1 gap-md lg:grid-cols-3">
-        <ChartCard title="نسبة الحضور اليوم" subtitle="الحاضرون مقابل إجمالي الموظفين">
+        <ChartCard title="نسبة الحضور اليوم" subtitle="الحاضرون مقابل الموظفين النشطين">
           <div className="flex h-full items-center justify-center">
-            <AttendanceRing present={stats.present_today} total={totalEmployees} />
+            <AttendanceRing present={stats.present_today} total={activeEmployees} />
           </div>
         </ChartCard>
 

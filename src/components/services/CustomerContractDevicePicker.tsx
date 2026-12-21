@@ -16,9 +16,9 @@ export const MANUAL_CONTRACT_DEVICE_ID = 'manual'
 export const REGISTER_CONTRACT_DEVICE_ID = 'register'
 
 export const DEVICE_ORIGIN_LABELS: Record<DeviceOrigin, string> = {
-  company_stock: 'مخزن الشركة',
-  legacy: 'قديم من الشركة',
-  external: 'خارج الشركة',
+  company_stock: 'مصدر الجهاز: مخزن الشركة',
+  legacy: 'مصدر الجهاز: قديم من الشركة',
+  external: 'مصدر الجهاز: خارج الشركة',
 }
 
 export type ContractDeviceOption =

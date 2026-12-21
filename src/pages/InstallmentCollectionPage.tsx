@@ -53,7 +53,7 @@ import {
   readInstallmentCollectionFocus,
   saveInstallmentCollectionFocus,
 } from '../lib/installmentCollectionFocus'
-import { downloadCsv, fetchAllPages } from '../lib/listExport'
+import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
 import { maskPhone } from '../lib/pii'
 
 type InstallmentRow = InstallmentCollectionRow & Record<string, unknown>
@@ -651,14 +651,16 @@ export function InstallmentCollectionPage() {
 
   useEffect(() => {
     if (selectedBranchId != null) return
-    if (authBranchId && branchStats.some((s) => s.branch.id === authBranchId)) {
-      setSelectedBranchId(authBranchId)
-      return
+    if (authBranchId) {
+      if (!branchesQuery.data || branchesQuery.data.some((b) => b.id === authBranchId)) {
+        setSelectedBranchId(authBranchId)
+        return
+      }
     }
     if (branchStats.length === 1) {
       setSelectedBranchId(branchStats[0].branch.id)
     }
-  }, [authBranchId, branchStats, selectedBranchId])
+  }, [authBranchId, branchStats, branchesQuery.data, selectedBranchId])
 
   useEffect(() => {
     if (restoredRef.current || !savedDraft?.selectedId) {
@@ -1231,8 +1233,9 @@ export function InstallmentCollectionPage() {
                 'filter[has_open_reconciliation]': contractTierFilter === 'open_reconciliation' ? 1 : undefined,
                 'filter[suspended]': contractTierFilter === 'suspended' ? 1 : undefined,
               }
+              if (!confirmCsvExport('قائمة التحصيل')) return
               const rows = await fetchAllPages<InstallmentCollectionRow>('/installments', params, 10)
-              const canViewFullPii = userHasPermission(user, 'customers.view_sensitive') || userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
+              const canViewFullPii = userHasPermission(user, 'customers.view_sensitive')
               downloadCsv(
                 `collection-${new Date().toISOString().slice(0, 10)}.csv`,
                 ['العقد', 'العميل', 'الهاتف', 'الاستحقاق', 'المتبقي', 'الحالة'],
@@ -1245,6 +1248,7 @@ export function InstallmentCollectionPage() {
                   row.status ?? '',
                 ]),
               )
+              void logClientAuditEvent({ event: 'csv_exported', resource: 'installments', row_count: rows.length })
             }}
           >
             تصدير CSV
@@ -1380,7 +1384,11 @@ export function InstallmentCollectionPage() {
 
         {selectedBranchId && selectedBranch ? (
           <>
-            {dailyStatsQuery.isFetching && <p role="status" className="mb-2 text-xs text-on-surface-variant">جارٍ تحديث أرقام التحصيل...</p>}
+            {dailyStatsQuery.isFetching && !dailyStatsQuery.isLoading && (
+              <p role="status" className="mb-2 text-xs text-on-surface-variant">
+                جارٍ تحديث أرقام التحصيل في الخلفية...
+              </p>
+            )}
             {dailyStatsQuery.isError && <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error">
               <span>تعذر تحديث أرقام التحصيل. {dailyStatsQuery.data ? 'الأرقام المعروضة من آخر تحديث ناجح.' : 'الأرقام غير متاحة حاليًا.'}</span>
               <button type="button" disabled={dailyStatsQuery.isFetching} className="font-bold underline" onClick={() => { void refreshCollectionLists() }}>إعادة المحاولة</button>
@@ -1441,7 +1449,10 @@ export function InstallmentCollectionPage() {
                   id="collection-customer-search"
                   type="search"
                   value={customerSearch}
-                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  onChange={(e) => {
+                    setCustomerSearch(e.target.value)
+                    setSelected(null)
+                  }}
                   placeholder="بحث بالاسم أو الهاتف أو اسم المستخدم أو السريال أو رقم العقد..."
                   aria-label="بحث"
                   className="h-9 w-full rounded-lg border border-outline-variant bg-surface-container-low ps-8 pe-sm text-sm text-on-surface"
@@ -1635,18 +1646,17 @@ export function InstallmentCollectionPage() {
       </AsyncState>
       {lastReceiptIds.length > 0 && (
         <div className="mb-md flex flex-wrap items-center justify-between gap-sm rounded-xl border border-secondary/30 bg-secondary/5 px-md py-sm">
-          <p className="text-sm text-on-surface">تم التحصيل. يمكن طباعة الإيصال الآن.</p>
+          <p className="text-sm text-on-surface">
+            تم التحصيل. يمكن طباعة الإيصال الموحد الآن{lastReceiptIds.length > 1 ? ` (يشمل ${lastReceiptIds.length} شرائح توزيع)` : ''}.
+          </p>
           <div className="flex flex-wrap gap-xs">
-            {lastReceiptIds.map((paymentId) => (
-              <button
-                key={paymentId}
-                type="button"
-                onClick={() => openPaymentReceiptPrint(paymentId)}
-                className="rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary"
-              >
-                طباعة الإيصال
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => openPaymentReceiptPrint(lastReceiptIds[lastReceiptIds.length - 1])}
+              className="rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary"
+            >
+              طباعة الإيصال
+            </button>
             <button
               type="button"
               onClick={() => setLastReceiptIds([])}

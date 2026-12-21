@@ -237,7 +237,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   const [transferDownPayment, setTransferDownPayment] = useState(() => deviceDraft?.transferDownPayment ?? 0)
   const [transferInstallmentCount, setTransferInstallmentCount] = useState(() => deviceDraft?.transferInstallmentCount ?? 1)
   const [transferIntervalType, setTransferIntervalType] = useState<'monthly' | 'weekly'>(() => deviceDraft?.transferIntervalType ?? 'monthly')
-  const [transferFirstDueDate, setTransferFirstDueDate] = useState(() => deviceDraft?.transferFirstDueDate ?? cairoTodayYmd())
+  const [transferFirstDueDate, setTransferFirstDueDate] = useState(() => deviceDraft?.transferFirstDueDate ?? '')
 
   const ownershipFeeAmount = Number(
     deviceDraft?.transferServicePrices?.ownershipFeeAmount ?? ownershipTransferService?.cash_price ?? ownershipTransferService?.default_price ?? 200,
@@ -353,7 +353,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     setTransferDownPayment(0)
     setTransferInstallmentCount(1)
     setTransferIntervalType('monthly')
-    setTransferFirstDueDate(cairoTodayYmd())
+    setTransferFirstDueDate('')
     setContractKind('new_contract')
     setSourceTransferDevice(null)
     setSourceTransferInvoice(null)
@@ -1043,6 +1043,9 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       setDeviceLines([])
       return
     }
+    if (!productQuery.isSuccess && contractKind !== 'ownership_transfer') {
+      return
+    }
 
     const units = unitsQuery.data ?? []
     setDeviceLines((prev) => {
@@ -1050,7 +1053,8 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       for (let i = 0; i < quantity; i++) {
         const existing = prev[i]
         const unit = manualDeviceEntry ? undefined : units[i]
-        const paymentTerm = existing?.paymentTerm ?? 'installment'
+        const defaultTerm = contractKind === 'subscription_renewal' ? 'cash' : 'installment'
+        const paymentTerm = existing?.paymentTerm ?? defaultTerm
         const renewalType = existing?.renewalType ?? 'annual'
         const priceForTerm = productQuery.data
           ? resolveGpsUnitPrice(productQuery.data, {
@@ -1092,6 +1096,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
             createDeviceLine(priceForTerm, manualDeviceEntry ? undefined : unit, {
               contractDate,
               minDownPercent,
+              defaultPaymentTerm: defaultTerm,
             }),
           )
         }
@@ -1110,6 +1115,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     contractKind,
     manualDeviceEntry,
     productQuery.data,
+    productQuery.isSuccess,
     maxInstallmentCount,
     isEditMode,
   ])
@@ -1203,7 +1209,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       const existing = prev[0]
       const base = existing
         ? { ...existing, unitPrice: price }
-        : createDeviceLine(price, undefined, { contractDate, minDownPercent })
+        : createDeviceLine(price, undefined, { contractDate, minDownPercent, defaultPaymentTerm: 'cash' })
       return [applyContractDeviceIdentity(base, identity)]
     })
   }
@@ -1321,7 +1327,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       const existing = prev[0]
       const base = existing
         ? { ...existing, unitPrice: price }
-        : createDeviceLine(price, undefined, { contractDate, minDownPercent })
+        : createDeviceLine(price, undefined, { contractDate, minDownPercent, defaultPaymentTerm: 'cash' })
 
       return [
         {

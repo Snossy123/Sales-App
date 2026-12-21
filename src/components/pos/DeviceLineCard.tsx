@@ -780,11 +780,12 @@ export function DeviceLineCard({
 export function createDeviceLine(
   unitPrice: number,
   unit?: { id: number; imei?: string; serial_number?: string | null },
-  options?: { contractDate?: string; minDownPercent?: number },
+  options?: { contractDate?: string; minDownPercent?: number; defaultPaymentTerm?: 'cash' | 'installment' },
 ): DeviceLineDraft {
   const contractDate = options?.contractDate ?? new Date().toISOString().split('T')[0]
   const minDownPercent = options?.minDownPercent ?? 10
-  const minDown = computeMinDownPayment(unitPrice, minDownPercent)
+  const paymentTerm = options?.defaultPaymentTerm ?? 'installment'
+  const minDown = paymentTerm === 'cash' ? unitPrice : computeMinDownPayment(unitPrice, minDownPercent)
 
   return {
     key: `${unit?.id ?? 'new'}-${Date.now()}-${Math.random()}`,
@@ -797,7 +798,7 @@ export function createDeviceLine(
     discountAmount: 0,
     discountPercent: 0,
     discountMode: 'amount',
-    paymentTerm: 'installment',
+    paymentTerm,
     cashSchedule: 'immediate',
     cashScheduleItems: [],
     installmentAmount: suggestInstallmentAmount(unitPrice, 6, minDownPercent),

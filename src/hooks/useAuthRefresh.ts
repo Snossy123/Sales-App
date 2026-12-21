@@ -13,7 +13,9 @@ export function useAuthRefresh() {
   const query = useQuery({
     queryKey: ['auth', 'me', token],
     queryFn: async () => {
-      const { data } = await api.get<AuthUser>('/auth/me')
+      const { data } = await api.get<AuthUser>('/auth/me', {
+        skipGlobalLoader: true,
+      })
       return data
     },
     enabled: Boolean(token),

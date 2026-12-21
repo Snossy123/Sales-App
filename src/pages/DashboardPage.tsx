@@ -29,15 +29,20 @@ import { canPickAdministration, canPickBranch, getScopedBranchIds } from '../lib
 import { formatCalendarYmd } from '../lib/format'
 import { formatMoney } from '../lib/theme'
 import { contractStatusLabel } from '../lib/contractStatus'
-import { dashboardPeriodRange, downloadCsv } from '../lib/listExport'
+import { confirmCsvExport, dashboardPeriodRange, downloadCsv, logClientAuditEvent } from '../lib/listExport'
 import { useContextStore } from '../stores/contextStore'
 import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { useAuthStore } from '../stores/authStore'
 
-function dashboardContractAmount(row: { total?: unknown; transportation_fee?: unknown }): number {
+function dashboardContractAmount(row: {
+  total?: unknown
+  transportation_fee?: unknown
+  ownership_transfer?: { remaining_balance_at_transfer?: unknown } | null
+}): number {
   const total = Number(row.total ?? 0)
   const fee = Number(row.transportation_fee ?? 0)
-  return Math.max(0, Math.round((total - fee) * 100) / 100)
+  const transferred = Number(row.ownership_transfer?.remaining_balance_at_transfer ?? 0)
+  return Math.max(0, Math.round((total - fee + transferred) * 100) / 100)
 }
 
 function dashboardContractStatus(row: Record<string, unknown>): { status: string; label?: string } {
@@ -339,6 +344,8 @@ export function DashboardPage() {
               className="rounded-lg border border-outline-variant px-md py-sm text-sm font-medium"
               onClick={() => {
                 if (!query.data) return
+                if (!confirmCsvExport('ملخص لوحة التحكم', 8)) return
+                void logClientAuditEvent({ event: 'csv_exported', resource: 'dashboard', row_count: 8 })
                 downloadCsv(
                   `dashboard-${new Date().toISOString().slice(0, 10)}.csv`,
                   ['المؤشر', 'القيمة', 'التعريف'],
@@ -618,7 +625,7 @@ export function DashboardPage() {
                         <div>
                           <p className="font-medium text-on-surface">{inv.customer?.name ?? '—'}</p>
                           <p className="text-xs text-on-surface-variant">
-                            {inv.lines?.length ?? 0} جهاز
+                            {(inv as { lines_count?: number }).lines_count ?? inv.lines?.length ?? 0} جهاز
                           </p>
                         </div>
                         <span className="tabular-nums font-medium text-on-surface">

@@ -21,7 +21,9 @@ export function PaymentReceiptPrintPage() {
   const query = useQuery({
     queryKey: ['payment-transactions', 'receipt', id],
     queryFn: async () => {
-      const { data } = await api.get<PaymentTransactionReceipt>(`/payment-transactions/${id}`)
+      const { data } = await api.get<PaymentTransactionReceipt>(`/payment-transactions/${id}`, {
+        params: { for_print: 1 },
+      })
       return data
     },
     enabled: Boolean(id),

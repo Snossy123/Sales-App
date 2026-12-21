@@ -159,8 +159,9 @@
 .ic-cash-cell {
   flex: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2mm;
+  gap: 1.5mm;
   padding: 1mm 2.2mm;
   background: var(--ic-gray1);
   min-height: 5.2mm;
@@ -169,14 +170,15 @@
   background: var(--ic-gray2);
 }
 .ic-cash-cell .ic-field-label {
-  font-size: 17pt;
-  line-height: 1;
-  white-space: nowrap;
+  font-size: 12.5pt;
+  line-height: 1.15;
+  white-space: normal;
 }
 .ic-cash-cell .ic-field-value {
-  font-size: 17pt;
-  line-height: 1;
-  white-space: nowrap;
+  font-size: 12.5pt;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
   overflow: visible;
   text-overflow: clip;
 }
@@ -1708,11 +1710,12 @@
   text-align: right;
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
   font-weight: 700;
-  font-size: 13.5pt;
+  font-size: 12.5pt;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
 }
 .ownership-transfer-contract .ic-ot-row.ic-ot-row--remaining {
   background: #f8d6d9;
@@ -1817,14 +1820,14 @@
   border-bottom: 1.6px dashed var(--ic-red);
 }
 
-@media print {
-  @page {
-    size: A4 portrait;
-    margin: 0;
-  }
+@page installment-a4 {
+  size: A4 portrait;
+  margin: 0;
+}
 
-  html,
-  body {
+@media print {
+  html:has(.installment-contract-page),
+  body:has(.installment-contract-page) {
     background: #fff !important;
     width: 210mm !important;
     height: 297mm !important;
@@ -1835,13 +1838,8 @@
     direction: ltr !important;
   }
 
-  .app-shell {
-    display: block !important;
-    height: auto !important;
-    overflow: visible !important;
-  }
-
   .installment-contract-page {
+    page: installment-a4;
     min-height: 0;
     padding: 0;
     background: #fff;

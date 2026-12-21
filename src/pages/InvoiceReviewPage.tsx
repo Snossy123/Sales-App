@@ -22,7 +22,8 @@ import type { ContractProblemCaseType } from '../lib/contractCases'
 import { getUserDataScope, mergeInvoiceReviewListParams } from '../lib/dataScope'
 import { CONTRACT_KINDS, REVIEW_CONTRACT_KIND_OPTIONS } from '../lib/contractKinds'
 import { useAuthStore } from '../stores/authStore'
-import { downloadCsv, fetchAllPages } from '../lib/listExport'
+import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
+import { invoiceContractSummary } from '../lib/contractFields'
 import { maskPhone } from '../lib/pii'
 import { userHasPermission } from '../lib/access'
 
@@ -115,18 +116,20 @@ export function InvoiceReviewPage() {
             if (invoiceSearch.trim()) params['filter[search]'] = invoiceSearch.trim()
             if (branchFilter) params['filter[action_branch_id]'] = branchFilter
             if (contractKindFilter) params['filter[contract_kind]'] = contractKindFilter
+            if (!confirmCsvExport('قائمة مراجعة العقود')) return
             const rows = await fetchAllPages<SalesInvoice>('/sales-invoices', params)
             downloadCsv(
               `invoice-review-${new Date().toISOString().slice(0, 10)}.csv`,
-              ['رقم العقد', 'العميل', 'الهاتف', 'التاريخ', 'الإجمالي'],
+              ['رقم العقد', 'العميل', 'الهاتف', 'تاريخ العقد', 'إجمالي التعاقد (شامل التركيب)'],
               rows.map((row) => [
                 row.invoice_number ?? row.id,
                 row.customer?.name ?? '',
                 canViewFullPii ? (row.customer?.phone ?? '') : maskPhone(row.customer?.phone),
                 row.invoice_date ?? '',
-                row.total ?? '',
+                invoiceContractSummary(row).contractAmount,
               ]),
             )
+            void logClientAuditEvent({ event: 'csv_exported', resource: 'invoice_review', row_count: rows.length })
           }}
         >
           تصدير CSV

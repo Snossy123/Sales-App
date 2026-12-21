@@ -2,11 +2,37 @@ import type { AuthUser } from '../api/types'
 import { userHasPermission } from './access'
 
 export function canViewFullPii(user: AuthUser | null): boolean {
-  return (
-    userHasPermission(user, 'customers.view_sensitive')
-    || userHasPermission(user, 'customers.edit')
-    || userHasPermission(user, 'customers.manage')
-  )
+  return userHasPermission(user, 'customers.view_sensitive')
+}
+
+export function maskEmail(value: string | null | undefined): string {
+  const raw = (value ?? '').trim()
+  if (!raw) return '—'
+  if (!raw.includes('@')) return '••••'
+  const [local, domain] = raw.split('@', 2)
+  const visible = local.slice(0, Math.min(2, local.length))
+  return `${visible}•••@${domain}`
+}
+
+export function maskIdentifier(value: string | null | undefined): string {
+  const raw = (value ?? '').trim()
+  if (!raw) return '—'
+  if (raw.length <= 4) return '•'.repeat(raw.length)
+  return `${'•'.repeat(Math.max(2, raw.length - 4))}${raw.slice(-4)}`
+}
+
+export function displayEmail(value: string | null | undefined, canViewFull: boolean): string {
+  const raw = value?.trim() ?? ''
+  if (!raw) return '—'
+  if (canViewFull || raw.includes('•')) return raw
+  return maskEmail(raw)
+}
+
+export function displayIdentifier(value: string | null | undefined, canViewFull: boolean): string {
+  const raw = value?.trim() ?? ''
+  if (!raw) return '—'
+  if (canViewFull || raw.includes('•')) return raw
+  return maskIdentifier(raw)
 }
 
 export function maskNationalId(value: string | null | undefined): string {
