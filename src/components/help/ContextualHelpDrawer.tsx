@@ -238,7 +238,7 @@ export function ContextualHelpDrawer({
           style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}
         >
           <div className="flex min-w-0 items-center gap-sm">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-base font-black text-primary">
+            <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-base font-black text-primary sm:flex">
               {locale === 'ar' ? '؟' : '?'}
             </span>
             <div className="min-w-0">

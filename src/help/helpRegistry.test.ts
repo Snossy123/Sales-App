@@ -79,6 +79,10 @@ describe('GPS Contextual Help Registry, Parity & Strict Structure', () => {
       expect(en!.impactWarning.length, `${en!.id} EN missing impactWarning`).toBeGreaterThan(10)
       expect(ar.troubleshooting.length, `${ar.id} AR missing troubleshooting`).toBeGreaterThan(0)
       expect(en!.troubleshooting.length, `${en!.id} EN missing troubleshooting`).toBeGreaterThan(0)
+      for (const item of [...ar.troubleshooting, ...en!.troubleshooting]) {
+        expect(item.issue.includes('**'), `stray ** in issue of ${ar.id}: ${item.issue}`).toBe(false)
+        expect(item.solution.startsWith('**'), `stray leading ** in solution of ${ar.id}: ${item.solution}`).toBe(false)
+      }
     }
   })
 

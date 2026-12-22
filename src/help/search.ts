@@ -34,7 +34,8 @@ const COLLOQUIAL_FILLERS = new Set([
  * Every term is stored in normalized form (no diacritics, unified alef/ya/taa-marbuta).
  */
 const SYNONYM_GROUPS: string[][] = [
-  ['تحصيل', 'احصل', 'حصل', 'سداد', 'اسدد', 'دفع', 'ادفع', 'collect', 'collection', 'payment', 'pay'],
+  ['تحصيل', 'احصل', 'حصل', 'collect', 'collection'],
+  ['سداد', 'اسدد', 'دفع', 'ادفع', 'payment', 'pay'],
   ['قسط', 'اقساط', 'تقسيط', 'installment', 'installments', 'emi'],
   ['متاخر', 'متاخرات', 'تاخير', 'تأخر', 'مستحق', 'overdue', 'late', 'due'],
   ['غرامه', 'غرامة', 'فوايد', 'اعفاء', 'late fee', 'penalty', 'waive', 'waiver'],

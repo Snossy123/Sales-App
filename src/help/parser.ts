@@ -132,7 +132,12 @@ function parseTroubleshooting(errorsMarkdown: string): {
     const bullet = /^\s*[-*]\s+(.+)$/.exec(line)?.[1]?.trim()
     if (!bullet) continue
     errors.push(bullet)
-    const boldSplit = /^\*\*(.+?)\*\*\s*[:—–-]\s*(.+)$/.exec(bullet)
+    const boldColonSplit = /^\*\*(.+?):\*\*\s*(.+)$/.exec(bullet)
+    const boldQuestionSplit = /^\*\*(.+?[؟?])\*\*\s+(.+)$/.exec(bullet)
+    const boldSplit =
+      boldColonSplit ??
+      boldQuestionSplit ??
+      /^\*\*(.+?)\*\*\s*[:—–-]\s*(.+)$/.exec(bullet)
     if (boldSplit) {
       troubleshooting.push({
         issue: boldSplit[1].trim(),
@@ -143,7 +148,7 @@ function parseTroubleshooting(errorsMarkdown: string): {
       if (colonIdx > 0) {
         troubleshooting.push({
           issue: bullet.slice(0, colonIdx).replace(/\*\*/g, '').trim(),
-          solution: bullet.slice(colonIdx + 1).trim(),
+          solution: bullet.slice(colonIdx + 1).replace(/^\*\*\s*/, '').trim(),
         })
       } else {
         troubleshooting.push({ issue: bullet, solution: '' })
