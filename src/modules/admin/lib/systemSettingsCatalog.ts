@@ -23,6 +23,7 @@ export const DEFAULT_GENERAL: GeneralSettings = {
   date_format: 'Y/m/d',
   time_format: '12h',
   fiscal_year_start_month: 1,
+  contextual_help_enabled: true,
 }
 
 export const DEFAULT_SALES: SalesSettings = {

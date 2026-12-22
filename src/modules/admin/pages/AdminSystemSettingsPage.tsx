@@ -485,6 +485,25 @@ export function AdminSystemSettingsPage() {
                       </select>
                     </SettingsField>
                   </div>
+                  <div className="mt-md">
+                    <label className={settingsToggleClass}>
+                      <input
+                        type="checkbox"
+                        checked={form.general.contextual_help_enabled !== false}
+                        onChange={(e) =>
+                          patchGeneral({ contextual_help_enabled: e.target.checked })
+                        }
+                      />
+                      <div>
+                        <span className="block text-sm font-bold text-on-surface">
+                          تفعيل المساعدة السياقية (زر ؟)
+                        </span>
+                        <span className="block text-xs text-on-surface-variant">
+                          إظهار زر المساعدة الثابت لشرح الصفحة الحالية دون الخروج من العمل (مساعدة فقط، لا يؤثر على البيانات).
+                        </span>
+                      </div>
+                    </label>
+                  </div>
                 </SettingsSectionCard>
               )}
 

@@ -2733,6 +2733,7 @@ export interface GeneralSettings {
   date_format?: string
   time_format?: '12h' | '24h'
   fiscal_year_start_month?: number
+  contextual_help_enabled?: boolean
 }
 
 export interface SalesSettings {

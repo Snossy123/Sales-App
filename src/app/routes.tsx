@@ -140,6 +140,7 @@ import { PortalInvoicesPage } from '../modules/crm/portal/PortalInvoicesPage'
 import { PortalLedgerPage } from '../modules/crm/portal/PortalLedgerPage'
 import { PortalOrderRequestsPage } from '../modules/crm/portal/PortalOrderRequestsPage'
 import { usePortalAuthStore } from '../stores/portalAuthStore'
+import { ContextualHelpProvider } from '../components/help/ContextualHelpProvider'
 
 /** Legacy employee report URL → unified owner performance page */
 function RedirectEmployeeReportToOwner() {
@@ -164,7 +165,11 @@ function ProtectedRoute() {
   if (user?.must_change_password && location.pathname !== '/change-password') {
     return <Navigate to="/change-password" replace />
   }
-  return <Outlet />
+  return (
+    <ContextualHelpProvider>
+      <Outlet />
+    </ContextualHelpProvider>
+  )
 }
 
 function RoleRoute() {
