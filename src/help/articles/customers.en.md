@@ -2,28 +2,39 @@
 id: customers
 locale: en
 section: customers
-routes: ["/customers", "/customers/add", "/customers/:id", "/customers/:id/edit"]
+routes: ["/customers", "/customers/add", "/customers/:id/edit"]
 roles: [super_admin, admin, sales, collector]
-permissions: [customers.manage, customers.view, customers.add, customers.edit]
+permissions: [customers.view, customers.manage, customers.add, customers.edit]
+permissionMode: any
 modules: []
 flags: []
-title: "Customers & Public Profile"
-summary: "Create and edit customers, understand PII masking, track devices/rewards/contracts, and share read-only profile links."
-related: [distributors, pos-contract, global-search]
+keywords: ["customers", "add customer", "edit customer", "masked", "pii", "عملاء", "زبون"]
+title: "Customers List, Add & Edit"
+summary: "Search, add, and update customers while respecting data-masking privacy rules."
+related: [customer-detail, distributors, pos-contract, global-search]
 updatedAt: "2026-12-22"
 ---
 
 ## Goal
-Maintain a unified customer record spanning devices, contracts, installments, referral rewards, and secure read-only sharing.
+Keep customer records clean and duplicate-free while protecting sensitive contact details based on role permissions.
+
+## Before You Start
+- Search first to avoid creating duplicate customer records.
+- Customer lists follow organization/administration scope and do not change when switching the header working branch.
 
 ## Steps
-1. Open **Customers** (`/customers`) and search by name, phone, or code (scoped to organization or administration, independent of the header working branch).
-2. Add new records at `/customers/add` and verify contact details to prevent duplicates.
-3. Open a **Customer Profile** (`/customers/:id`) to view devices, contracts, installments, reward balance, coupons, and gifts (with **Mark Delivered** when permitted).
-4. Share the stable **Public Profile Link** so customers can check progress and recent payments (national ID masked except last 4 digits).
-5. Use **Export CSV** to export the filtered list.
+1. Open **Customers**, search by name/phone/code, or export CSV.
+2. Open Add Customer to register required details (use generic placeholders during training).
+3. Open Edit on an existing customer to update fields and save.
+4. Click any customer name to view all 10 tabs inside **Customer Profile**.
+
+## Result & How to Verify
+New or updated customers appear immediately in the Customers list and POS customer picker.
+
+## Financial/Stock Impact & Rollback
+Customer edits move no money or stock. Deletion guards prevent deleting any customer with confirmed contracts.
 
 ## Common Errors and Solutions
-- **Phone, national ID, or address is masked:** PII is masked (last 4 of national ID, last 3 of phone, hidden address) unless you hold `customers.view_sensitive`, `customers.edit`, or `customers.manage`.
-- **Cannot delete customer:** The deletion guard blocks deleting customers with confirmed contracts.
-- **Public profile link failed to load:** Check network connectivity and customer view permission; an inline error is shown on fetch failure.
+- **Phone, national ID, or address masked:** Cause: privacy protection masks PII (last 4 of national ID, last 3 of phone, hidden address) without sensitive-view permission; Fix: coordinate with an authorized user when verification is required.
+- **Cannot delete customer:** Cause: active/confirmed contracts exist; Fix: customers with contract history cannot be deleted.
+- **List unchanged after switching branch:** Cause: customer scope is org/administration, not branch; Fix: use search filters.

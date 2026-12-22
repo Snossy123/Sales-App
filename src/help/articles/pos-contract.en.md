@@ -2,31 +2,42 @@
 id: pos-contract
 locale: en
 section: sales
-routes: ["/pos", "/pos/services", "/pos/flow"]
+routes: ["/pos"]
 roles: [super_admin, admin, sales]
-permissions: [sales.pos.new, sales.pos.services, sales.pos.accessories, sales.pos]
+permissions: [sales.pos.new, sales.pos]
+permissionMode: any
 modules: []
 flags: []
-title: "POS & Contract Creation"
-summary: "Create new GPS contracts, subscription renewals, service contracts, SIM programming, or cash/installment sales."
-related: [invoice-review, ownership-transfer, subscription-renewal, inventory-serial, printing-contracts]
+keywords: ["new contract", "checkout", "sell device", "serial", "down payment", "pos", "بيع", "تعاقد جديد"]
+title: "POS — New GPS Contract"
+summary: "Create a new GPS device contract (cash or installment), renewal, or ownership transfer with serial and schedule validation."
+related: [pos-services, invoice-review, ownership-transfer, subscription-renewal, inventory-branch]
 updatedAt: "2026-12-22"
 ---
 
 ## Goal
-Create accurate device, renewal, or service contracts with real-time validation for serials, SIM numbers, down payments, and installment schedules.
+Create an accurate GPS contract on the first try with strict checks on serials, SIM numbers, down payments, and installment due dates.
+
+## Before You Start
+- Confirm the active **Working Branch** in the header (units deduct from this branch warehouse).
+- Verify an available GPS unit exists in branch stock and prepare customer, serial, SIM, and username details (generic placeholders only in training).
 
 ## Steps
-1. Verify your active **Working Branch** in the header, then select (or add) the customer and optional distributor/sales rep.
-2. Add line items (inventory device, subscription renewal, service, or ownership transfer).
-3. For a new device contract, enter the **Serial**, **SIM number**, **Username**, vehicle type, and plate or chassis number (use generic examples when testing).
-4. On **Service Contracts** (`/pos/services`), selecting **Programming** requires choosing the customer's device and entering a **New SIM** different from the current SIM so both appear on the receipt.
-5. Choose cash or installment payment: enter the down payment and installment count within `max_installment_months`; monthly due dates follow end-of-month no-overflow rules.
-6. Apply any eligible active coupon for matching renewals or services, review totals, and confirm checkout.
-7. Clicking **Clear Data** asks for confirmation before clearing the form; saved drafts remain accessible from the banner/shortcut.
+1. Select or create the customer and optional distributor/sales rep.
+2. Add items (new device, renewal, or ownership transfer); for transfers check the **مراجعة واعتماد نقل الملكية** step.
+3. Enter **Serial**, **SIM**, **Username**, vehicle type, and plate or chassis number.
+4. For renewing a legacy device missing from the system, click **Register device not in system** and enter serial, physical serial, SIM, and username once.
+5. Choose cash or installment, enter down payment and installment count within the max allowed months, and pick the payment method (plus transfer account if applicable).
+6. Review totals and monthly due dates (no end-of-month overflow), then confirm; **Clear Data** asks for confirmation before clearing the draft.
+
+## Result & How to Verify
+A new contract number is created and stock decreases by one unit. Confirm it appears in **Contract Review Queue** (as Pending Review when enabled) or open Contract Detail to verify schedule and print.
+
+## Financial/Stock Impact & Rollback
+Confirming **immediately deducts stock**, records down payment/cash vouchers, credits distributor commissions, opens an installation task, and posts accounting entries. Before approval, roll back via **Reject Contract**; after approval, reversal requires **Delete Contract & Reverse Transactions** with explicit delete permission and reason.
 
 ## Common Errors and Solutions
-- **"Serial number is used in another contract":** That serial or SIM belongs to an active confirmed contract. Check existing contracts or reject/cancel the conflicting contract first.
-- **Invalid down payment or installment amount:** Negative down payments, zero/negative installments, down payments ≥ net device price, or counts above the configured limit are blocked.
-- **Device missing during renewal:** Use **Register device not in system**, enter serial, physical serial, SIM, and username once, then finish the renewal.
-- **Contract stays pending after save:** When review is enabled, device contracts enter **Pending Review** and may require installation completion before approval.
+- **"Serial number is used in another contract":** Cause: serial or SIM is bound to an active confirmed contract; Fix: reject/cancel the conflicting contract or verify the serial.
+- **Down payment or installment rejected:** Cause: negative value, down payment ≥ net device price, or months above max limit; Fix: adjust values within allowed bounds.
+- **Incomplete draft banner shows up:** Cause: saved POS draft exists; Fix: resume it or click **Clear Data**.
+- **Contract cannot be approved immediately:** Cause: installation task must finish first; Fix: complete installation via Support Tasks.

@@ -5,25 +5,34 @@ section: inventory
 routes: ["/inventory/movements", "/inventory/movements/new", "/inventory/movements/:id"]
 roles: [super_admin, admin, sales]
 permissions: [device_movements.view, device_movements.create, device_movements.confirm, device_movements.reject, device_movements.cancel, device_movements.transfer_quantity, device_movements.transfer_branch]
+permissionMode: any
 modules: []
 flags: []
-title: "Device Movements, Custody & Maintenance"
-summary: "Transfer devices between warehouses/branches with recipient confirmation and track custody/maintenance vouchers."
-related: [inventory-serial, installation-support, contract-problems]
+keywords: ["device movements", "transfer", "confirm receipt", "reject movement", "حركات الاجهزه"]
+title: "Device Movements"
+summary: "Initiate DM- transfers between staff/branches requiring recipient confirmation, rejection, or sender cancellation."
+related: [inventory-branch, inventory-gps, contract-problems]
 updatedAt: "2026-12-22"
 ---
 
 ## Goal
-Keep an auditable chain of custody for every device moved between staff, branches, or maintenance benches.
+Preserve an auditable chain of custody whenever devices move between warehouses or staff members.
+
+## Before You Start
+- Pick a recipient different from yourself and confirm units are not already in transit.
 
 ## Steps
-1. Open **Device Movements** (`/inventory/movements`) to monitor pending, confirmed, rejected, and cancelled transfers.
-2. Start a transfer at `/inventory/movements/new`, selecting source warehouse, destination, recipient, and units (creates `DM-` voucher; units enter `in_transfer`).
-3. The **recipient** opens `/inventory/movements/:id` to **Confirm Receipt** or **Reject** with a reason.
-4. Senders can cancel pending movements to return units to their original warehouse state.
-5. Custody and maintenance workflows issue `CV-` vouchers and retain full visit history per device.
+1. Open **Device Movements** to review pending, confirmed, rejected, and cancelled vouchers.
+2. Create a new movement selecting source warehouse, destination, recipient, and units (creates `DM-`).
+3. The **recipient** opens the movement detail page to **Confirm Receipt** or **Reject** with a reason.
+4. Senders can cancel pending movements to return units immediately to the source warehouse.
+
+## Result & How to Verify
+Confirmed movements transfer units into the destination warehouse; rejected/cancelled movements restore source availability immediately.
+
+## Financial/Stock Impact & Rollback
+**Units stay locked as in-transfer while pending** and cannot be sold. Roll back pending items via Cancel (sender) or Reject (recipient).
 
 ## Common Errors and Solutions
-- **Cannot initiate movement to yourself (422):** Choose a different recipient user.
-- **Unit unavailable for sale:** Check whether it is locked in a pending `in_transfer` movement.
-- **Manual custody issue blocked:** Manual custody issuing requires an active receive voucher first.
+- **Cannot transfer to yourself:** Cause: sender equals recipient; Fix: select another staff user.
+- **Unit missing from POS stock:** Cause: locked in a pending movement; Fix: confirm receipt or cancel the movement.

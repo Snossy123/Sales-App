@@ -3,6 +3,7 @@ import type { HelpRouteDefinition } from './types'
 /**
  * Canonical authenticated staff routes mirrored from `src/app/routes.tsx`.
  * Customer portal routes (`/portal*`) are intentionally excluded from staff `?` scope.
+ * Route `tabs` mirror real `role="tablist"` / `?tab=` views in the UI so tests catch undocumented tabs.
  */
 export const STAFF_ROUTES_CATALOG: HelpRouteDefinition[] = [
   { pattern: '/change-password', section: 'system', labelAr: 'تغيير كلمة المرور', labelEn: 'Change Password' },
@@ -33,7 +34,18 @@ export const STAFF_ROUTES_CATALOG: HelpRouteDefinition[] = [
   { pattern: '/pos', section: 'sales', labelAr: 'نقطة البيع وتعاقد جديد', labelEn: 'POS New Contract' },
   { pattern: '/pos/services', section: 'sales', labelAr: 'تعاقد خدمات', labelEn: 'Service Contract POS' },
   { pattern: '/pos/flow', section: 'sales', labelAr: 'تعاقد تجريبي', labelEn: 'POS Flow' },
-  { pattern: '/pricing/catalog', section: 'sales', labelAr: 'دليل الأسعار', labelEn: 'Pricing Catalog' },
+  {
+    pattern: '/pricing/catalog',
+    section: 'sales',
+    labelAr: 'دليل الأسعار',
+    labelEn: 'Pricing Catalog',
+    tabs: [
+      { id: 'all', labelAr: 'الكل', labelEn: 'All' },
+      { id: 'devices', labelAr: 'الأجهزة', labelEn: 'Devices' },
+      { id: 'services', labelAr: 'الخدمات', labelEn: 'Services' },
+      { id: 'accessories', labelAr: 'الإكسسوارات', labelEn: 'Accessories' },
+    ],
+  },
   { pattern: '/pricing/promotions', section: 'sales', labelAr: 'العروض الترويجية', labelEn: 'Promotions' },
   { pattern: '/sales/accessories', section: 'sales', labelAr: 'بيع إكسسوارات', labelEn: 'Accessory Sales' },
   { pattern: '/sales/maintenance', section: 'sales', labelAr: 'خدمات الصيانة', labelEn: 'Maintenance Services' },
@@ -51,7 +63,24 @@ export const STAFF_ROUTES_CATALOG: HelpRouteDefinition[] = [
   { pattern: '/customers', section: 'customers', labelAr: 'العملاء', labelEn: 'Customers' },
   { pattern: '/customers/add', section: 'customers', labelAr: 'إضافة عميل', labelEn: 'Add Customer' },
   { pattern: '/customers/:id/edit', section: 'customers', labelAr: 'تعديل عميل', labelEn: 'Edit Customer' },
-  { pattern: '/customers/:id', section: 'customers', labelAr: 'ملف العميل', labelEn: 'Customer Detail' },
+  {
+    pattern: '/customers/:id',
+    section: 'customers',
+    labelAr: 'ملف العميل',
+    labelEn: 'Customer Detail',
+    tabs: [
+      { id: 'profile', labelAr: 'البيانات', labelEn: 'Profile' },
+      { id: 'calls', labelAr: 'المكالمات', labelEn: 'Calls' },
+      { id: 'contracts', labelAr: 'العقود', labelEn: 'Contracts' },
+      { id: 'payments', labelAr: 'المدفوعات', labelEn: 'Payments' },
+      { id: 'installations', labelAr: 'التركيبات', labelEn: 'Installations' },
+      { id: 'complaints', labelAr: 'الشكاوى', labelEn: 'Complaints' },
+      { id: 'warranty', labelAr: 'الضمان', labelEn: 'Warranty' },
+      { id: 'referrals', labelAr: 'الترشيحات', labelEn: 'Referrals' },
+      { id: 'evaluations', labelAr: 'التقييم', labelEn: 'Evaluations' },
+      { id: 'attachments', labelAr: 'الملفات', labelEn: 'Attachments' },
+    ],
+  },
   { pattern: '/invoices/review', section: 'review', labelAr: 'مراجعة التعاقدات', labelEn: 'Invoice Review Queue' },
   { pattern: '/invoices/review/:id', section: 'review', labelAr: 'تفاصيل مراجعة تعاقد', labelEn: 'Invoice Review Detail' },
   { pattern: '/review/collections', section: 'review', labelAr: 'مراجعة التحصيلات', labelEn: 'Review Collections' },
@@ -74,7 +103,20 @@ export const STAFF_ROUTES_CATALOG: HelpRouteDefinition[] = [
   { pattern: '/invoices/:id/service-contract', section: 'printing', labelAr: 'طباعة بيان فك وتركيب', labelEn: 'Service Contract Print' },
   { pattern: '/invoices/:id/warranty-card', section: 'printing', labelAr: 'طباعة كارت الضمان', labelEn: 'Warranty Card Print' },
   { pattern: '/invoices/:id', section: 'contracts', labelAr: 'تفاصيل الفاتورة/العقد', labelEn: 'Invoice Detail' },
-  { pattern: '/contracts/:id', section: 'contracts', labelAr: 'تفاصيل العقد', labelEn: 'Contract Detail' },
+  {
+    pattern: '/contracts/:id',
+    section: 'contracts',
+    labelAr: 'تفاصيل العقد',
+    labelEn: 'Contract Detail',
+    tabs: [
+      { id: 'details', labelAr: 'التفاصيل', labelEn: 'Details' },
+      { id: 'warranty', labelAr: 'كارت الضمان', labelEn: 'Warranty' },
+      { id: 'problems', labelAr: 'مشاكل الجهاز', labelEn: 'Problems' },
+      { id: 'installments', labelAr: 'الأقساط', labelEn: 'Installments' },
+      { id: 'payments', labelAr: 'سجل المدفوعات', labelEn: 'Payments' },
+      { id: 'follow_up', labelAr: 'متابعة التحصيل', labelEn: 'Follow-up' },
+    ],
+  },
   { pattern: '/problems', section: 'contracts', labelAr: 'مشاكل العقود (استبدال/مرتجع/إلغاء)', labelEn: 'Contract Cases' },
   { pattern: '/invoices', section: 'contracts', labelAr: 'كل التعاقدات', labelEn: 'All Contracts' },
   { pattern: '/installments', section: 'installments', labelAr: 'تحصيل الأقساط', labelEn: 'Installment Collection' },
@@ -119,7 +161,20 @@ export const STAFF_ROUTES_CATALOG: HelpRouteDefinition[] = [
   { pattern: '/admin/trash', section: 'admin', labelAr: 'سلة المهملات', labelEn: 'Trash' },
   { pattern: '/admin/faq', section: 'admin', labelAr: 'إدارة الأسئلة الشائعة', labelEn: 'FAQ Management' },
   { pattern: '/admin/feedback', section: 'admin', labelAr: 'ملاحظات المستخدمين', labelEn: 'Admin Feedback' },
-  { pattern: '/admin/settings', section: 'admin', labelAr: 'إعدادات النظام', labelEn: 'System Settings' },
+  {
+    pattern: '/admin/settings',
+    section: 'admin',
+    labelAr: 'إعدادات النظام',
+    labelEn: 'System Settings',
+    tabs: [
+      { id: 'branding', labelAr: 'الهوية والعلامة', labelEn: 'Branding' },
+      { id: 'regional', labelAr: 'الإقليم والتنسيق', labelEn: 'Regional' },
+      { id: 'sales', labelAr: 'المبيعات والتقسيط', labelEn: 'Sales & Installments' },
+      { id: 'messaging', labelAr: 'رسائل واتساب', labelEn: 'WhatsApp Messaging' },
+      { id: 'security', labelAr: 'الأمان والجلسات', labelEn: 'Security' },
+      { id: 'modules', labelAr: 'الوحدات', labelEn: 'Modules' },
+    ],
+  },
   { pattern: '/crm', section: 'crm', labelAr: 'تحويل CRM', labelEn: 'CRM Redirect', redirect: true },
   { pattern: '/crm/ceo', section: 'dashboard', labelAr: 'لوحة CEO', labelEn: 'CEO Dashboard' },
   { pattern: '/crm/referrals', section: 'crm', labelAr: 'الترشيحات (Kanban)', labelEn: 'Referrals Pipeline' },

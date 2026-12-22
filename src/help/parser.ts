@@ -5,6 +5,7 @@ import type {
   HelpArticleTroubleshootingItem,
   HelpFlagKey,
   HelpLocale,
+  HelpPermissionMode,
   HelpSectionKey,
 } from './types'
 
@@ -121,54 +122,10 @@ function asList(value: string | string[] | undefined): string[] {
   return []
 }
 
-function extractSections(body: string): {
-  goal: string
-  stepsMarkdown: string
-  errorsMarkdown: string
-  steps: string[]
+function parseTroubleshooting(errorsMarkdown: string): {
   errors: string[]
   troubleshooting: HelpArticleTroubleshootingItem[]
 } {
-  const sections: Record<string, string[]> = {
-    goal: [],
-    steps: [],
-    errors: [],
-    other: [],
-  }
-
-  let bucket: keyof typeof sections = 'other'
-  for (const line of body.split('\n')) {
-    const headingMatch = /^##\s+(.+)$/.exec(line.trim())
-    if (headingMatch) {
-      const title = headingMatch[1].trim().toLowerCase()
-      if (title.includes('الهدف') || title.includes('goal') || title.includes('purpose')) {
-        bucket = 'goal'
-      } else if (title.includes('الخطوات') || title.includes('steps') || title.includes('workflow')) {
-        bucket = 'steps'
-      } else if (
-        title.includes('أخطاء') ||
-        title.includes('الأخطاء') ||
-        title.includes('common errors') ||
-        title.includes('troubleshoot')
-      ) {
-        bucket = 'errors'
-      } else {
-        bucket = 'other'
-      }
-      continue
-    }
-    sections[bucket].push(line)
-  }
-
-  const goal = sections.goal.join('\n').trim()
-  const stepsMarkdown = sections.steps.join('\n').trim()
-  const errorsMarkdown = sections.errors.join('\n').trim()
-
-  const steps = stepsMarkdown
-    .split('\n')
-    .map((line) => /^\s*\d+\.\s+(.+)$/.exec(line)?.[1]?.trim() ?? '')
-    .filter(Boolean)
-
   const troubleshooting: HelpArticleTroubleshootingItem[] = []
   const errors: string[] = []
   for (const line of errorsMarkdown.split('\n')) {
@@ -193,10 +150,96 @@ function extractSections(body: string): {
       }
     }
   }
+  return { errors, troubleshooting }
+}
+
+export function extractHelpSections(body: string): {
+  goal: string
+  beforeStart: string
+  stepsMarkdown: string
+  verify: string
+  impactWarning: string
+  errorsMarkdown: string
+  steps: string[]
+  errors: string[]
+  troubleshooting: HelpArticleTroubleshootingItem[]
+} {
+  const sections: Record<string, string[]> = {
+    goal: [],
+    beforeStart: [],
+    steps: [],
+    verify: [],
+    impactWarning: [],
+    errors: [],
+    other: [],
+  }
+
+  let bucket: keyof typeof sections = 'other'
+  for (const line of body.split('\n')) {
+    const headingMatch = /^##\s+(.+)$/.exec(line.trim())
+    if (headingMatch) {
+      const title = headingMatch[1].trim().toLowerCase()
+      if (title.includes('الهدف') || title.includes('goal') || title.includes('purpose')) {
+        bucket = 'goal'
+      } else if (
+        title.includes('قبل ما تبدأ') ||
+        title.includes('قبل البدء') ||
+        title.includes('before you start') ||
+        title.includes('prerequisites')
+      ) {
+        bucket = 'beforeStart'
+      } else if (title.includes('الخطوات') || title.includes('steps') || title.includes('workflow')) {
+        bucket = 'steps'
+      } else if (
+        title.includes('النتيجة') ||
+        title.includes('كيف تتحقق') ||
+        title.includes('result') ||
+        title.includes('verify')
+      ) {
+        bucket = 'verify'
+      } else if (
+        title.includes('الأثر') ||
+        title.includes('تحذير') ||
+        title.includes('تنبيه') ||
+        title.includes('impact') ||
+        title.includes('rollback')
+      ) {
+        bucket = 'impactWarning'
+      } else if (
+        title.includes('أخطاء') ||
+        title.includes('الأخطاء') ||
+        title.includes('common errors') ||
+        title.includes('troubleshoot')
+      ) {
+        bucket = 'errors'
+      } else {
+        bucket = 'other'
+      }
+      continue
+    }
+    sections[bucket].push(line)
+  }
+
+  const goal = sections.goal.join('\n').trim()
+  const beforeStart = sections.beforeStart.join('\n').trim()
+  const stepsMarkdown = sections.steps.join('\n').trim()
+  const verify = sections.verify.join('\n').trim()
+  const impactWarning = sections.impactWarning.join('\n').trim()
+  const errorsMarkdown = sections.errors.join('\n').trim()
+
+  const steps = stepsMarkdown
+    .split('\n')
+    .map((line) => /^\s*\d+\.\s+(.+)$/.exec(line)?.[1]?.trim() ?? '')
+    .filter(Boolean)
+
+  const { errors, troubleshooting } = parseTroubleshooting(errorsMarkdown)
 
   return {
     goal,
+    beforeStart,
     stepsMarkdown,
+    verify,
+    impactWarning,
     errorsMarkdown,
     steps,
     errors,
@@ -225,16 +268,19 @@ export function parseHelpArticle(source: string, sourcePath = ''): HelpArticle {
   const routes = asList(meta.routes)
   const roles = asList(meta.roles) as DemoRole[]
   const permissions = asList(meta.permissions)
+  const rawMode = asString(meta.permissionMode || meta.permission_mode, 'all')
+  const permissionMode: HelpPermissionMode = rawMode === 'any' ? 'any' : 'all'
   const modules = asList(meta.modules).filter((m): m is OptionalModuleKey =>
     VALID_MODULES.has(m as OptionalModuleKey),
   )
-  const flags = asList(meta.flags).filter((f): f is HelpFlagKey =>
-    VALID_FLAGS.has(f as HelpFlagKey),
+  // Keep raw flags so runtime can fail-closed on unknown flags rather than silently dropping them.
+  const rawFlags = asList(meta.flags)
+  const flags = rawFlags.map((flag) =>
+    VALID_FLAGS.has(flag as HelpFlagKey) ? (flag as HelpFlagKey) : (flag as HelpFlagKey),
   )
+  const keywords = asList(meta.keywords).concat(asList(meta.aliases))
   const related = asList(meta.related)
-  const parsedSections = extractSections(body)
-  const steps = parsedSections.steps.length > 0 ? parsedSections.steps : asList(meta.steps)
-  const errors = parsedSections.errors.length > 0 ? parsedSections.errors : asList(meta.errors)
+  const parsedSections = extractHelpSections(body)
 
   return {
     id,
@@ -243,15 +289,20 @@ export function parseHelpArticle(source: string, sourcePath = ''): HelpArticle {
     routes,
     roles,
     permissions,
+    permissionMode,
     modules,
     flags,
+    keywords: Array.from(new Set(keywords)),
     title,
     summary,
-    steps,
-    errors,
+    steps: parsedSections.steps,
+    errors: parsedSections.errors,
     related,
     updatedAt,
-    goal: parsedSections.goal || summary,
+    goal: parsedSections.goal,
+    beforeStart: parsedSections.beforeStart,
+    verify: parsedSections.verify,
+    impactWarning: parsedSections.impactWarning,
     bodyMarkdown: body,
     stepsMarkdown: parsedSections.stepsMarkdown,
     errorsMarkdown: parsedSections.errorsMarkdown,
@@ -259,3 +310,5 @@ export function parseHelpArticle(source: string, sourcePath = ''): HelpArticle {
     sourcePath,
   }
 }
+
+export const KNOWN_HELP_FLAGS: ReadonlySet<string> = VALID_FLAGS

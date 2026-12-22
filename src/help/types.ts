@@ -30,6 +30,8 @@ export type HelpFlagKey =
   | 'require_invoice_review'
   | 'enable_installation_fee'
 
+export type HelpPermissionMode = 'all' | 'any'
+
 export interface HelpArticleTroubleshootingItem {
   issue: string
   solution: string
@@ -42,8 +44,11 @@ export interface HelpArticleMeta {
   routes: string[]
   roles: DemoRole[]
   permissions: string[]
+  permissionMode: HelpPermissionMode
   modules: OptionalModuleKey[]
   flags: HelpFlagKey[]
+  /** Colloquial phrases, synonyms, and bilingual terms for forgiving instant search. */
+  keywords: string[]
   title: string
   summary: string
   steps: string[]
@@ -54,6 +59,9 @@ export interface HelpArticleMeta {
 
 export interface HelpArticle extends HelpArticleMeta {
   goal: string
+  beforeStart: string
+  verify: string
+  impactWarning: string
   bodyMarkdown: string
   stepsMarkdown: string
   errorsMarkdown: string
@@ -67,6 +75,12 @@ export interface HelpAccessContext extends CrmPageVisibilityContext {
   featureFlags?: Partial<Record<HelpFlagKey, boolean | null | undefined>>
 }
 
+export interface HelpRouteTabDefinition {
+  id: string
+  labelAr: string
+  labelEn: string
+}
+
 export interface HelpRouteDefinition {
   pattern: string
   section: HelpSectionKey
@@ -74,6 +88,7 @@ export interface HelpRouteDefinition {
   labelEn: string
   redirect?: boolean
   excluded?: boolean
+  tabs?: HelpRouteTabDefinition[]
 }
 
 export interface HelpRouteMatch {
@@ -90,6 +105,8 @@ export interface HelpCoverageEntry {
   coveredAr: boolean
   coveredEn: boolean
   articleIds: string[]
+  missingTabsAr: string[]
+  missingTabsEn: string[]
 }
 
 export interface HelpCoverageReport {
@@ -99,6 +116,7 @@ export interface HelpCoverageReport {
   coveredEnCount: number
   missingAr: HelpCoverageEntry[]
   missingEn: HelpCoverageEntry[]
+  missingTabs: HelpCoverageEntry[]
   excludedRoutes: Array<{ pattern: string; reason: string }>
 }
 

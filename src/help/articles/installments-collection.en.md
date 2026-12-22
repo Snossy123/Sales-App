@@ -2,31 +2,51 @@
 id: installments-collection
 locale: en
 section: installments
-routes: ["/installments", "/installments/assignments", "/call-center/collections", "/admin/collection-accounts"]
-roles: [super_admin, admin, collector, call_center]
-permissions: [installments.view, installments.assign, external_collections.collect, collection_accounts.manage, collection_accounts.view]
+routes: ["/installments"]
+roles: [super_admin, admin, collector]
+permissions: [installments.view]
+permissionMode: all
 modules: []
 flags: []
-title: "Installments, Collection, Settlement & Late Fees"
-summary: "Collect installments, assign collectors, understand allocation priority, manage settlements/reconciliation, waive late fees, and monitor transfer limits."
-related: [payments-reversal, printing-receipt, contract-problems, contracts-list-detail]
+keywords: ["collect", "installment", "overdue", "late fee", "reconcile", "settlement", "waive", "تحصيل", "قسط", "متاخر"]
+title: "Installment Collection & Overdue Queue"
+summary: "Collect installments following strict allocation priority (distributor balance then cash, principal then late fee)."
+related: [payments-reversal, printing-receipt, contract-detail]
 updatedAt: "2026-12-22"
 ---
 
 ## Goal
-Collect installments atomically with strict allocation rules, grace periods, settlement holds, and capped transfer accounts.
+Collect installment payments accurately with automatic allocation, grace-period handling, and clear overdue follow-up tracking.
+
+## Before You Start
+- Confirm your active **Working Branch** and have the transfer reference/account ready for wallet/InstaPay/bank payments.
+- Suspended contracts must be resumed before collecting.
 
 ## Steps
-1. Open **Installment Collection** (`/installments`) and filter by tier (`overdue`, `due_soon`, `upcoming`), customer, or branch.
-2. Enter the amount and payment method (cash, wallet, InstaPay, transfer); allocation consumes **distributor commission balance first**, then cash/transfer — and inside each installment applies **principal before late fees**.
-3. When **Apply excess to following** is enabled, overpayments cascade to upcoming unpaid installments in sequence order.
-4. Set a **follow-up reminder date** (`> today`) if overdue items remain, then click **Print Receipt** after confirmation.
-5. **Reconciliation & late-fee waivers:** Users with `installments.reconcile` can open/close settlement holds with mandatory notes (and waive fees on close if enabled). Users with `installments.waive_late_fee` can zero overdue days/fees with a reason.
-6. Use **Collection Assignments** (`/installments/assignments`), **External Collections** (`/call-center/collections`), and **Collection Accounts** (`/admin/collection-accounts`) to manage workload and monthly caps.
+1. Filter by tier (Overdue, Due Soon, Upcoming) or search by customer or contract number.
+2. Click **تحصيل** next to an installment to open **تحصيل قسط** and check remaining balance, overdue days, and late fees.
+3. Enter the amount and payment method; allocation uses **distributor balance first** then cash/transfer, and **principal before late fee**.
+4. Click **تأكيد التحصيل** (or **تأكيد التحصيل مع التوزيع** when cascading overpayments), and confirm **الموافقة والتحصيل** if prompted.
+5. Set a follow-up reminder (`> today`) inside **متابعة التحصيل** if overdue items remain.
+6. After **تم التحصيل بنجاح**, print the receipt for the customer.
+
+<!-- requires: installments.reconcile -->
+7. **Reconciliation / Settlement (authorized users only):** Click **تصالح** with mandatory notes to pause collection. When complete, click **إغلاق التصالح** (or **إغلاق التصالح وإعفاء الغرامة** if enabled).
+<!-- /requires -->
+
+<!-- requires: installments.waive_late_fee -->
+8. **Late-fee waiver (authorized users only):** Zero overdue days and waive accrued late fees with a mandatory audit reason.
+<!-- /requires -->
+
+## Result & How to Verify
+**تم التحصيل بنجاح** appears, remaining balance drops immediately, and the voucher shows under the contract's **Payments** tab.
+
+## Financial/Stock Impact & Rollback
+**Immediately creates a payment voucher, consumes distributor balance or increments transfer-account totals, and posts accounting entries.** Mistakes must be undone via **Reverse Payment** on the Payments page (never manual editing).
 
 ## Common Errors and Solutions
-- **HTTP 409 (`collection_action_active`):** An active collection action blocks payment unless explicitly cleared (`clear_collection_action`).
-- **Blocked while reconciliation is open:** Close the settlement hold before collecting against that contract.
-- **Invalid amount:** Zero, negative amounts, or amounts exceeding the remaining balance are rejected client- and server-side.
-- **Transfer account auto-disabled:** Reaching `collected_amount >= amount_limit` disables the account until the automatic reset on the 1st of each month.
-- **Contract suspended:** Contracts marked **Suspended** pause collection until reverted from `/contracts/:id` or `/problems`.
+- **Blocked by active collection action (409):** Cause: active follow-up lock prevents conflicting collections; Fix: clear or resolve the active action before collecting.
+- **Open reconciliation blocks payment:** Cause: active settlement hold; Fix: close reconciliation first.
+- **Suspended installment error:** Cause: open contract case; Fix: resolve or revert the case first.
+- **Transfer account required:** Cause: non-cash method selected without an active account; Fix: choose an active account under its monthly cap.
+- **Amount rejected:** Cause: zero, negative, or exceeds remaining contract balance; Fix: enter a valid positive amount.

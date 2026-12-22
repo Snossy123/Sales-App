@@ -5,28 +5,40 @@ section: contracts
 routes: ["/problems"]
 roles: [super_admin, admin, reviewer, collector]
 permissions: [contract_cases.manage]
+permissionMode: all
 modules: []
 flags: []
+keywords: ["exchange", "return", "cancel", "swap", "replace", "revert", "problem", "استبدال", "استرجاع", "الغاء"]
 title: "Contract Cases: Exchange, Return, Cancel & Support"
-summary: "Handle contract exceptions atomically across stock, installments, and refunds, with safe revert support."
-related: [contracts-list-detail, installation-support, inventory-serial, installments-collection]
+summary: "Manage support, serial exchange, return debt/refund settlement, pre-install cancellation, and case reversal."
+related: [contract-detail, inventory-branch, device-movements, support-tasks-admin]
 updatedAt: "2026-12-22"
 ---
 
 ## Goal
-Resolve post-sale contract issues safely without corrupting inventory serials, customer balances, or installment ledgers.
+Handle post-sale exceptions atomically across stock serials, installments, and customer refunds without leaving inconsistent balances.
+
+## Before You Start
+- Check whether installation finished (cancellation is allowed only before installation; use Return afterward).
+- For exchanges, verify an available branch unit without a real serial exists.
 
 ## Steps
-1. Open **Contract Cases** (`/problems`) or create a case from a contract page; the contract becomes `in_problem` and installments suspend automatically.
-2. **Support:** Creates a support task that must be assigned to an employee before completion (does not resume the contract automatically).
-3. **Exchange:** Enter the new real serial (and optional physical serial); an available branch unit is deducted, ownership/SIM/username move over, and the old unit returns to `available/new` (`good`) or `custody_maintenance` (`faulty` with voucher `CV-`).
-4. **Return:** Compares total paid (down payment + cash + paid installments, excluding installation and travel fees) vs device debt; surplus creates a refund payout, while deficit can be settled immediately, deferred, or by installment plan.
-5. **Cancel:** Allowed only before installation completes; refunds confirmed payments and returns the unit with its serial cleared.
-6. **Revert Case:** Restores the contract to `active`, resumes installments, and restores old serials/ownership when no payout or return-debt collection prevents reversal.
+1. Open **Contract Cases** (or start a case from the contract's **Problems** tab); the contract pauses as **In Problem**.
+2. **Support:** Creates a support task that must be assigned before completion.
+3. **Exchange:** Enter the new real serial (and optional physical serial); a branch unit is deducted, ownership/SIM/username move over, and the old unit returns as good stock or faulty maintenance custody.
+4. **Return:** Compares total paid (down payment + cash + paid installments, excluding install/travel fees) vs device debt; surplus generates a refund payout, deficit settles immediately, deferred, or by installment.
+5. **Cancel:** Pre-installation only; refunds confirmed payments and clears the returned unit's serial.
+6. **Revert Case:** Restores active status, resumes installments, and recovers old serials/ownership when no payout or return-debt collection blocks reversal.
+
+## Result & How to Verify
+Check the contract badge (Exchanged, Returned, Cancelled, or Active after revert), branch inventory, and installment schedule.
+
+## Financial/Stock Impact & Rollback
+**Each case atomically updates inventory, installments, and vouchers.** Reverting is blocked once a refund payout completes or a new return-debt installment is collected.
 
 ## Common Errors and Solutions
-- **Cancel blocked after installation (422):** Use a **Return** case instead, or audited contract deletion if you hold `sales.invoices.delete`.
-- **"Serial is already registered on another device":** Pick a fresh available branch stock unit without an existing real serial.
-- **"Username is used by another device":** The transferred username conflicts with another record.
-- **Exchange rejected due to empty stock:** Replenish available units in the branch warehouse first.
-- **Exchanged contract still shows unpaid:** Remaining installments resume after exchange; `payment_status` reflects the real unpaid balance.
+- **Cancel blocked after installation:** Cause: device is already installed; Fix: open a **Return** case or use audited delete if authorized.
+- **"Serial already registered on another device":** Cause: serial exists on another unit; Fix: use an unassigned available unit.
+- **"Username used by another device":** Cause: username conflict; Fix: resolve the duplicate username first.
+- **Exchange fails with empty stock:** Cause: no blank available units in branch warehouse; Fix: replenish branch stock first.
+- **Exchanged contract still shows unpaid:** Cause: remaining installments resume after exchange; Fix: continue normal collection.

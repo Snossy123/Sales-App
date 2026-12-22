@@ -5,23 +5,33 @@ section: sales
 routes: ["/sales/mission"]
 roles: [sales, collector, reviewer]
 permissions: [sales.daily_mission]
+permissionMode: all
 modules: []
 flags: []
+keywords: ["daily mission", "today", "priorities", "مهمة اليوم"]
 title: "Daily Mission"
-summary: "Focused daily workspace for sales, collection, and review staff to prioritize urgent tasks."
+summary: "Role-focused daily dashboard gathering urgent sales, collection, or review tasks."
 related: [dashboard, pos-contract, installments-collection, invoice-review]
 updatedAt: "2026-12-22"
 ---
 
 ## Goal
-Bring together the day's top priorities for sales reps, collectors, and reviewers in one quick operational view.
+Help sales reps, collectors, and reviewers focus on the highest-priority tasks for their shift in one view.
+
+## Before You Start
+- Verify the active branch if you manage more than one branch.
 
 ## Steps
-1. Open this screen at the start of the shift to review personal targets and assigned work.
-2. Check highlighted priority items (contracts, overdue follow-ups, or pending reviews).
-3. Click any shortcut to jump directly into the action page.
-4. Revisit throughout the day to track completed vs remaining items.
+1. Open **Daily Mission** at shift start to inspect assigned priorities.
+2. Click any item or shortcut to jump directly into the execution page.
+3. Revisit during the day to track remaining items.
+
+## Result & How to Verify
+Completed items clear or counters update after refreshing the screen.
+
+## Financial/Stock Impact & Rollback
+Read-only launcher screen. Makes no financial, contract, or stock mutations directly.
 
 ## Common Errors and Solutions
-- **List appears empty or limited:** Items are scoped to your role permissions and active branch.
-- **New task is not visible yet:** Refresh the view and verify the originating action succeeded.
+- **List is empty:** Cause: no pending items for your role/branch; Fix: confirm your active branch or check main queues.
+- **Completed item still shows:** Cause: cached view not yet refreshed; Fix: reload the page.

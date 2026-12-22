@@ -11,7 +11,7 @@ import { getAllHelpArticles } from '../../help/registry'
 import { searchHelpArticles } from '../../help/search'
 import { emitHelpTelemetry } from '../../help/telemetry'
 import type { HelpAccessContext, HelpArticle, HelpLocale } from '../../help/types'
-import { isSuperAdmin, userHasPermission } from '../../lib/access'
+import { userHasPermission } from '../../lib/access'
 import { canAccessRoute } from '../../lib/permissions'
 import { useAuthStore } from '../../stores/authStore'
 import { useContextStore } from '../../stores/contextStore'
@@ -124,8 +124,9 @@ export function ContextualHelpProvider({ children }: { children: ReactNode }) {
     [user, departmentId, departments, enabledModules],
   )
 
+  // Fail-closed: coverage report requires explicit `system.settings.manage` permission.
   const canViewCoverage = useMemo(
-    () => isSuperAdmin(user) || userHasPermission(user, 'system.settings.manage'),
+    () => userHasPermission(user, 'system.settings.manage'),
     [user],
   )
 

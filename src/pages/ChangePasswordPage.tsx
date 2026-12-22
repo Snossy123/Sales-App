@@ -5,8 +5,10 @@ import { api, getErrorMessage } from '../api/client'
 import type { LoginResponse } from '../api/types'
 import { useAuthStore } from '../stores/authStore'
 import { getDefaultRoute } from '../lib/permissions'
+import { useOrgSettingsBootstrap } from '../hooks/useOrgSettings'
 
 export function ChangePasswordPage() {
+  useOrgSettingsBootstrap()
   const navigate = useNavigate()
   const setAuth = useAuthStore((s) => s.setAuth)
   const [currentPassword, setCurrentPassword] = useState('')

@@ -30,14 +30,17 @@ const COPY = {
   ar: {
     drawerTitle: 'مساعدة الصفحة',
     close: 'إغلاق المساعدة',
-    searchPlaceholder: 'ابحث داخل مقالات المساعدة المسموحة...',
+    searchPlaceholder: 'اكتب سؤالك بالعامية أو بالعربي/الإنجليزي...',
     clearSearch: 'مسح البحث',
     currentPage: 'هذه الصفحة',
     backToPageArticle: 'العودة إلى شرح الصفحة الحالية',
     goal: 'الهدف',
+    beforeStart: 'قبل ما تبدأ',
     steps: 'الخطوات',
+    verify: 'النتيجة وكيف تتحقق',
+    impactWarning: 'تنبيه الأثر المالي/المخزني والتراجع',
     errors: 'الأخطاء الشائعة وحلولها',
-    related: 'مقالات مرتبطة',
+    related: 'روابط سير العمل المرتبطة',
     updatedAt: 'آخر تحديث',
     noArticleTitle: 'لا يوجد مقال مخصص لهذه الصفحة بعد',
     noArticleHint: 'استخدم البحث أعلاه أو اختر أقرب مقال من قسمك المسموح به أدناه.',
@@ -46,24 +49,28 @@ const COPY = {
     searchResults: 'نتائج البحث',
     openManual: 'فتح الدليل الشامل',
     coverageToggle: 'تقرير التغطية',
-    coverageTitle: 'تغطية المسارات (دون بيانات حساسة)',
+    coverageTitle: 'تغطية المسارات والتبويبات (دون بيانات حساسة)',
     coverageSummary: (covered: number, total: number) => `${covered} من ${total} مسارًا نشطًا مغطى بالعربية والإنجليزية`,
     coverageMissing: 'مسارات بلا مقال',
-    coverageNoneMissing: 'جميع المسارات النشطة مغطاة حاليًا.',
+    coverageMissingTabs: 'تبويبات غير موثقة',
+    coverageNoneMissing: 'جميع المسارات والتبويبات النشطة مغطاة حاليًا.',
     coverageExcluded: 'مسارات مستثناة من نطاق زر ؟',
-    allAllowedHint: 'النتائج والروابط تقتصر على الصلاحيات والوحدات المفعلة فقط.',
+    allAllowedHint: 'النتائج والأقسام تقتصر على صلاحياتك والوحدات المفعلة فقط.',
   },
   en: {
     drawerTitle: 'Page Help',
     close: 'Close help',
-    searchPlaceholder: 'Search permitted help articles...',
+    searchPlaceholder: 'Search in Arabic, colloquial phrases, or English...',
     clearSearch: 'Clear search',
     currentPage: 'This page',
     backToPageArticle: 'Back to current page guide',
     goal: 'Goal',
+    beforeStart: 'Before You Start',
     steps: 'Steps',
+    verify: 'Result & How to Verify',
+    impactWarning: 'Financial / Stock Impact & Rollback',
     errors: 'Common Errors & Solutions',
-    related: 'Related Articles',
+    related: 'Related Workflow Guides',
     updatedAt: 'Last updated',
     noArticleTitle: 'No dedicated guide for this page yet',
     noArticleHint: 'Use search above or pick the closest permitted article below.',
@@ -72,14 +79,30 @@ const COPY = {
     searchResults: 'Search Results',
     openManual: 'Open Full User Manual',
     coverageToggle: 'Coverage',
-    coverageTitle: 'Route Coverage (No Sensitive Data)',
+    coverageTitle: 'Route & Tab Coverage (No Sensitive Data)',
     coverageSummary: (covered: number, total: number) => `${covered} of ${total} active routes covered in AR & EN`,
     coverageMissing: 'Routes without an article',
-    coverageNoneMissing: 'All active staff routes are covered.',
+    coverageMissingTabs: 'Undocumented tabs',
+    coverageNoneMissing: 'All active staff routes and tabs are covered.',
     coverageExcluded: 'Routes excluded from ? scope',
-    allAllowedHint: 'Results and links are strictly filtered by your permissions and enabled modules.',
+    allAllowedHint: 'Results and sections are strictly filtered by your permissions and enabled modules.',
   },
 } as const
+
+function getFocusableElements(root: HTMLElement): HTMLElement[] {
+  const selector = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])',
+  ].join(',')
+
+  return Array.from(root.querySelectorAll<HTMLElement>(selector)).filter(
+    (el) => !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true',
+  )
+}
 
 export interface ContextualHelpDrawerProps {
   open: boolean
@@ -121,6 +144,7 @@ export function ContextualHelpDrawer({
   const navigate = useNavigate()
   const copy = COPY[locale]
   const dir = locale === 'ar' ? 'rtl' : 'ltr'
+  const drawerRef = useRef<HTMLElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [showCoverage, setShowCoverage] = useState(false)
@@ -143,6 +167,43 @@ export function ContextualHelpDrawer({
     closeButtonRef.current?.focus({ preventScroll: true })
   }, [open])
 
+  // Lock background page scroll while drawer is open and trap Tab/Shift+Tab inside the drawer.
+  useEffect(() => {
+    if (!open) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    const handleTrapKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const drawerEl = drawerRef.current
+      if (!drawerEl) return
+      const focusables = getFocusableElements(drawerEl)
+      if (focusables.length === 0) {
+        event.preventDefault()
+        return
+      }
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const active = document.activeElement as HTMLElement | null
+
+      if (event.shiftKey) {
+        if (!active || active === first || !drawerEl.contains(active)) {
+          event.preventDefault()
+          last.focus()
+        }
+      } else if (!active || active === last || !drawerEl.contains(active)) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleTrapKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', handleTrapKeyDown)
+    }
+  }, [open])
+
   if (!open) return null
 
   const trimmedQuery = searchQuery.trim()
@@ -159,21 +220,25 @@ export function ContextualHelpDrawer({
       <div
         aria-hidden
         onClick={onClose}
-        className="absolute inset-0 bg-black/25 backdrop-blur-[1px] transition-opacity motion-reduce:transition-none"
+        className="absolute inset-0 bg-black/30 backdrop-blur-[1px] transition-opacity motion-reduce:transition-none"
       />
 
       <aside
+        ref={drawerRef}
         id="contextual-help-drawer"
         role="dialog"
         aria-modal="true"
         aria-label={copy.drawerTitle}
         data-testid="contextual-help-drawer"
         dir={dir}
-        className="relative flex h-full w-full max-w-[min(100vw,29rem)] flex-col border-s border-outline-variant bg-surface-container-lowest text-on-surface shadow-2xl"
+        className="relative flex h-full w-full max-w-[min(100vw,30rem)] flex-col border-s border-outline-variant bg-surface-container-lowest text-on-surface shadow-2xl"
       >
-        <header className="flex items-center justify-between gap-sm border-b border-outline-variant bg-surface px-md py-3">
+        <header
+          className="flex items-center justify-between gap-sm border-b border-outline-variant bg-surface px-md py-3"
+          style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}
+        >
           <div className="flex min-w-0 items-center gap-sm">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-base font-black text-primary">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-base font-black text-primary">
               {locale === 'ar' ? '؟' : '?'}
             </span>
             <div className="min-w-0">
@@ -188,14 +253,14 @@ export function ContextualHelpDrawer({
             <div
               role="group"
               aria-label={locale === 'ar' ? 'لغة المساعدة' : 'Help language'}
-              className="flex overflow-hidden rounded-lg border border-outline-variant bg-surface-container-low text-[11px] font-bold"
+              className="flex overflow-hidden rounded-lg border border-outline-variant bg-surface-container-low text-xs font-bold"
             >
               <button
                 type="button"
                 data-testid="help-locale-ar"
                 onClick={() => onLocaleChange('ar')}
                 aria-pressed={locale === 'ar'}
-                className={`px-2 py-1 transition-colors motion-reduce:transition-none ${
+                className={`min-h-[44px] min-w-[44px] px-2.5 transition-colors motion-reduce:transition-none ${
                   locale === 'ar'
                     ? 'bg-primary text-on-primary'
                     : 'text-on-surface-variant hover:bg-surface-container'
@@ -208,7 +273,7 @@ export function ContextualHelpDrawer({
                 data-testid="help-locale-en"
                 onClick={() => onLocaleChange('en')}
                 aria-pressed={locale === 'en'}
-                className={`px-2 py-1 transition-colors motion-reduce:transition-none ${
+                className={`min-h-[44px] min-w-[44px] px-2.5 transition-colors motion-reduce:transition-none ${
                   locale === 'en'
                     ? 'bg-primary text-on-primary'
                     : 'text-on-surface-variant hover:bg-surface-container'
@@ -224,12 +289,13 @@ export function ContextualHelpDrawer({
                 data-testid="help-coverage-toggle"
                 onClick={() => setShowCoverage((prev) => !prev)}
                 aria-pressed={showCoverage}
+                aria-label={copy.coverageToggle}
                 title={copy.coverageToggle}
-                className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-surface-container motion-reduce:transition-none ${
+                className={`flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full transition-colors hover:bg-surface-container motion-reduce:transition-none ${
                   showCoverage ? 'bg-primary/15 text-primary' : 'text-on-surface-variant'
                 }`}
               >
-                <Icon name="fact_check" size={18} className="no-flip" />
+                <Icon name="fact_check" size={20} className="no-flip" />
               </button>
             )}
 
@@ -239,15 +305,15 @@ export function ContextualHelpDrawer({
               data-testid="contextual-help-close"
               onClick={onClose}
               aria-label={copy.close}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface motion-reduce:transition-none"
+              className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface motion-reduce:transition-none"
             >
-              <Icon name="close" size={20} className="no-flip" />
+              <Icon name="close" size={22} className="no-flip" />
             </button>
           </div>
         </header>
 
         <div className="border-b border-outline-variant/80 bg-surface-container-low/50 px-md py-2.5">
-          <div className="flex items-center gap-xs rounded-xl border border-outline-variant bg-surface-container-lowest px-sm py-1.5 focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/15">
+          <div className="flex min-h-[44px] items-center gap-xs rounded-xl border border-outline-variant bg-surface-container-lowest px-sm py-1 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
             <Icon name="search" size={18} className="shrink-0 text-on-surface-variant no-flip" />
             <input
               ref={searchInputRef}
@@ -259,16 +325,16 @@ export function ContextualHelpDrawer({
                 onSearchChange(e.target.value)
               }}
               placeholder={copy.searchPlaceholder}
-              className="min-w-0 flex-1 bg-transparent text-sm text-on-surface outline-none placeholder:text-on-surface-variant/70"
+              className="min-w-0 flex-1 bg-transparent py-1.5 text-sm text-on-surface outline-none placeholder:text-on-surface-variant/80"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
                 aria-label={copy.clearSearch}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container"
               >
-                <Icon name="close" size={14} className="no-flip" />
+                <Icon name="close" size={16} className="no-flip" />
               </button>
             )}
           </div>
@@ -277,33 +343,57 @@ export function ContextualHelpDrawer({
         <div className="flex-1 overflow-y-auto px-md py-md">
           {showCoverage && coverage ? (
             <section className="space-y-md" data-testid="contextual-help-coverage">
-              <div className="rounded-xl border border-primary/20 bg-primary/5 p-sm">
+              <div className="rounded-xl border border-primary/25 bg-primary/5 p-sm">
                 <h3 className="text-sm font-bold text-primary">{copy.coverageTitle}</h3>
-                <p className="mt-xs text-xs text-on-surface-variant">
+                <p className="mt-xs text-xs text-on-surface">
                   {copy.coverageSummary(coverage.coveredBothCount, coverage.totalRoutes)}
                 </p>
               </div>
 
               <div>
                 <h4 className="mb-xs text-xs font-bold text-on-surface">{copy.coverageMissing}</h4>
-                {coverage.missingAr.length === 0 && coverage.missingEn.length === 0 ? (
-                  <p className="rounded-lg border border-outline-variant/60 bg-surface-container-low p-sm text-xs text-on-surface-variant">
+                {coverage.missingAr.length === 0 && coverage.missingEn.length === 0 && coverage.missingTabs.length === 0 ? (
+                  <p className="rounded-lg border border-outline-variant/60 bg-surface-container-low p-sm text-xs text-on-surface">
                     {copy.coverageNoneMissing}
                   </p>
                 ) : (
-                  <ul className="space-y-xs text-xs">
-                    {[...new Set([...coverage.missingAr, ...coverage.missingEn].map((e) => e.pattern))].map(
-                      (pattern) => (
-                        <li
-                          key={pattern}
-                          dir="ltr"
-                          className="rounded-lg border border-error/25 bg-error-container/30 px-sm py-1.5 font-mono text-on-surface"
-                        >
-                          {pattern}
-                        </li>
-                      ),
+                  <div className="space-y-sm text-xs">
+                    {[...new Set([...coverage.missingAr, ...coverage.missingEn].map((e) => e.pattern))].length > 0 && (
+                      <ul className="space-y-xs">
+                        {[...new Set([...coverage.missingAr, ...coverage.missingEn].map((e) => e.pattern))].map(
+                          (pattern) => (
+                            <li
+                              key={pattern}
+                              dir="ltr"
+                              className="rounded-lg border border-error/25 bg-error-container/30 px-sm py-1.5 font-mono text-on-surface"
+                            >
+                              {pattern}
+                            </li>
+                          ),
+                        )}
+                      </ul>
                     )}
-                  </ul>
+                    {coverage.missingTabs.length > 0 && (
+                      <div>
+                        <p className="mb-xs font-bold text-on-surface">{copy.coverageMissingTabs}</p>
+                        <ul className="space-y-xs">
+                          {coverage.missingTabs.map((entry) => (
+                            <li
+                              key={entry.pattern}
+                              className="rounded-lg border border-tertiary/30 bg-tertiary/5 px-sm py-1.5"
+                            >
+                              <span className="font-mono font-semibold text-on-surface" dir="ltr">
+                                {entry.pattern}
+                              </span>
+                              <span className="block text-[11px] text-on-surface-variant">
+                                {[...entry.missingTabsAr, ...entry.missingTabsEn].join(' · ')}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -342,7 +432,7 @@ export function ContextualHelpDrawer({
                       <button
                         type="button"
                         onClick={() => onSelectArticle(item, 'search')}
-                        className="w-full rounded-xl border border-outline-variant/80 bg-surface p-sm text-start transition hover:border-primary/40 hover:bg-primary/5 motion-reduce:transition-none"
+                        className="min-h-[44px] w-full rounded-xl border border-outline-variant/80 bg-surface p-sm text-start transition hover:border-primary/40 hover:bg-primary/5 motion-reduce:transition-none"
                       >
                         <div className="flex items-center justify-between gap-xs">
                           <span className="text-sm font-bold text-on-surface">{item.title}</span>
@@ -363,11 +453,11 @@ export function ContextualHelpDrawer({
                 <button
                   type="button"
                   onClick={onBackToCurrentPage}
-                  className="inline-flex items-center gap-xs rounded-lg border border-outline-variant bg-surface-container-low px-sm py-1 text-xs font-bold text-primary hover:bg-surface-container"
+                  className="inline-flex min-h-[44px] items-center gap-xs rounded-lg border border-outline-variant bg-surface-container-low px-sm py-1.5 text-xs font-bold text-primary hover:bg-surface-container"
                 >
                   <Icon
                     name={locale === 'ar' ? 'arrow_forward' : 'arrow_back'}
-                    size={14}
+                    size={16}
                     className="no-flip"
                   />
                   <span>{copy.backToPageArticle}</span>
@@ -394,7 +484,7 @@ export function ContextualHelpDrawer({
               </div>
 
               {activeArticle.goal && (
-                <section className="rounded-xl border border-primary/15 bg-primary/5 p-sm">
+                <section className="rounded-xl border border-primary/20 bg-primary/5 p-sm" data-testid="help-section-goal">
                   <h4 className="mb-xs flex items-center gap-xs text-xs font-bold text-primary">
                     <Icon name="flag" size={16} className="no-flip" />
                     <span>{copy.goal}</span>
@@ -405,20 +495,59 @@ export function ContextualHelpDrawer({
                 </section>
               )}
 
+              {activeArticle.beforeStart && (
+                <section className="rounded-xl border border-outline-variant bg-surface-container-low/70 p-sm" data-testid="help-section-before">
+                  <h4 className="mb-xs flex items-center gap-xs text-xs font-bold text-on-surface">
+                    <Icon name="checklist" size={16} className="text-primary no-flip" />
+                    <span>{copy.beforeStart}</span>
+                  </h4>
+                  <div className="text-xs leading-6 text-on-surface [&_li]:mb-1 [&_strong]:font-bold [&_ul]:list-disc [&_ul]:ps-5">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{activeArticle.beforeStart}</ReactMarkdown>
+                  </div>
+                </section>
+              )}
+
               {activeArticle.stepsMarkdown && (
-                <section className="space-y-xs">
+                <section className="space-y-xs" data-testid="help-section-steps">
                   <h4 className="flex items-center gap-xs text-sm font-bold text-on-surface">
                     <Icon name="format_list_numbered" size={18} className="text-primary no-flip" />
                     <span>{copy.steps}</span>
                   </h4>
-                  <div className="text-sm leading-7 text-on-surface-variant [&_code]:rounded [&_code]:bg-surface-container [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_li]:mb-1.5 [&_ol]:list-decimal [&_ol]:ps-5 [&_strong]:font-bold [&_strong]:text-on-surface">
+                  <div className="text-sm leading-7 text-on-surface [&_code]:rounded [&_code]:bg-surface-container [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_li]:mb-1.5 [&_ol]:list-decimal [&_ol]:ps-5 [&_strong]:font-bold [&_strong]:text-on-surface">
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{activeArticle.stepsMarkdown}</ReactMarkdown>
                   </div>
                 </section>
               )}
 
+              {activeArticle.verify && (
+                <section className="rounded-xl border border-emerald-700/25 bg-emerald-50/70 p-sm" data-testid="help-section-verify">
+                  <h4 className="mb-xs flex items-center gap-xs text-xs font-bold text-emerald-900">
+                    <Icon name="verified" size={16} className="text-emerald-700 no-flip" />
+                    <span>{copy.verify}</span>
+                  </h4>
+                  <div className="text-xs leading-6 text-emerald-950 [&_li]:mb-1 [&_strong]:font-bold [&_ul]:list-disc [&_ul]:ps-5">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{activeArticle.verify}</ReactMarkdown>
+                  </div>
+                </section>
+              )}
+
+              {activeArticle.impactWarning && (
+                <section
+                  className="rounded-xl border border-amber-700/35 bg-amber-50/80 p-sm"
+                  data-testid="help-section-impact"
+                >
+                  <h4 className="mb-xs flex items-center gap-xs text-xs font-bold text-amber-900">
+                    <Icon name="report_problem" size={16} className="text-amber-700 no-flip" />
+                    <span>{copy.impactWarning}</span>
+                  </h4>
+                  <div className="text-xs leading-6 text-amber-950 [&_li]:mb-1 [&_strong]:font-bold [&_ul]:list-disc [&_ul]:ps-5">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{activeArticle.impactWarning}</ReactMarkdown>
+                  </div>
+                </section>
+              )}
+
               {activeArticle.troubleshooting.length > 0 && (
-                <section className="space-y-xs">
+                <section className="space-y-xs" data-testid="help-section-errors">
                   <h4 className="flex items-center gap-xs text-sm font-bold text-on-surface">
                     <Icon name="warning" size={18} className="text-tertiary no-flip" />
                     <span>{copy.errors}</span>
@@ -450,7 +579,7 @@ export function ContextualHelpDrawer({
                         key={related.id}
                         type="button"
                         onClick={() => onSelectArticle(related, 'related')}
-                        className="rounded-full border border-outline-variant bg-surface-container-low px-sm py-1 text-xs font-semibold text-on-surface transition hover:border-primary/40 hover:bg-primary/5 hover:text-primary motion-reduce:transition-none"
+                        className="min-h-[40px] rounded-full border border-outline-variant bg-surface-container-low px-sm py-1.5 text-xs font-semibold text-on-surface transition hover:border-primary/40 hover:bg-primary/5 hover:text-primary motion-reduce:transition-none"
                       >
                         {related.title}
                       </button>
@@ -473,9 +602,9 @@ export function ContextualHelpDrawer({
                 <button
                   type="button"
                   onClick={() => searchInputRef.current?.focus()}
-                  className="mt-sm inline-flex items-center gap-xs rounded-lg bg-primary px-sm py-1.5 text-xs font-bold text-on-primary"
+                  className="mt-sm inline-flex min-h-[44px] items-center gap-xs rounded-lg bg-primary px-md py-2 text-xs font-bold text-on-primary"
                 >
-                  <Icon name="search" size={14} className="no-flip" />
+                  <Icon name="search" size={16} className="no-flip" />
                   <span>{copy.searchPlaceholder}</span>
                 </button>
               </div>
@@ -489,7 +618,7 @@ export function ContextualHelpDrawer({
                         <button
                           type="button"
                           onClick={() => onSelectArticle(item, 'fallback')}
-                          className="w-full rounded-xl border border-outline-variant/80 bg-surface p-sm text-start transition hover:border-primary/40 hover:bg-primary/5 motion-reduce:transition-none"
+                          className="min-h-[44px] w-full rounded-xl border border-outline-variant/80 bg-surface p-sm text-start transition hover:border-primary/40 hover:bg-primary/5 motion-reduce:transition-none"
                         >
                           <span className="block text-sm font-bold text-on-surface">{item.title}</span>
                           <span className="mt-1 block line-clamp-2 text-xs text-on-surface-variant">
@@ -505,7 +634,10 @@ export function ContextualHelpDrawer({
           )}
         </div>
 
-        <footer className="flex items-center justify-between gap-sm border-t border-outline-variant bg-surface px-md py-2.5">
+        <footer
+          className="flex items-center justify-between gap-sm border-t border-outline-variant bg-surface px-md py-2.5"
+          style={{ paddingBottom: 'calc(0.625rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           <p className="text-[11px] text-on-surface-variant">{copy.allAllowedHint}</p>
           {canOpenFullManual && (
             <button
@@ -514,7 +646,7 @@ export function ContextualHelpDrawer({
                 onClose()
                 navigate('/help/manual')
               }}
-              className="shrink-0 text-xs font-bold text-primary hover:underline"
+              className="min-h-[44px] shrink-0 px-2 text-xs font-bold text-primary hover:underline"
             >
               {copy.openManual}
             </button>

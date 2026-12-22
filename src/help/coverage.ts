@@ -24,6 +24,15 @@ export function buildHelpCoverageReport(
       new Set([...arMatches.map((a) => a.id), ...enMatches.map((a) => a.id)]),
     )
 
+    const arBody = arMatches.map((a) => a.bodyMarkdown).join('\n')
+    const enBody = enMatches.map((a) => a.bodyMarkdown).join('\n').toLowerCase()
+    const missingTabsAr = (route.tabs ?? [])
+      .filter((tab) => !arBody.includes(tab.labelAr))
+      .map((tab) => tab.labelAr)
+    const missingTabsEn = (route.tabs ?? [])
+      .filter((tab) => !enBody.includes(tab.labelEn.toLowerCase()))
+      .map((tab) => tab.labelEn)
+
     return {
       pattern: route.pattern,
       section: route.section,
@@ -32,11 +41,16 @@ export function buildHelpCoverageReport(
       coveredAr: arMatches.length > 0,
       coveredEn: enMatches.length > 0,
       articleIds,
+      missingTabsAr,
+      missingTabsEn,
     }
   })
 
   const missingAr = entries.filter((entry) => !entry.coveredAr)
   const missingEn = entries.filter((entry) => !entry.coveredEn)
+  const missingTabs = entries.filter(
+    (entry) => entry.missingTabsAr.length > 0 || entry.missingTabsEn.length > 0,
+  )
   const coveredBothCount = entries.filter((entry) => entry.coveredAr && entry.coveredEn).length
 
   return {
@@ -46,6 +60,7 @@ export function buildHelpCoverageReport(
     coveredEnCount: entries.length - missingEn.length,
     missingAr,
     missingEn,
+    missingTabs,
     excludedRoutes: EXCLUDED_HELP_ROUTES,
   }
 }
