@@ -1352,10 +1352,18 @@ export interface Promotion {
 }
 
 export interface PromotionStats {
-  completed_installations: number
-  customers_count: number
-  employees_count: number
-  by_employee: Array<{ user_id: number | null; user_name: string; customers: number }>
+  earned_count?: number
+  earned_value?: number
+  redeemed_count?: number
+  expired_count?: number
+  cancelled_count?: number
+  available_count?: number
+  redemptions_count?: number
+  credits_consumed?: number
+  completed_installations?: number
+  customers_count?: number
+  employees_count?: number
+  by_employee?: Array<{ user_id: number | null; user_name: string; customers: number }>
 }
 
 export interface CustomerRewardCoupon {

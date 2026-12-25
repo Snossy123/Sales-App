@@ -1,5 +1,5 @@
 import { AppDatePicker } from '../../../components/AppDatePicker'
-import { useState } from 'react'
+import { Component, type ErrorInfo, type ReactNode, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../../api/client'
 import type { PaginatedResponse, Promotion, PromotionStats, Service } from '../../../api/types'
@@ -37,12 +37,12 @@ function typeLabel(type: string) {
   return 'عرض سابق'
 }
 
+const REFERRAL_TYPES = ['cash_or_installment', 'free_service', 'gift']
+
 function promotionToForm(promotion: Promotion) {
   return {
     name_ar: promotion.name_ar ?? '',
-    promotion_type: ['cash_or_installment', 'free_service', 'gift'].includes(promotion.promotion_type)
-      ? promotion.promotion_type
-      : 'cash_or_installment',
+    promotion_type: promotion.promotion_type || 'cash_or_installment',
     discount_value: String(promotion.discount_value ?? ''),
     required_installations: promotion.required_installations != null ? String(promotion.required_installations) : '',
     reward_service_ids: promotion.reward_service_ids ?? [],
@@ -54,17 +54,73 @@ function promotionToForm(promotion: Promotion) {
   }
 }
 
-function PromotionStatsBlock({ id }: { id: number }) {
+class PromotionsErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; message: string }> {
+  state = { hasError: false, message: '' }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'حدث خطأ غير متوقع أثناء عرض العروض.' }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('PromotionsPage error boundary:', error, info)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <SalesPageShell title="العروض الترويجية" subtitle="تعذر تحميل الصفحة">
+          <div className="rounded-xl border border-error/40 bg-error-container/20 p-md text-sm text-error">
+            <p className="font-semibold">حدث خطأ أثناء عرض صفحة العروض.</p>
+            <p className="mt-xs text-xs">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, message: '' })}
+              className="mt-sm rounded-lg border border-error px-sm py-1 text-xs"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        </SalesPageShell>
+      )
+    }
+    return this.props.children
+  }
+}
+
+function PromotionStatsBlock({ id, promotionType }: { id: number; promotionType: string }) {
   const statsQuery = useQuery({
     queryKey: ['pricing', 'promotions', id, 'stats'],
     queryFn: async () => (await api.get<PromotionStats>(`/pricing/promotions/${id}/stats`)).data,
+    retry: 1,
   })
+  if (statsQuery.isError) {
+    return <span className="text-xs text-on-surface-variant">تعذر التحميل</span>
+  }
   const stats = statsQuery.data
   if (!stats) return <span className="text-xs text-on-surface-variant">...</span>
+
+  if (promotionType === 'cash_or_installment' || stats.earned_count !== undefined) {
+    const earnedVal = Number(stats.earned_value ?? 0).toLocaleString('ar-EG', { numberingSystem: 'latn' })
+    return (
+      <div className="text-xs leading-5">
+        <div>مكتسبة: {stats.earned_count ?? 0} ({earnedVal} ج.م)</div>
+        <div>متاح: {stats.available_count ?? 0} · مصروف: {stats.redeemed_count ?? 0} · منتهي: {stats.expired_count ?? 0}</div>
+      </div>
+    )
+  }
+
+  if (stats.redemptions_count !== undefined) {
+    return (
+      <div className="text-xs leading-5">
+        <div>عمليات صرف: {stats.redemptions_count} · تركيبات مستهلكة: {stats.credits_consumed ?? 0}</div>
+      </div>
+    )
+  }
+
   return (
     <div className="text-xs leading-5">
-      <div>تركيبات: {stats.completed_installations} · عملاء: {stats.customers_count} · موظفون: {stats.employees_count}</div>
-      {stats.by_employee.map((row) => (
+      <div>تركيبات: {stats.completed_installations ?? 0} · عملاء: {stats.customers_count ?? 0} · موظفون: {stats.employees_count ?? 0}</div>
+      {(stats.by_employee ?? []).map((row) => (
         <div key={`${row.user_id ?? 'none'}-${row.user_name}`}>{row.user_name}: {row.customers}</div>
       ))}
     </div>
@@ -72,6 +128,14 @@ function PromotionStatsBlock({ id }: { id: number }) {
 }
 
 export function PromotionsPage() {
+  return (
+    <PromotionsErrorBoundary>
+      <PromotionsPageContent />
+    </PromotionsErrorBoundary>
+  )
+}
+
+function PromotionsPageContent() {
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const canAdd = userCanCrud(user, 'promotions', 'add')
@@ -207,7 +271,7 @@ export function PromotionsPage() {
             {
               key: 'stats',
               header: 'الإحصاء',
-              render: (row) => <PromotionStatsBlock id={row.id} />,
+              render: (row) => <PromotionStatsBlock id={row.id} promotionType={row.promotion_type} />,
             },
             {
               key: 'is_active',
@@ -318,8 +382,19 @@ export function PromotionsPage() {
               className={`${inputClass} sm:col-span-2`}
             />
           )}
-          <AppDatePicker value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e })} required className={inputClass} />
-          <AppDatePicker value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e })} required className={inputClass} />
+          {!REFERRAL_TYPES.includes(form.promotion_type) && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-sm py-2 text-xs text-amber-900 sm:col-span-2">
+              هذا عرض سابق من نوع ({typeLabel(form.promotion_type)}). تم الاحتفاظ بنوعه الأصلي ولن يُحوّل تلقائيًا.
+            </div>
+          )}
+          <label className="text-xs text-on-surface-variant">
+            من
+            <AppDatePicker value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e })} required className={`mt-1 ${inputClass}`} />
+          </label>
+          <label className="text-xs text-on-surface-variant">
+            إلى
+            <AppDatePicker value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e })} required className={`mt-1 ${inputClass}`} />
+          </label>
           <label className="flex items-center gap-sm text-sm sm:col-span-2">
             <input
               type="checkbox"

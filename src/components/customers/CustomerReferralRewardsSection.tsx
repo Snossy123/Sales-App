@@ -45,19 +45,32 @@ export function CustomerReferralRewardsSection({
     },
   })
 
-  if (rewardsQuery.isLoading) return null
+  if (rewardsQuery.isLoading) {
+    return (
+      <section className="mb-md rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
+        <h2 className="mb-xs text-lg font-semibold">مكافآت ورصيد التركيبات</h2>
+        <p className="text-sm text-on-surface-variant">جاري تحميل رصيد التركيبات...</p>
+      </section>
+    )
+  }
+
+  if (rewardsQuery.isError) {
+    return (
+      <section className="mb-md rounded-xl border border-error/40 bg-surface-container-lowest p-md">
+        <h2 className="mb-xs text-lg font-semibold">مكافآت ورصيد التركيبات</h2>
+        <p className="text-sm text-error">{getErrorMessage(rewardsQuery.error)}</p>
+      </section>
+    )
+  }
+
   if (!rewards) return null
 
-  const hasWalletData = wallet && (wallet.credits.length > 0 || wallet.redemptions.length > 0)
+  const hasWalletData = Boolean(wallet && (wallet.credits.length > 0 || wallet.redemptions.length > 0))
   const hasLegacyData =
     rewards.available_balance > 0 ||
     rewards.credits.length > 0 ||
     rewards.coupons.length > 0 ||
     rewards.gifts.length > 0
-
-  if (!hasWalletData && !hasLegacyData) {
-    return null
-  }
 
   return (
     <section className="mb-md rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
@@ -65,6 +78,12 @@ export function CustomerReferralRewardsSection({
       <p className="mb-sm text-sm text-on-surface">
         الرصيد النقدي الصالح: {money(rewards.available_balance)} ج.م
       </p>
+
+      {!hasWalletData && !hasLegacyData && (
+        <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm text-sm text-on-surface-variant">
+          لا توجد أرصدة تركيبات أو عمليات صرف أو خصومات أقساط تلقائية مسجلة لهذا العميل حتى الآن.
+        </div>
+      )}
 
       {(deliver.isError || redeem.isError) && (
         <p className="mb-sm text-sm text-error">
