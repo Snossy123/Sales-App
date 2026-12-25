@@ -1,5 +1,10 @@
 import type { SalesInvoice, SalesInvoiceLine } from '../../api/types'
-import { warrantyCardFields } from '../../lib/warrantyCard'
+import {
+  warrantyCardFields,
+  warrantyCardNameFontSizeMm,
+  warrantyCardSerialFontSizeMm,
+  warrantyCardUsernameFontSizeMm,
+} from '../../lib/warrantyCard'
 
 interface WarrantyCardDocumentProps {
   invoice: SalesInvoice
@@ -8,16 +13,6 @@ interface WarrantyCardDocumentProps {
   side?: 'front' | 'back' | 'both'
 }
 
-const VALUE_ROWS = [
-  { key: 'name', className: 'warranty-card-value-name' },
-  { key: 'username', className: 'warranty-card-value-username' },
-  { key: 'password', className: 'warranty-card-value-password' },
-  { key: 'sim', className: 'warranty-card-value-sim' },
-  { key: 'customerNumber', className: 'warranty-card-value-customer' },
-  { key: 'installedAt', className: 'warranty-card-value-installed' },
-  { key: 'renewalAt', className: 'warranty-card-value-renewal' },
-] as const
-
 export function WarrantyCardDocument({
   invoice,
   line,
@@ -25,18 +20,84 @@ export function WarrantyCardDocument({
   side = 'both',
 }: WarrantyCardDocumentProps) {
   const fields = warrantyCardFields(invoice, line)
+  const nameSize = warrantyCardNameFontSizeMm(fields.name)
+  const usernameSize = warrantyCardUsernameFontSizeMm(fields.username)
+  const serialSize = warrantyCardSerialFontSizeMm(fields.serial)
 
   return (
     <div className="warranty-card-stack">
       {side !== 'back' && (
-        <article className="warranty-card warranty-card-front" aria-label="وش كارت الضمان">
-          <img className="warranty-card-art" src="/contract/id_front.jpg" alt="" />
-          {VALUE_ROWS.map((row) => (
-            <span key={row.key} className={`warranty-card-value ${row.className}`}>
-              {fields[row.key]}
-            </span>
-          ))}
-          {qrSrc ? <img className="warranty-card-qr" src={qrSrc} alt="" /> : null}
+        <article className="warranty-card warranty-card-front" aria-label="وش كارت الضمان" dir="rtl">
+          <div className="wc-rail-right">
+            <div className="wc-labels">
+              <div className="wc-label">الاسم :</div>
+              <div className="wc-label">اسم المستخدم :</div>
+              <div className="wc-label">كلمة المرور :</div>
+              <div className="wc-label">الشريحة :</div>
+              <div className="wc-label">رقم العميل :</div>
+              <div className="wc-label">تاريخ التركيب :</div>
+              <div className="wc-label">انتهاء الاشتراك :</div>
+            </div>
+            <div className="wc-qr-box">
+              {qrSrc ? <img className="wc-qr-img" src={qrSrc} alt="QR" /> : <span className="wc-qr-placeholder">QR</span>}
+            </div>
+          </div>
+
+          <div className="wc-body">
+            <div className="wc-main-row">
+              <div className="wc-values">
+                <div
+                  className="wc-value wc-value-name"
+                  style={{ fontSize: `${nameSize}mm` }}
+                  title={fields.name || undefined}
+                >
+                  {fields.name || '—'}
+                </div>
+                <div
+                  className="wc-value wc-value-ltr"
+                  style={{ fontSize: `${usernameSize}mm` }}
+                  dir="ltr"
+                >
+                  {fields.username || '—'}
+                </div>
+                <div className="wc-value wc-value-ltr wc-value-password" dir="ltr">
+                  {fields.password}
+                </div>
+                <div className="wc-value wc-value-ltr wc-value-digits" dir="ltr">
+                  {fields.sim || '—'}
+                </div>
+                <div className="wc-value wc-value-ltr wc-value-digits" dir="ltr">
+                  {fields.customerNumber || '—'}
+                </div>
+              </div>
+
+              <div className="wc-brand">
+                <img className="wc-logo" src="/contract/logo.png" alt="Eleraqy Trading" />
+                <div className="wc-brand-name" dir="ltr">Eleraqy Trading</div>
+              </div>
+            </div>
+
+            <div className="wc-dates-box">
+              <div className="wc-date-row" dir="ltr">
+                {fields.installedAt || '—'}
+              </div>
+              <div className="wc-date-row" dir="ltr">
+                {fields.renewalAt || '—'}
+              </div>
+            </div>
+
+            <div className="wc-serial-bar">
+              <span
+                className="wc-serial-text"
+                dir="ltr"
+                style={{ fontSize: `${serialSize}mm` }}
+              >
+                {fields.serial || '—'}
+              </span>
+            </div>
+          </div>
+
+          <div className="wc-rail-left" aria-hidden="true" />
         </article>
       )}
       {side !== 'front' && (

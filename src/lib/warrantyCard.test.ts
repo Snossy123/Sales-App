@@ -5,7 +5,9 @@ import {
   canPrintWarrantyCard,
   warrantyCardFields,
   warrantyCardLines,
+  warrantyCardNameFontSizeMm,
   warrantyCardPrintPath,
+  warrantyCardSerialFontSizeMm,
   warrantyCardsFromInvoices,
 } from './warrantyCard'
 
@@ -73,12 +75,13 @@ describe('warrantyCardsFromInvoices', () => {
 })
 
 describe('warrantyCardFields', () => {
-  it('maps the front of the card and prints a fixed password', () => {
+  it('maps primary phone (not customer id), serial, expiry label date, and fixed password', () => {
     const device = line({
       id: 1,
       line_type: 'device',
       username: 'gpsuser',
-      sim_number: '010111',
+      sim_number: '01011122233',
+      serial_number: '356123456789012',
       subscription_renewal_date: '2027-03-15',
     })
 
@@ -86,25 +89,43 @@ describe('warrantyCardFields', () => {
       name: 'أحمد علي',
       username: 'gpsuser',
       password: WARRANTY_CARD_PASSWORD,
-      sim: '010111',
-      customerNumber: '42',
+      sim: '01011122233',
+      customerNumber: '0100',
       installedAt: '15/03/2026',
       renewalAt: '15/03/2027',
+      serial: '356123456789012',
     })
     expect(WARRANTY_CARD_PASSWORD).toBe('#####')
   })
 
-  it('falls back to the product unit identity', () => {
+  it('falls back to product unit identity and invoice renewal date', () => {
     const device = line({
       id: 1,
       line_type: 'device',
-      product_unit: { id: 3, product_model_id: 1, imei: '1', state: 'sold', username: 'unit-user', sim_number: '012' },
+      product_unit: { id: 3, product_model_id: 1, imei: '999888777666555', state: 'sold', username: 'unit-user', sim_number: '01234567890' },
     })
 
-    const fields = warrantyCardFields(invoice([device]), device)
+    const fields = warrantyCardFields({ ...invoice([device]), subscription_renewal_date: '2027-06-01' }, device)
     expect(fields.username).toBe('unit-user')
-    expect(fields.sim).toBe('012')
-    expect(fields.renewalAt).toBe('')
+    expect(fields.sim).toBe('01234567890')
+    expect(fields.serial).toBe('999888777666555')
+    expect(fields.customerNumber).toBe('0100')
+    expect(fields.renewalAt).toBe('01/06/2027')
+  })
+
+  it('handles missing data cleanly without falling back to customer id', () => {
+    const inv = { ...invoice([line({ id: 1, line_type: 'device' })]), customer: { id: 172, name: '', phone: '' } } as SalesInvoice
+    const fields = warrantyCardFields(inv, inv.lines![0])
+    expect(fields.customerNumber).toBe('')
+    expect(fields.serial).toBe('')
+  })
+
+  it('shrinks font size safely for long names and serials', () => {
+    expect(warrantyCardNameFontSizeMm('أحمد علي')).toBe(2.65)
+    expect(warrantyCardNameFontSizeMm('محمد عبد الرحمن إبراهيم عبد الله السيد')).toBeLessThan(2.25)
+    expect(warrantyCardNameFontSizeMm('Christopher Alexander Montgomery III')).toBeLessThan(2.25)
+    expect(warrantyCardSerialFontSizeMm('356123456789012')).toBe(4.1)
+    expect(warrantyCardSerialFontSizeMm('35612345678901234567890')).toBeLessThan(3.0)
   })
 })
 

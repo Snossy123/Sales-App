@@ -12,6 +12,7 @@ export interface WarrantyCardFields {
   customerNumber: string
   installedAt: string
   renewalAt: string
+  serial: string
 }
 
 export function isWarrantyDeviceLine(line: SalesInvoiceLine): boolean {
@@ -36,16 +37,41 @@ function cardDate(value?: string | null): string {
 }
 
 export function warrantyCardFields(invoice: SalesInvoice, line: SalesInvoiceLine): WarrantyCardFields {
-  const customerId = invoice.customer?.id ?? invoice.customer_id
   return {
     name: invoice.customer?.name?.trim() ?? '',
     username: (line.username || line.product_unit?.username || '').trim(),
     password: WARRANTY_CARD_PASSWORD,
     sim: (line.sim_number || line.product_unit?.sim_number || '').trim(),
-    customerNumber: customerId != null ? String(customerId) : '',
+    // Customer phone (NOT numeric customer ID) as printed on the physical warranty card.
+    customerNumber: (invoice.customer?.phone ?? '').trim(),
     installedAt: cardDate(invoice.invoice_date),
-    renewalAt: cardDate(line.subscription_renewal_date),
+    renewalAt: cardDate(line.subscription_renewal_date ?? invoice.subscription_renewal_date),
+    serial: (line.serial_number || line.product_unit?.serial_number || line.product_unit?.imei || '').trim(),
   }
+}
+
+export function warrantyCardNameFontSizeMm(name: string): number {
+  const len = name.trim().length
+  if (len > 40) return 1.85
+  if (len > 30) return 2.05
+  if (len > 22) return 2.25
+  if (len > 16) return 2.45
+  return 2.65
+}
+
+export function warrantyCardSerialFontSizeMm(serial: string): number {
+  const len = serial.trim().length
+  if (len > 22) return 2.7
+  if (len > 18) return 3.2
+  if (len > 15) return 3.6
+  return 4.1
+}
+
+export function warrantyCardUsernameFontSizeMm(username: string): number {
+  const len = username.trim().length
+  if (len > 22) return 2.0
+  if (len > 16) return 2.25
+  return 2.55
 }
 
 export function warrantyCardPrintPath(invoiceId: number, lineId: number): string {

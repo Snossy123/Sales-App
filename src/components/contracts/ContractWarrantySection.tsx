@@ -27,11 +27,15 @@ export function ContractWarrantySection({ invoice }: { invoice: SalesInvoice }) 
                     {fields.username ? ` — ${fields.username}` : ''}
                   </p>
                   <p className="mt-1 text-on-surface-variant">
-                    الشريحة: {fields.sim || '—'}
+                    السيريال: <span dir="ltr">{fields.serial || '—'}</span>
+                    {' · '}
+                    رقم العميل: <span dir="ltr">{fields.customerNumber || '—'}</span>
+                    {' · '}
+                    الشريحة: <span dir="ltr">{fields.sim || '—'}</span>
                     {' · '}
                     التركيب: {fields.installedAt || '—'}
                     {' · '}
-                    التجديد: {fields.renewalAt || '—'}
+                    انتهاء الاشتراك: {fields.renewalAt || '—'}
                   </p>
                 </div>
                 <Link
