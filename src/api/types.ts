@@ -1379,11 +1379,70 @@ export interface CustomerRewardGift {
   promotion?: { id: number; name_ar: string } | null
 }
 
+export interface InstallationCreditItem {
+  id: number
+  referral_lead_id: number
+  source_name?: string | null
+  locked_cash_value: number
+  status: 'available' | 'redeemed' | 'expired' | 'cancelled'
+  earned_at?: string | null
+  expires_at?: string | null
+  days_remaining: number
+  reconciled_at?: string | null
+  reconciliation_note?: string | null
+}
+
+export interface InstallationCreditRedemptionItem {
+  id: number
+  redemption_type: 'cash' | 'service' | 'gift'
+  credits_count: number
+  total_cash_value: number | string
+  installment_applied_amount: number | string
+  credit_balance_amount: number | string
+  is_auto_installment: boolean
+  redeemed_at: string
+  promotion_snapshot?: {
+    name_ar?: string
+    required_installations?: number
+    gift_name?: string | null
+    includes_subscription_renewal?: boolean
+  } | null
+  redeemed_by?: { id: number; name: string } | null
+}
+
+export interface InstallationCreditWallet {
+  available_count: number
+  cashable_count: number
+  total_cash_value: number
+  has_active_installments: boolean
+  can_redeem_cash: boolean
+  can_redeem_offers: boolean
+  credits: InstallationCreditItem[]
+  options: {
+    services: Array<{
+      id: number
+      name_ar: string
+      required_installations: number
+      includes_subscription_renewal: boolean
+      eligible: boolean
+    }>
+    gifts: Array<{
+      id: number
+      name_ar: string
+      required_installations: number
+      gift_name?: string | null
+      eligible: boolean
+    }>
+  }
+  redemptions: InstallationCreditRedemptionItem[]
+}
+
 export interface CustomerReferralRewards {
   available_balance: number
   credits: Array<{ id: number; amount: string | number; remaining_amount: string | number; issued_at: string; expires_at: string; note?: string | null }>
   coupons: CustomerRewardCoupon[]
   gifts: CustomerRewardGift[]
+  installation_wallet?: InstallationCreditWallet
   referral_promotion?: { id: number; name_ar: string; summary: string } | null
 }
 
