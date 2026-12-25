@@ -120,6 +120,24 @@ const TYPE_OPTIONS: { value: CaseType; label: string; description: string }[] = 
   { value: 'cancel', label: 'إلغاء التعاقد', description: 'إلغاء التعاقد قبل تنفيذ التركيب: إلغاء المهمة ورجوع الجهاز ورد المقدم' },
 ]
 
+const SUB_REASON_OPTIONS: Record<CaseType, string[]> = {
+  support: [
+    'عطل جهاز',
+    'تركيب',
+    'شريحة/شبكة',
+    'سوفت/تطبيق',
+    'بيانات عميل/عربية',
+    'تحصيل/قسط',
+    'شكوى خدمة',
+    'فقدان/سرقة',
+    'ضمان',
+    'أخرى',
+  ],
+  exchange: ['تغيير جهاز', 'عطل جهاز', 'ضمان', 'أخرى'],
+  return: ['إنهاء تعاقد', 'تحصيل/قسط', 'شكوى خدمة', 'أخرى'],
+  cancel: ['إنهاء تعاقد', 'بيانات عميل/عربية', 'أخرى'],
+}
+
 function originalPaymentLabel(payment: CancelPreviewPayment): string {
   const account = payment.collection_payment_account
   if (account) {
@@ -222,6 +240,7 @@ export function ContractProblemWizard({
   const [step, setStep] = useState(0)
   const [caseType, setCaseType] = useState<CaseType | null>(null)
   const [reason, setReason] = useState('')
+  const [subReason, setSubReason] = useState('')
   const [notes, setNotes] = useState('')
   const [openedCase, setOpenedCase] = useState<ContractCaseRecord | null>(null)
   const [deviceDebt, setDeviceDebt] = useState('')
@@ -304,6 +323,7 @@ export function ContractProblemWizard({
       return
     }
     setReason('')
+    setSubReason('')
     setNotes('')
     setOpenedCase(null)
     setDeviceDebt('')
@@ -543,6 +563,7 @@ export function ContractProblemWizard({
         sales_invoice_id: invoice.id,
         sales_invoice_line_id: lineId,
         case_type: caseType,
+        sub_reason: subReason,
         reason: reason.trim() || null,
         notes: notes.trim() || null,
       })
@@ -765,7 +786,21 @@ export function ContractProblemWizard({
               النوع: {TYPE_OPTIONS.find((o) => o.value === caseType)?.label}
             </p>
             <div>
-              <label className="mb-xs block text-sm text-on-surface-variant">السبب *</label>
+              <label className="mb-xs block text-sm text-on-surface-variant">السبب الفرعي *</label>
+              <select
+                value={subReason}
+                onChange={(e) => setSubReason(e.target.value)}
+                required
+                className="w-full rounded-lg border border-outline-variant bg-surface px-sm py-2 text-sm"
+              >
+                <option value="">اختر السبب الفرعي…</option>
+                {(SUB_REASON_OPTIONS[caseType] ?? []).map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-xs block text-sm text-on-surface-variant">السبب / الوصف *</label>
               <textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -798,6 +833,7 @@ export function ContractProblemWizard({
               <button
                 type="button"
                 disabled={
+                  !subReason ||
                   !reason.trim() ||
                   pending ||
                   cancelBlocked ||

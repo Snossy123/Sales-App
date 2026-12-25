@@ -30,6 +30,9 @@ interface ContractCaseRow {
   reason?: string | null
   sub_reason?: string | null
   notes?: string | null
+  device_debt_amount?: string | number | null
+  disbursement_amount?: string | number | null
+  debt_collection_amount?: string | number | null
   created_at?: string | null
   opened_by?: number | { id: number; name: string } | null
   opened_by_user?: { id: number; name: string } | null
@@ -74,6 +77,7 @@ export function ContractCasesPage() {
   const canViewContract = userCanCrud(user, 'sales', 'view')
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [subReasonFilter, setSubReasonFilter] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
   const [callsCase, setCallsCase] = useState<ContractCaseRow | null>(null)
   const [savedNote, setSavedNote] = useState<string | null>(null)
@@ -105,13 +109,14 @@ export function ContractCasesPage() {
   })
 
   const query = useQuery({
-    queryKey: ['contract-cases', 'list', typeFilter, statusFilter],
+    queryKey: ['contract-cases', 'list', typeFilter, statusFilter, subReasonFilter],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<ContractCaseRow>>('/contract-cases', {
         params: {
           per_page: 50,
           ...(typeFilter ? { case_type: typeFilter } : {}),
           ...(statusFilter ? { status: statusFilter } : {}),
+          ...(subReasonFilter ? { sub_reason: subReasonFilter } : {}),
         },
       })
       return data.data ?? []
@@ -142,6 +147,27 @@ export function ContractCasesPage() {
             value: statusFilter,
             options: STATUS_OPTIONS,
             onChange: setStatusFilter,
+          },
+          {
+            id: 'case-sub-reason',
+            label: 'السبب الفرعي',
+            value: subReasonFilter,
+            options: [
+              { value: '', label: 'الكل' },
+              { value: 'عطل جهاز', label: 'عطل جهاز' },
+              { value: 'تركيب', label: 'تركيب' },
+              { value: 'شريحة/شبكة', label: 'شريحة/شبكة' },
+              { value: 'سوفت/تطبيق', label: 'سوفت/تطبيق' },
+              { value: 'بيانات عميل/عربية', label: 'بيانات عميل/عربية' },
+              { value: 'تحصيل/قسط', label: 'تحصيل/قسط' },
+              { value: 'شكوى خدمة', label: 'شكوى خدمة' },
+              { value: 'فقدان/سرقة', label: 'فقدان/سرقة' },
+              { value: 'ضمان', label: 'ضمان' },
+              { value: 'تغيير جهاز', label: 'تغيير جهاز' },
+              { value: 'إنهاء تعاقد', label: 'إنهاء تعاقد' },
+              { value: 'أخرى', label: 'أخرى' },
+            ],
+            onChange: setSubReasonFilter,
           },
         ]}
       />
@@ -217,8 +243,15 @@ export function ContractCasesPage() {
               header: 'السبب',
               render: (row) => (
                 <div className="text-xs leading-5">
-                  {row.sub_reason ? <div className="font-medium text-on-surface">{row.sub_reason}</div> : null}
+                  <div className="font-medium text-on-surface">{row.sub_reason || 'غير مسجل'}</div>
                   <div className="text-on-surface-variant">{row.reason || '—'}</div>
+                  {(Number(row.device_debt_amount ?? 0) > 0 || Number(row.disbursement_amount ?? 0) > 0 || Number(row.debt_collection_amount ?? 0) > 0) ? (
+                    <div className="mt-0.5 text-[11px] text-on-surface-variant">
+                      {Number(row.device_debt_amount ?? 0) > 0 ? `مديونية: ${Number(row.device_debt_amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م ` : ''}
+                      {Number(row.disbursement_amount ?? 0) > 0 ? `· صرف: ${Number(row.disbursement_amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م ` : ''}
+                      {Number(row.debt_collection_amount ?? 0) > 0 ? `· تحصيل: ${Number(row.debt_collection_amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م` : ''}
+                    </div>
+                  ) : null}
                 </div>
               ),
             },
