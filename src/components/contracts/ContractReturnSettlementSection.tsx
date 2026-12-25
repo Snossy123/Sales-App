@@ -1,5 +1,6 @@
 import type { ContractReturnSettlement } from '../../api/types'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
+import { localizeAuditNoteLine } from '../../lib/relativeTimeAr'
 
 function fmtMoney(value?: number | null): string {
   if (value == null || Number.isNaN(Number(value))) return 'غير مسجّل'
@@ -15,7 +16,7 @@ function basisLabel(label?: string | null): string {
 
 function disbursementStatusLabel(status?: string | null): string {
   if (!status) return 'لا يوجد صرف'
-  if (status === 'active' || status === 'recorded') return 'تم تسجيل أمر الصرف'
+  if (status === 'active' || status === 'recorded') return 'تم تسجيل الصرف'
   if (status === 'void' || status === 'voided' || status === 'refunded') return 'ملغي / معكوس'
   return status
 }
@@ -25,7 +26,7 @@ function collectionStatusLabel(status?: string | null): string {
   if (status === 'collected') return 'تم التحصيل بالكامل'
   if (status === 'partial') return 'تحصيل جزئي'
   if (status === 'scheduled') return 'مجدول للتحصيل'
-  if (status === 'partial_scheduled') return 'مدفوع مقدم ومجدول المتبقي'
+  if (status === 'partial_scheduled') return 'مقدم ومجدول المتبقي'
   if (status === 'pending') return 'بانتظار التحصيل'
   return status
 }
@@ -47,137 +48,172 @@ export function ContractReturnSettlementSection({
   settlement: ContractReturnSettlement
 }) {
   const b = settlement.breakdown ?? null
-  const hasDisbursement = Number(settlement.disbursement_amount ?? 0) > 0.009
-  const hasCollection = Number(settlement.debt_collection_amount ?? 0) > 0.009
+  const totalPaid = Number(settlement.total_paid ?? 0)
+  const deviceDebt = Number(settlement.device_debt_amount ?? 0)
+  const disb = Number(settlement.disbursement_amount ?? 0)
+  const coll = Number(settlement.debt_collection_amount ?? 0)
+  const hasDisbursement = disb > 0.009
+  const hasCollection = coll > 0.009
+  const net = totalPaid - deviceDebt
 
   return (
     <section
-      className="rounded-xl border border-error/30 bg-surface-container-lowest p-md shadow-sm"
+      className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-sm"
       aria-label="تسوية الاسترجاع"
     >
-      <div className="mb-sm flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/60 pb-sm">
+      <div className="flex flex-wrap items-center justify-between gap-sm border-b border-outline-variant/60 bg-surface-container-low/60 px-md py-sm">
         <div>
           <h2 className="text-base font-bold text-on-surface">تسوية الاسترجاع</h2>
-          <p className="text-xs text-on-surface-variant">
-            بيانات محفوظة من سجل الحالة #{settlement.contract_case_id} (للقراءة فقط)
+          <p className="text-[13px] text-on-surface-variant">
+            سجل حالة <span dir="ltr" className="tabular-nums font-medium">#{settlement.contract_case_id}</span> · للقراءة فقط
           </p>
         </div>
-        <div className="text-xs text-on-surface-variant">
-          <div>
-            التاريخ:{' '}
-            <strong className="text-on-surface">
+        <div className="flex flex-wrap items-center gap-md text-[13px] text-on-surface-variant">
+          <span>
+            تاريخ التسوية:{' '}
+            <strong className="tabular-nums text-on-surface">
               {settlement.executed_at ? formatDatetime12hDisplay(settlement.executed_at) : 'غير مسجّل'}
             </strong>
-          </div>
-          <div>
+          </span>
+          <span>
             المنفّذ:{' '}
             <strong className="text-on-surface">
               {settlement.executed_by?.name ?? 'غير مسجّل'}
             </strong>
-          </div>
+          </span>
         </div>
       </div>
 
-      <dl className="grid grid-cols-1 gap-sm text-sm sm:grid-cols-2 lg:grid-cols-3">
-        <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm">
-          <dt className="text-xs text-on-surface-variant">المدفوع المحسوب</dt>
-          <dd className="mt-0.5 font-semibold tabular-nums text-on-surface">
-            {fmtMoney(settlement.total_paid)}
-          </dd>
-        </div>
+      {/* Readable equation strip */}
+      <div className="flex flex-wrap items-center gap-xs border-b border-outline-variant/50 bg-surface-container-lowest px-md py-2.5 text-sm">
+        <span className="font-semibold tabular-nums text-on-surface">المدفوع {fmtMoney(settlement.total_paid)}</span>
+        <span className="text-on-surface-variant">−</span>
+        <span className="font-semibold tabular-nums text-on-surface">المديونية {fmtMoney(settlement.device_debt_amount)}</span>
+        <span className="text-on-surface-variant">=</span>
+        <span
+          className={`font-bold tabular-nums ${
+            net > 0.009 ? 'text-emerald-800' : net < -0.009 ? 'text-red-800' : 'text-on-surface-variant'
+          }`}
+        >
+          {net > 0.009
+            ? `صرف للعميل ${fmtMoney(disb)}`
+            : net < -0.009
+              ? `تحصيل من العميل ${fmtMoney(coll)}`
+              : 'متوازن (0 ج.م)'}
+        </span>
+      </div>
 
-        <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm">
-          <dt className="text-xs text-on-surface-variant">رسوم الفك</dt>
-          <dd className="mt-0.5 font-medium tabular-nums text-on-surface">
-            {b ? fmtMoney(b.uninstall_fee) : 'غير مسجّل للحالة القديمة'}
-          </dd>
-        </div>
-
-        <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm">
-          <dt className="text-xs text-on-surface-variant">رسوم السوفت</dt>
-          <dd className="mt-0.5 font-medium tabular-nums text-on-surface">
-            {b ? fmtMoney(b.software_fee) : 'غير مسجّل للحالة القديمة'}
-          </dd>
-        </div>
-
-        <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm">
-          <dt className="text-xs text-on-surface-variant">25% من كاش اشتراك سنوي</dt>
-          <dd className="mt-0.5 font-medium tabular-nums text-on-surface">
-            {b ? fmtMoney(b.cash_annual_portion) : 'غير مسجّل للحالة القديمة'}
-          </dd>
-          {b && (b.cash_annual_basis_label || b.cash_annual_base_amount != null) ? (
-            <p className="mt-0.5 text-[11px] text-on-surface-variant">
-              القاعدة: {basisLabel(b.cash_annual_basis_label)}
-              {b.cash_annual_base_amount != null ? ` (${fmtMoney(b.cash_annual_base_amount)})` : ''}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm">
-          <dt className="text-xs text-on-surface-variant">الفوائد</dt>
-          <dd className="mt-0.5 font-medium tabular-nums text-on-surface">
-            {b ? fmtMoney(b.interest_total) : 'غير مسجّل للحالة القديمة'}
-          </dd>
-          {b && (b.months != null || b.monthly_interest_amount != null) ? (
-            <p className="mt-0.5 text-[11px] text-on-surface-variant">
-              {Number(b.months ?? 0)} شهر × {fmtMoney(b.monthly_interest_amount)}
-              {b.installation_executed_at ? ` · تركيب: ${b.installation_executed_at}` : ' · لم يُنفذ تركيب'}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm">
-          <dt className="text-xs text-on-surface-variant">مديونية الجهاز النهائية</dt>
-          <dd className="mt-0.5 font-semibold tabular-nums text-on-surface">
-            {fmtMoney(settlement.device_debt_amount)}
-          </dd>
-          {b && b.calculated_device_debt != null ? (
-            <p className="mt-0.5 text-[11px] text-on-surface-variant">
-              المحسوبة قبل التعديل: {fmtMoney(b.calculated_device_debt)}
-            </p>
-          ) : null}
-        </div>
-      </dl>
-
-      <div className="mt-sm grid grid-cols-1 gap-sm text-sm sm:grid-cols-2">
-        <div className="rounded-lg border border-secondary/30 bg-secondary/5 p-sm">
-          <p className="text-xs text-on-surface-variant">مبلغ وحالة الصرف للعميل</p>
-          <p className="mt-0.5 font-bold tabular-nums text-secondary">
-            {hasDisbursement ? fmtMoney(settlement.disbursement_amount) : '0 ج.م'}
-          </p>
-          <p className="text-xs text-on-surface-variant">
-            {hasDisbursement ? disbursementStatusLabel(settlement.disbursement_status) : 'لا يوجد صرف'}
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-error/30 bg-error/5 p-sm">
-          <p className="text-xs text-on-surface-variant">مبلغ وحالة التحصيل من العميل</p>
-          <p className="mt-0.5 font-bold tabular-nums text-error">
-            {hasCollection ? fmtMoney(settlement.debt_collection_amount) : '0 ج.م'}
-          </p>
-          <p className="text-xs text-on-surface-variant">
-            {hasCollection
-              ? [
-                  collectionStatusLabel(settlement.collection_status),
-                  settlement.debt_settlement_term === 'installment'
-                    ? 'تقسيط'
-                    : settlement.debt_settlement_term === 'cash'
-                      ? 'كاش'
-                      : null,
-                  settlement.debt_payment_method ? paymentMethodLabel(settlement.debt_payment_method) : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-              : 'لا يوجد تحصيل'}
-          </p>
-        </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[460px] text-sm">
+          <thead className="border-b border-outline-variant/60 bg-surface-container-low text-xs font-bold text-on-surface">
+            <tr>
+              <th className="px-md py-2 text-start">البند</th>
+              <th className="px-md py-2 text-start">المبلغ</th>
+              <th className="px-md py-2 text-start">الاتجاه / الملاحظة</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-outline-variant/40 text-[13px]">
+            <tr>
+              <td className="px-md py-2 font-medium text-on-surface">المدفوع المحسوب</td>
+              <td className="px-md py-2 font-semibold tabular-nums text-on-surface">{fmtMoney(settlement.total_paid)}</td>
+              <td className="px-md py-2 text-on-surface-variant">دائن للعميل</td>
+            </tr>
+            <tr>
+              <td className="px-md py-2 text-on-surface">رسوم الفك</td>
+              <td className="px-md py-2 tabular-nums text-on-surface">{b ? fmtMoney(b.uninstall_fee) : 'غير مسجّل'}</td>
+              <td className="px-md py-2 text-on-surface-variant">{b ? 'تُخصم ضمن مديونية الجهاز' : 'غير مسجّل للحالة القديمة'}</td>
+            </tr>
+            <tr>
+              <td className="px-md py-2 text-on-surface">رسوم السوفت وير</td>
+              <td className="px-md py-2 tabular-nums text-on-surface">{b ? fmtMoney(b.software_fee) : 'غير مسجّل'}</td>
+              <td className="px-md py-2 text-on-surface-variant">{b ? 'تُخصم ضمن مديونية الجهاز' : 'غير مسجّل للحالة القديمة'}</td>
+            </tr>
+            <tr>
+              <td className="px-md py-2 text-on-surface">25% من كاش اشتراك سنوي</td>
+              <td className="px-md py-2 tabular-nums text-on-surface">{b ? fmtMoney(b.cash_annual_portion) : 'غير مسجّل'}</td>
+              <td className="px-md py-2 text-on-surface-variant">
+                {b
+                  ? `القاعدة: ${basisLabel(b.cash_annual_basis_label)}${b.cash_annual_base_amount != null ? ` (${fmtMoney(b.cash_annual_base_amount)})` : ''}`
+                  : 'غير مسجّل للحالة القديمة'}
+              </td>
+            </tr>
+            <tr>
+              <td className="px-md py-2 text-on-surface">الفوائد</td>
+              <td className="px-md py-2 tabular-nums text-on-surface">{b ? fmtMoney(b.interest_total) : 'غير مسجّل'}</td>
+              <td className="px-md py-2 text-on-surface-variant">
+                {b
+                  ? `${Number(b.months ?? 0)} شهر × ${fmtMoney(b.monthly_interest_amount)}${b.installation_executed_at ? ` · تركيب ${b.installation_executed_at}` : ' · لم يُنفذ تركيب'}`
+                  : 'غير مسجّل للحالة القديمة'}
+              </td>
+            </tr>
+            <tr className="bg-surface-container-low/40">
+              <td className="px-md py-2 font-semibold text-on-surface">إجمالي مديونية الجهاز</td>
+              <td className="px-md py-2 font-bold tabular-nums text-on-surface">{fmtMoney(settlement.device_debt_amount)}</td>
+              <td className="px-md py-2 text-on-surface-variant">
+                {b?.calculated_device_debt != null && Number(b.calculated_device_debt) !== deviceDebt
+                  ? `المحسوبة قبل التعديل: ${fmtMoney(b.calculated_device_debt)}`
+                  : 'مدين على العميل'}
+              </td>
+            </tr>
+            <tr>
+              <td className="px-md py-2 font-medium text-on-surface">الصرف للعميل</td>
+              <td className={`px-md py-2 font-bold tabular-nums ${hasDisbursement ? 'text-emerald-800' : 'text-on-surface-variant'}`}>
+                {hasDisbursement ? fmtMoney(disb) : '0 ج.م'}
+              </td>
+              <td className="px-md py-2">
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    hasDisbursement
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+                      : 'bg-surface-container text-on-surface-variant'
+                  }`}
+                >
+                  {hasDisbursement ? disbursementStatusLabel(settlement.disbursement_status) : 'لا يوجد صرف'}
+                </span>
+              </td>
+            </tr>
+            <tr>
+              <td className="px-md py-2 font-medium text-on-surface">التحصيل من العميل</td>
+              <td className={`px-md py-2 font-bold tabular-nums ${hasCollection ? 'text-red-800' : 'text-on-surface-variant'}`}>
+                {hasCollection ? fmtMoney(coll) : '0 ج.م'}
+              </td>
+              <td className="px-md py-2">
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    hasCollection
+                      ? 'bg-red-50 text-red-800 border border-red-300'
+                      : 'bg-surface-container text-on-surface-variant'
+                  }`}
+                >
+                  {hasCollection
+                    ? [
+                        collectionStatusLabel(settlement.collection_status),
+                        settlement.debt_settlement_term === 'installment'
+                          ? 'تقسيط'
+                          : settlement.debt_settlement_term === 'cash'
+                            ? 'كاش'
+                            : null,
+                        settlement.debt_payment_method ? paymentMethodLabel(settlement.debt_payment_method) : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : 'لا يوجد تحصيل'}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       {settlement.sub_reason || settlement.reason || settlement.notes ? (
-        <div className="mt-sm space-y-1 rounded-lg border border-outline-variant/60 bg-surface-container-low/30 p-sm text-xs text-on-surface-variant">
-          {settlement.sub_reason ? <p>السبب الفرعي: <strong className="text-on-surface">{settlement.sub_reason}</strong></p> : null}
-          {settlement.reason ? <p>السبب: {settlement.reason}</p> : null}
-          {settlement.notes ? <p className="whitespace-pre-line">ملاحظات: {settlement.notes}</p> : null}
+        <div className="space-y-1 border-t border-outline-variant/60 bg-surface-container-low/30 px-md py-sm text-[13px] text-on-surface-variant">
+          {settlement.sub_reason ? (
+            <p>السبب الفرعي: <strong className="text-on-surface">{settlement.sub_reason}</strong></p>
+          ) : null}
+          {settlement.reason ? <p>الوصف: {settlement.reason}</p> : null}
+          {settlement.notes ? (
+            <p className="whitespace-pre-line">{localizeAuditNoteLine(settlement.notes)}</p>
+          ) : null}
         </div>
       ) : null}
     </section>

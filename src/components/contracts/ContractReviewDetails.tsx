@@ -28,6 +28,7 @@ import {
 import { isMixedRenewalLine, isServiceDetailLine, paymentTermLabel } from '../../lib/sales'
 import { CustomerAttachmentsSection } from '../customers/CustomerAttachmentsSection'
 import { DataTable } from '../DataTable'
+import { CopyableText } from '../CopyableText'
 import { PosSectionCard } from '../pos/PosSectionCard'
 import { StatusBadge } from '../StatusBadge'
 import { canViewFullPii, displayAddress, displayIdentifier, displayNationalId, displayPhone } from '../../lib/pii'
@@ -118,14 +119,14 @@ function DeviceIdentifiersTable({
     <div className="overflow-x-auto rounded-lg border border-outline-variant/60">
       <table className="w-full min-w-[36rem] text-sm">
         <thead>
-          <tr className="border-b border-outline-variant/60 bg-surface-container-low text-[11px] text-on-surface-variant">
+          <tr className="border-b border-outline-variant/60 bg-surface-container-low text-xs text-on-surface-variant">
             <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">#</th>
             <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">العدد</th>
             <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">سعر الوحدة</th>
-            <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">السريال (1)</th>
-            <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">المستخدم (2)</th>
-            <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">رقم الشريحة (3)</th>
-            <th className="px-sm py-2 text-start align-middle font-bold">علامة مميزة بالتفصيل</th>
+            <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">السيريال</th>
+            <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">اسم المستخدم</th>
+            <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">رقم الشريحة</th>
+            <th className="px-sm py-2 text-start align-middle font-bold">بيانات / علامة المركبة</th>
             {showPayment ? (
               <th className="whitespace-nowrap px-sm py-2 text-start align-middle font-bold">الدفع</th>
             ) : null}
@@ -137,26 +138,20 @@ function DeviceIdentifiersTable({
               <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium text-on-surface">
                 {index + 1}
               </td>
-              <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium">
+              <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium tabular-nums">
                 {line.quantity ?? 1}
               </td>
-              <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium">
+              <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium tabular-nums">
                 {fmtContractMoney(line.unit_price)}
               </td>
               <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium">
-                <span dir="ltr" className="inline-block tabular-nums">
-                  {displayIdentifier(resolveSerial(line, customer), allowFull)}
-                </span>
+                <CopyableText value={displayIdentifier(resolveSerial(line, customer), allowFull)} label="السيريال" />
               </td>
               <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium">
-                <span dir="ltr" className="inline-block tabular-nums">
-                  {resolveUsername(line, customer)}
-                </span>
+                <CopyableText value={resolveUsername(line, customer)} label="اسم المستخدم" />
               </td>
               <td className="whitespace-nowrap px-sm py-2 text-start align-middle font-medium">
-                <span dir="ltr" className="inline-block tabular-nums">
-                  {displayIdentifier(resolveSim(line, customer), allowFull)}
-                </span>
+                <CopyableText value={displayIdentifier(resolveSim(line, customer), allowFull)} label="رقم الشريحة" />
               </td>
               <td className="px-sm py-2 text-start align-middle font-medium">
                 {resolveVehicleDistinctiveDetail(line, invoice)}

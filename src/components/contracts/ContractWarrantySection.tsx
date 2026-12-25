@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 import type { SalesInvoice } from '../../api/types'
 import { Icon } from '../Icon'
+import { WarrantyCardDocument } from './WarrantyCardDocument'
 import { warrantyCardFields, warrantyCardLines, warrantyCardPrintPath } from '../../lib/warrantyCard'
+import '../../styles/warranty-card.css'
 
 export function ContractWarrantySection({ invoice }: { invoice: SalesInvoice }) {
   const lines = warrantyCardLines(invoice)
@@ -20,31 +22,40 @@ export function ContractWarrantySection({ invoice }: { invoice: SalesInvoice }) 
           {lines.map((line, index) => {
             const fields = warrantyCardFields(invoice, line)
             return (
-              <li key={line.id} className="flex flex-wrap items-center justify-between gap-sm px-lg py-md">
-                <div className="min-w-0 text-sm">
-                  <p className="font-medium text-on-surface">
+              <li key={line.id} className="flex flex-col gap-md px-lg py-md lg:flex-row lg:items-center lg:justify-between">
+                <div className="min-w-0 space-y-2 text-sm">
+                  <p className="font-semibold text-on-surface">
                     جهاز {index + 1}
-                    {fields.username ? ` — ${fields.username}` : ''}
+                    {fields.username ? (
+                      <>
+                        {' — '}
+                        <span dir="ltr" className="tabular-nums">{fields.username}</span>
+                      </>
+                    ) : null}
                   </p>
-                  <p className="mt-1 text-on-surface-variant">
-                    السيريال: <span dir="ltr">{fields.serial || '—'}</span>
+                  <p className="text-[13px] text-on-surface-variant">
+                    السيريال: <span dir="ltr" className="tabular-nums text-on-surface">{fields.serial || '—'}</span>
                     {' · '}
-                    رقم العميل: <span dir="ltr">{fields.customerNumber || '—'}</span>
+                    رقم العميل: <span dir="ltr" className="tabular-nums text-on-surface">{fields.customerNumber || '—'}</span>
                     {' · '}
-                    الشريحة: <span dir="ltr">{fields.sim || '—'}</span>
+                    الشريحة: <span dir="ltr" className="tabular-nums text-on-surface">{fields.sim || '—'}</span>
                     {' · '}
-                    التركيب: {fields.installedAt || '—'}
+                    التركيب: <span className="tabular-nums text-on-surface">{fields.installedAt || '—'}</span>
                     {' · '}
-                    انتهاء الاشتراك: {fields.renewalAt || '—'}
+                    انتهاء الاشتراك: <span className="tabular-nums text-on-surface">{fields.renewalAt || '—'}</span>
                   </p>
+                  <Link
+                    to={warrantyCardPrintPath(invoice.id, line.id)}
+                    className="inline-flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-semibold text-on-primary hover:bg-primary/90"
+                  >
+                    <Icon name="print" size={18} />
+                    طباعة الكارت (الوش / الضهر)
+                  </Link>
                 </div>
-                <Link
-                  to={warrantyCardPrintPath(invoice.id, line.id)}
-                  className="inline-flex items-center gap-xs rounded-lg border border-outline-variant px-md py-sm text-sm font-medium text-on-surface hover:bg-surface-container-low"
-                >
-                  <Icon name="print" size={18} />
-                  طباعة الكارت
-                </Link>
+
+                <div className="shrink-0 overflow-x-auto rounded-lg border border-outline-variant/60 bg-surface-container-low p-2">
+                  <WarrantyCardDocument invoice={invoice} line={line} side="front" />
+                </div>
               </li>
             )
           })}

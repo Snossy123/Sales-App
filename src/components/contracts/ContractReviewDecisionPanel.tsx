@@ -21,23 +21,27 @@ interface ContractReviewDecisionPanelProps {
 
 function ReviewChecklistStatusRow({
   checked,
+  warn = false,
   checkedLabel,
   uncheckedLabel,
 }: {
   checked: boolean
+  warn?: boolean
   checkedLabel: string
   uncheckedLabel: string
 }) {
   return (
     <div
-      className={`flex items-center gap-xs rounded-lg border px-sm py-2 text-xs font-medium ${
+      className={`flex items-center gap-xs rounded-lg border px-sm py-2 text-[13px] font-medium ${
         checked
-          ? 'border-secondary/30 bg-secondary/10 text-secondary'
-          : 'border-outline-variant/60 bg-surface-container-low/50 text-on-surface-variant'
+          ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+          : warn
+            ? 'border-amber-300 bg-amber-50 text-amber-950'
+            : 'border-outline-variant/70 bg-surface-container-low text-on-surface-variant'
       }`}
     >
       <Icon
-        name={checked ? 'check_circle' : 'radio_button_unchecked'}
+        name={checked ? 'check_circle' : warn ? 'warning' : 'cancel'}
         size={16}
         filled={checked}
         className="shrink-0"
@@ -175,8 +179,9 @@ export function ContractReviewDecisionPanel({
             />
             <ReviewChecklistStatusRow
               checked={Boolean(invoice.customer_app_password_updated)}
-              checkedLabel="تم تغيير باسورد العميل على التطبيق"
-              uncheckedLabel="لم يتم تحديث باسورد العميل على التطبيق"
+              warn={!invoice.customer_app_password_updated && invoice.contract_status !== 'returned' && invoice.contract_status !== 'cancelled'}
+              checkedLabel="تم تغيير كلمة مرور التطبيق للعميل"
+              uncheckedLabel="تنبيه: كلمة مرور التطبيق لم تُحدّث بعد"
             />
           </div>
         ) : null}

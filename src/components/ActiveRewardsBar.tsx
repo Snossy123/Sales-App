@@ -17,12 +17,12 @@ export function ActiveRewardsBar() {
   if (rewards.length === 0) return null
 
   return (
-    <div className="flex items-center gap-sm overflow-x-auto border-b border-outline-variant bg-primary/5 px-margin py-1.5">
-      <span className="shrink-0 text-xs font-bold text-primary">عروض نشطة</span>
+    <div className="flex items-center gap-xs overflow-x-auto border-b border-outline-variant/60 bg-surface-container-low/70 px-margin py-1 text-xs text-on-surface-variant">
+      <span className="shrink-0 font-semibold text-primary">عروض</span>
       {rewards.map((promotion) => (
         <span
           key={promotion.id}
-          className="shrink-0 rounded-full bg-surface-container-lowest px-sm py-0.5 text-xs text-on-surface"
+          className="shrink-0 rounded-full border border-outline-variant/60 bg-surface-container-lowest px-2 py-0.5 text-[11px] text-on-surface"
         >
           {promotion.summary || promotion.name_ar}
         </span>

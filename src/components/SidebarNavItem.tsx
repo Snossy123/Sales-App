@@ -27,6 +27,8 @@ export function SidebarNavItem({
       <NavLink
         to={navTo}
         end={item.end}
+        title={item.label}
+        aria-label={item.label}
         className={`relative flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-all ${
           isActive
             ? 'bg-primary/10 font-semibold text-primary before:absolute before:inset-y-1.5 before:end-0 before:w-[3px] before:rounded-full before:bg-primary'

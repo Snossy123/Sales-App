@@ -2,9 +2,9 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../api/client'
 import type { PaginatedResponse } from '../../api/types'
-import { StatusBadge } from '../StatusBadge'
-import { contractCaseStatusLabels, contractCaseTypeLabels } from '../../lib/contractStatus'
-import { formatInvoiceDate } from '../../lib/sales'
+import { CaseStageChip, CaseStatusBadge, CaseTypeBadge } from '../contracts/ContractCaseBadges'
+import { formatDatetime12hDisplay } from '../../lib/datetime12h'
+import { formatRelativeAgeAr, localizeAuditNoteLine } from '../../lib/relativeTimeAr'
 
 interface CustomerCaseRow {
   id: number
@@ -65,54 +65,35 @@ export function CustomerProblemsTimelineSection({ customerId }: { customerId: nu
             const debt = money(c.device_debt_amount)
             const disb = money(c.disbursement_amount)
             const collect = money(c.debt_collection_amount)
-            const prelimHours =
-              c.execution_stage === 'preliminary' && c.created_at
-                ? Math.floor((Date.now() - new Date(c.created_at).getTime()) / 36e5)
-                : null
+            const isOpen = c.status === 'open' || c.status === 'in_progress'
+            const exactDate = c.created_at ? formatDatetime12hDisplay(c.created_at) : ''
             return (
               <li
                 key={c.id}
-                className="rounded-lg border border-outline-variant/70 bg-surface-container-low/20 p-sm text-sm"
+                className={`rounded-xl border p-sm text-sm ${
+                  isOpen
+                    ? 'border-amber-300 bg-amber-50/30'
+                    : 'border-outline-variant/70 bg-surface-container-low/20'
+                }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">
-                      {contractCaseTypeLabels[c.case_type] ?? c.case_type}
-                    </span>
-                    {c.execution_stage === 'preliminary' ? (
-                      <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
-                        مبدئي{prelimHours != null ? ` (${prelimHours} س)` : ''}
-                      </span>
-                    ) : c.execution_stage === 'cancelled' ? (
-                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs text-on-surface-variant">
-                        ملغي
-                      </span>
-                    ) : (
-                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs text-on-surface-variant">
-                        نهائي
-                      </span>
-                    )}
-                    {prelimHours != null && prelimHours >= 48 ? (
-                      <span className="rounded bg-error-container/40 px-2 py-0.5 text-[11px] font-medium text-error">
-                        تجاوز 48 ساعة
-                      </span>
-                    ) : null}
-                    <StatusBadge
-                      status={c.status}
-                      label={contractCaseStatusLabels[c.status] ?? c.status}
-                    />
+                    <CaseTypeBadge caseType={c.case_type} />
+                    <CaseStageChip stage={c.execution_stage} createdAt={c.created_at} status={c.status} />
+                    <CaseStatusBadge status={c.status} />
                     {c.sub_reason ? (
-                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs">
+                      <span className="rounded bg-surface-container-high px-2 py-0.5 text-xs font-semibold text-on-surface">
                         {c.sub_reason}
                       </span>
                     ) : null}
                   </div>
-                  <div className="flex items-center gap-2 text-xs text-on-surface-variant">
-                    <span>{c.created_at ? formatInvoiceDate(c.created_at) : '—'}</span>
+                  <div className="flex items-center gap-2 text-[13px] text-on-surface-variant">
+                    <span title={exactDate || undefined}>{formatRelativeAgeAr(c.created_at)}</span>
                     {c.sales_invoice?.id ? (
                       <Link
                         to={`/contracts/${c.sales_invoice.id}`}
-                        className="font-medium text-primary hover:underline"
+                        dir="ltr"
+                        className="font-semibold tabular-nums text-primary hover:underline"
                       >
                         {c.sales_invoice.invoice_number}
                       </Link>
@@ -120,22 +101,24 @@ export function CustomerProblemsTimelineSection({ customerId }: { customerId: nu
                   </div>
                 </div>
 
-                <div className="mt-1 flex flex-wrap items-center gap-x-md gap-y-1 text-xs text-on-surface-variant">
-                  <span>حوّلها: <strong className="text-on-surface">{c.opened_by_user?.name || 'غير مسجل'}</strong></span>
-                  {c.reason ? <span>السبب: {c.reason}</span> : null}
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-md gap-y-1 text-[13px] text-on-surface-variant">
+                  <span>المنشئ: <strong className="text-on-surface">{c.opened_by_user?.name || 'غير مسجل'}</strong></span>
+                  {c.reason ? <span>السبب: <strong className="text-on-surface">{localizeAuditNoteLine(c.reason)}</strong></span> : null}
                   {c.device_exchange?.old_serial || c.device_exchange?.new_serial ? (
-                    <span dir="ltr">
-                      {c.device_exchange.old_serial || '—'} ← {c.device_exchange.new_serial || '—'}
+                    <span>
+                      من سيريال: <span dir="ltr" className="tabular-nums text-on-surface">{c.device_exchange.old_serial || '—'}</span>
+                      {' إلى سيريال: '}
+                      <span dir="ltr" className="tabular-nums text-on-surface">{c.device_exchange.new_serial || '—'}</span>
                     </span>
                   ) : null}
-                  {debt ? <span>مديونية الجهاز: {debt}</span> : null}
-                  {disb ? <span>أمر صرف: {disb}</span> : null}
-                  {collect ? <span>تحصيل فرق: {collect}</span> : null}
+                  {debt ? <span className="tabular-nums">مديونية: {debt}</span> : null}
+                  {disb ? <span className="tabular-nums text-emerald-800">صرف: {disb}</span> : null}
+                  {collect ? <span className="tabular-nums text-red-800">تحصيل: {collect}</span> : null}
                 </div>
 
                 {c.notes ? (
-                  <p className="mt-1 whitespace-pre-line text-xs text-on-surface-variant">
-                    {c.notes}
+                  <p className="mt-1.5 whitespace-pre-line text-[13px] text-on-surface-variant">
+                    {localizeAuditNoteLine(c.notes)}
                   </p>
                 ) : null}
               </li>

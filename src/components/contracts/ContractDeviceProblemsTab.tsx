@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { ProductUnitHistoryCase } from '../../api/types'
 import { AsyncState } from '../AsyncState'
-import { StatusBadge } from '../StatusBadge'
-import { contractCaseStatusLabels, contractCaseTypeLabels } from '../../lib/contractStatus'
+import { CopyableText } from '../CopyableText'
+import { CaseStageChip, CaseStatusBadge, CaseTypeBadge } from './ContractCaseBadges'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
+import { formatRelativeAgeAr, localizeAuditNoteLine } from '../../lib/relativeTimeAr'
 
 const REVERTIBLE = new Set(['open', 'in_progress', 'completed'])
 
@@ -30,6 +32,7 @@ export function ContractDeviceProblemsTab({
   reverting = false,
   onRevert,
 }: ContractDeviceProblemsTabProps) {
+  const [expandedId, setExpandedId] = useState<number | null>(null)
   const visibleCases =
     salesInvoiceId != null
       ? cases.filter((item) => !item.sales_invoice?.id || item.sales_invoice.id === salesInvoiceId)
@@ -38,86 +41,133 @@ export function ContractDeviceProblemsTab({
   return (
     <AsyncState isLoading={isLoading} isError={isError} error={error}>
       <div className="space-y-3">
-        {problemReason && (
-          <div className="rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm">
-            <span className="font-medium text-error">سبب المشكلة الحالي: </span>
-            {problemReason}
-          </div>
-        )}
-        {visibleCases.length === 0 ? (
-          <p className="rounded-lg border border-outline-variant p-4 text-center text-sm text-on-surface-variant">
-            لا توجد مشاكل مسجّلة على جهاز هذا العقد.
+        {problemReason ? (
+          <p className="rounded-lg border border-outline-variant/60 bg-surface-container-low px-sm py-2 text-[13px] text-on-surface-variant">
+            ملخص السبب المسجل: <strong className="text-on-surface">{localizeAuditNoteLine(problemReason)}</strong>
           </p>
+        ) : null}
+        {visibleCases.length === 0 ? (
+          <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-6 text-center text-sm text-on-surface-variant">
+            لا توجد مشاكل مسجّلة على جهاز هذا العقد.
+          </div>
         ) : (
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {visibleCases.map((item) => {
-              const prelimHours =
-                item.execution_stage === 'preliminary' && item.created_at
-                  ? Math.floor((Date.now() - new Date(item.created_at).getTime()) / 36e5)
-                  : null
+              const isOpen = item.status === 'open' || item.status === 'in_progress'
+              const isExpanded = expandedId === item.id || isOpen
+              const exactOpened = item.created_at ? formatDatetime12hDisplay(item.created_at) : ''
+              const exactCompleted = item.completed_at ? formatDatetime12hDisplay(item.completed_at) : ''
+
               return (
-              <li key={item.id} className="rounded-lg border border-outline-variant bg-surface-container-low p-3 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong>{contractCaseTypeLabels[item.case_type] ?? item.case_type}</strong>
-                    {item.execution_stage === 'preliminary' ? (
-                      <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
-                        مبدئي{prelimHours != null ? ` (${prelimHours} س)` : ''}
+                <li
+                  key={item.id}
+                  className={`rounded-xl border p-3.5 text-sm transition-colors ${
+                    isOpen
+                      ? 'border-amber-300 bg-amber-50/30'
+                      : 'border-outline-variant bg-surface-container-lowest'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CaseTypeBadge caseType={item.case_type} />
+                      <CaseStageChip
+                        stage={item.execution_stage}
+                        createdAt={item.created_at}
+                        status={item.status}
+                      />
+                      {item.sub_reason ? (
+                        <span className="rounded bg-surface-container-high px-2 py-0.5 text-xs font-semibold text-on-surface">
+                          {item.sub_reason}
+                        </span>
+                      ) : null}
+                      <span
+                        className="text-[13px] text-on-surface-variant"
+                        title={exactOpened || undefined}
+                      >
+                        {formatRelativeAgeAr(item.created_at)}
                       </span>
-                    ) : item.execution_stage === 'cancelled' ? (
-                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs text-on-surface-variant">
-                        ملغي
-                      </span>
-                    ) : (
-                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs text-on-surface-variant">
-                        نهائي
-                      </span>
-                    )}
-                    {prelimHours != null && prelimHours >= 48 ? (
-                      <span className="rounded bg-error-container/40 px-2 py-0.5 text-[11px] font-medium text-error">
-                        تجاوز 48 ساعة
-                      </span>
-                    ) : null}
-                    {item.sub_reason ? (
-                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs">
-                        {item.sub_reason}
-                      </span>
-                    ) : null}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <CaseStatusBadge status={item.status} />
+                      {!isOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
+                          className="rounded-md border border-outline-variant px-2 py-0.5 text-xs font-medium text-on-surface hover:bg-surface-container"
+                        >
+                          {isExpanded ? 'إخفاء التفاصيل' : 'التفاصيل'}
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                  <StatusBadge
-                    status={item.status}
-                    label={contractCaseStatusLabels[item.status] ?? item.status}
-                  />
-                </div>
-                {item.reason && <p className="mt-1 whitespace-pre-wrap break-words">{item.reason}</p>}
-                {item.notes && <p className="mt-1 whitespace-pre-wrap break-words text-on-surface-variant">{item.notes}</p>}
-                <div className="mt-1 flex flex-wrap gap-3 text-xs text-on-surface-variant">
-                  {item.serial_number && <span>السيريال: {item.serial_number}</span>}
-                  <span>فُتحت: {formatDatetime12hDisplay(item.created_at)}</span>
-                  {item.completed_at && <span>اكتملت: {formatDatetime12hDisplay(item.completed_at)}</span>}
-                  {item.opened_by?.name && <span>بواسطة: {item.opened_by.name}</span>}
-                  {item.completed_by?.name && <span>أغلقها: {item.completed_by.name}</span>}
-                  {item.device_exchange?.old_serial && <span>السيريال القديم: {item.device_exchange.old_serial}</span>}
-                  {item.device_exchange?.new_serial && <span>السيريال الجديد: {item.device_exchange.new_serial}</span>}
-                  {item.sales_invoice?.id && (
-                    <Link to={`/contracts/${item.sales_invoice.id}`} className="font-semibold text-primary underline underline-offset-2">
-                      {item.sales_invoice.invoice_number || `عقد #${item.sales_invoice.id}`}
-                    </Link>
-                  )}
-                  {canRevert && item.execution_stage !== 'preliminary' && item.execution_stage !== 'cancelled' && REVERTIBLE.has(item.status) && onRevert ? (
-                    <button
-                      type="button"
-                      className="font-semibold text-error underline underline-offset-2 disabled:opacity-50"
-                      disabled={reverting}
-                      onClick={() => {
-                        onRevert(item.id)
-                      }}
-                    >
-                      إرجاع الحالة
-                    </button>
+
+                  {item.reason ? (
+                    <p className="mt-2 whitespace-pre-wrap break-words text-[13px] font-medium text-on-surface">
+                      {localizeAuditNoteLine(item.reason)}
+                    </p>
                   ) : null}
-                </div>
-              </li>
+
+                  {isExpanded ? (
+                    <div className="mt-2 space-y-2 border-t border-outline-variant/50 pt-2 text-[13px]">
+                      {item.notes ? (
+                        <p className="whitespace-pre-line break-words text-on-surface-variant">
+                          {localizeAuditNoteLine(item.notes)}
+                        </p>
+                      ) : null}
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-on-surface-variant">
+                        {item.serial_number ? (
+                          <span>
+                            السيريال: <CopyableText value={item.serial_number} label="السيريال" />
+                          </span>
+                        ) : null}
+                        <span>فُتحت: <strong className="text-on-surface">{exactOpened || '—'}</strong></span>
+                        {item.opened_by?.name ? (
+                          <span>بواسطة: <strong className="text-on-surface">{item.opened_by.name}</strong></span>
+                        ) : null}
+                        {exactCompleted ? (
+                          <span>أُغلقت: <strong className="text-on-surface">{exactCompleted}</strong></span>
+                        ) : null}
+                        {item.completed_by?.name ? (
+                          <span>بواسطة: <strong className="text-on-surface">{item.completed_by.name}</strong></span>
+                        ) : null}
+                        {item.device_exchange?.old_serial || item.device_exchange?.new_serial ? (
+                          <span>
+                            من سيريال: <span dir="ltr" className="tabular-nums text-on-surface">{item.device_exchange.old_serial || '—'}</span>
+                            {' إلى سيريال: '}
+                            <span dir="ltr" className="tabular-nums text-on-surface">{item.device_exchange.new_serial || '—'}</span>
+                          </span>
+                        ) : null}
+                        <span className="text-xs text-on-surface-variant">
+                          سجل <span dir="ltr" className="tabular-nums">#{item.id}</span>
+                        </span>
+                        {item.sales_invoice?.id && salesInvoiceId !== item.sales_invoice.id ? (
+                          <Link
+                            to={`/contracts/${item.sales_invoice.id}`}
+                            dir="ltr"
+                            className="font-semibold text-primary underline underline-offset-2"
+                          >
+                            {item.sales_invoice.invoice_number || `#${item.sales_invoice.id}`}
+                          </Link>
+                        ) : null}
+                      </div>
+
+                      {canRevert && item.execution_stage !== 'preliminary' && item.execution_stage !== 'cancelled' && REVERTIBLE.has(item.status) && onRevert ? (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            className="rounded-lg border border-error/40 bg-error/5 px-3 py-1 text-xs font-semibold text-error hover:bg-error/10 disabled:opacity-50"
+                            disabled={reverting}
+                            onClick={() => onRevert(item.id)}
+                          >
+                            إرجاع الحالة
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </li>
               )
             })}
           </ul>
