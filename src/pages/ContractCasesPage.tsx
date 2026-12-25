@@ -28,6 +28,7 @@ interface ContractCaseRow {
   case_type: string
   status: string
   reason?: string | null
+  sub_reason?: string | null
   notes?: string | null
   created_at?: string | null
   opened_by?: number | { id: number; name: string } | null
@@ -214,7 +215,12 @@ export function ContractCasesPage() {
             {
               key: 'reason',
               header: 'السبب',
-              render: (row) => row.reason || '—',
+              render: (row) => (
+                <div className="text-xs leading-5">
+                  {row.sub_reason ? <div className="font-medium text-on-surface">{row.sub_reason}</div> : null}
+                  <div className="text-on-surface-variant">{row.reason || '—'}</div>
+                </div>
+              ),
             },
             {
               key: 'notes',
