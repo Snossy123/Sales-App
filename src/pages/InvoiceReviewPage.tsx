@@ -24,8 +24,6 @@ import { CONTRACT_KINDS, REVIEW_CONTRACT_KIND_OPTIONS } from '../lib/contractKin
 import { useAuthStore } from '../stores/authStore'
 import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
 import { invoiceContractSummary } from '../lib/contractFields'
-import { maskPhone } from '../lib/pii'
-import { userHasPermission } from '../lib/access'
 
 export function InvoiceReviewPage() {
   const branchOptions = useBranchFilterOptions()
@@ -37,7 +35,6 @@ export function InvoiceReviewPage() {
   const [convertInvoice, setConvertInvoice] = useState<SalesInvoice | null>(null)
   const listScopeKey = getUserDataScope(user)
   const [searchParams] = useSearchParams()
-  const canViewFullPii = userHasPermission(user, 'customers.view_sensitive') || userHasPermission(user, 'customers.manage') || userHasPermission(user, 'customers.edit')
   const [invoiceSearch, setInvoiceSearch] = useState('')
   const [dateFrom, setDateFrom] = useState(searchParams.get('from') ?? '')
   const [dateTo, setDateTo] = useState(searchParams.get('to') ?? '')

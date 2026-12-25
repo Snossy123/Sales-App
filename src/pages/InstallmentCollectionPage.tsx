@@ -54,7 +54,6 @@ import {
   saveInstallmentCollectionFocus,
 } from '../lib/installmentCollectionFocus'
 import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
-import { maskPhone } from '../lib/pii'
 
 type InstallmentRow = InstallmentCollectionRow & Record<string, unknown>
 
@@ -1235,7 +1234,6 @@ export function InstallmentCollectionPage() {
               }
               if (!confirmCsvExport('قائمة التحصيل')) return
               const rows = await fetchAllPages<InstallmentCollectionRow>('/installments', params, 10)
-              const canViewFullPii = userHasPermission(user, 'customers.view_sensitive')
               downloadCsv(
                 `collection-${new Date().toISOString().slice(0, 10)}.csv`,
                 ['العقد', 'العميل', 'الهاتف', 'الاستحقاق', 'المتبقي', 'الحالة'],
