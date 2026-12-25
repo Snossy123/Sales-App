@@ -618,7 +618,7 @@ export function HrmEmployeesPage() {
               key: 'phone',
               header: 'الجوال',
               className: 'tabular-nums',
-              render: (row) => isOrgWide ? (row.phone || '—') : maskPhone(row.phone),
+              render: (row) => row.phone || '—',
             },
             {
               key: 'national_id',

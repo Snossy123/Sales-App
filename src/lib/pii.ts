@@ -56,11 +56,10 @@ export function displayNationalId(value: string | null | undefined, canViewFull:
   return maskNationalId(raw)
 }
 
-export function displayPhone(value: string | null | undefined, canViewFull: boolean): string {
+export function displayPhone(value: string | null | undefined, _canViewFull?: boolean): string {
   const raw = value?.trim() ?? ''
   if (!raw) return '—'
-  if (canViewFull || raw.includes('•')) return raw
-  return maskPhone(raw)
+  return raw
 }
 
 export function displayAddress(value: string | null | undefined, canViewFull: boolean): string {

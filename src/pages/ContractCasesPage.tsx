@@ -30,10 +30,19 @@ interface ContractCaseRow {
   reason?: string | null
   notes?: string | null
   created_at?: string | null
-  opened_by?: { id: number; name: string } | null
+  opened_by?: number | { id: number; name: string } | null
+  opened_by_user?: { id: number; name: string } | null
   sales_invoice?: Pick<SalesInvoice, 'id' | 'invoice_number'> & {
     customer?: { id: number; name: string } | null
   }
+}
+
+function openerName(row: ContractCaseRow): string {
+  if (row.opened_by_user?.name) return row.opened_by_user.name
+  if (row.opened_by && typeof row.opened_by === 'object' && row.opened_by.name) {
+    return row.opened_by.name
+  }
+  return 'غير مسجل'
 }
 
 function latestNoteLine(notes?: string | null): string {
@@ -185,7 +194,7 @@ export function ContractCasesPage() {
             {
               key: 'opened_by',
               header: 'حوّلها/أنشأها',
-              render: (row) => row.opened_by?.name || 'غير مسجل',
+              render: (row) => openerName(row),
             },
             {
               key: 'case_type',

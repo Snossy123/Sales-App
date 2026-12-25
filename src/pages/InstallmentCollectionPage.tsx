@@ -1242,7 +1242,7 @@ export function InstallmentCollectionPage() {
                 rows.map((row) => [
                   row.invoice_number ?? row.sales_invoice_id ?? '',
                   row.customer_name ?? '',
-                  canViewFullPii ? (row.customer_phone ?? '') : maskPhone(row.customer_phone),
+                  row.customer_phone ?? '',
                   row.due_date ?? '',
                   row.remaining ?? Number(row.amount ?? 0) - Number(row.paid_amount ?? 0),
                   row.status ?? '',

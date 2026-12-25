@@ -124,7 +124,7 @@ export function InvoiceReviewPage() {
               rows.map((row) => [
                 row.invoice_number ?? row.id,
                 row.customer?.name ?? '',
-                canViewFullPii ? (row.customer?.phone ?? '') : maskPhone(row.customer?.phone),
+                row.customer?.phone ?? '',
                 row.invoice_date ?? '',
                 invoiceContractSummary(row).contractAmount,
               ]),

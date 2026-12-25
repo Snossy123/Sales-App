@@ -263,7 +263,7 @@ export function InvoicesPage({ mine = false }: { mine?: boolean } = {}) {
                   return [
                     row.invoice_number ?? row.id,
                     row.customer?.name ?? '',
-                    canViewFullPii ? (row.customer?.phone ?? '') : maskPhone(row.customer?.phone),
+                    row.customer?.phone ?? '',
                     row.invoice_date ?? '',
                     row.contract_kind ?? '',
                     summary.contractAmount,
