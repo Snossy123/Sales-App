@@ -8,7 +8,7 @@ import {
 function validLine(overrides: Partial<DeviceLineDraft> = {}): DeviceLineDraft {
   return {
     ...createDeviceLine(6800),
-    serialNumber: 'SN-1001',
+    serialNumber: '356123456789012',
     simNumber: '01012345678',
     username: 'Eleraqy12345',
     technician: { id: 1, name: 'فني' } as DeviceLineDraft['technician'],
@@ -27,6 +27,14 @@ describe('validateDeviceLine identity rules', () => {
       requireVehicle: true,
     })
     expect(result.fieldErrors.serialNumber).toBe('السريال لا يجب أن يحتوي على مسافات')
+    expect(result.valid).toBe(false)
+  })
+
+  it('rejects an alphanumeric serial with digits-only error', () => {
+    const result = validateDeviceLine(validLine({ serialNumber: 'ABC123' }), 0, 24, {
+      requireVehicle: true,
+    })
+    expect(result.fieldErrors.serialNumber).toBe('السيريال أرقام فقط')
     expect(result.valid).toBe(false)
   })
 
