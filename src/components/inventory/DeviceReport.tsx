@@ -25,18 +25,20 @@ function deviceInformation(unit: ProductUnit): Array<[string, string]> {
     ['العميل', unit.custody_customer?.name || '—'],
     ['تاريخ الاستلام', formatDatetime12hDisplay(unit.custody_received_at)],
   ]
-  if (unit.inventory_bucket === 'custody_maintenance') fields.push(
+  if (unit.inventory_bucket === 'custody_maintenance' || unit.state === 'scrapped') fields.push(
     ['حالة الصيانة', maintenanceVisitStatusLabel(unit)],
+    ['المسؤول / الفني', unit.maintenance_technician?.name || unit.custody_employee?.name || '—'],
     ['تاريخ الدخول', formatVisitDate(unit.maintenance_entered_on)],
     ['تاريخ الخروج', formatVisitDate(unit.maintenance_exited_on)],
     ['رسوم الصيانة', formatMaintenanceAmount(unit.maintenance_amount)],
+    ['التشخيص', unit.maintenance_diagnosis?.trim() || '—'],
     ['ملاحظات الصيانة', unit.maintenance_notes?.trim() || '—'],
   )
   fields.push(['ملاحظات الجهاز', unit.notes?.trim() || '—'])
   return fields
 }
 
-const FULL_WIDTH_LABELS = new Set(['ملاحظات الجهاز', 'ملاحظات الصيانة'])
+const FULL_WIDTH_LABELS = new Set(['ملاحظات الجهاز', 'ملاحظات الصيانة', 'التشخيص'])
 
 export function DeviceInformation({ unit, print = false }: { unit: ProductUnit; print?: boolean }) {
   const fields = deviceInformation(unit)

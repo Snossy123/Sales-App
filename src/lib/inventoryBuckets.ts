@@ -25,6 +25,15 @@ export const PRODUCT_UNIT_STATE_LABELS: Record<string, string> = {
   pending: 'قيد المراجعة',
   returned: 'مرتجع',
   exchanged: 'مستبدل',
+  scrapped: 'مستبعد / تالف',
+  archived: 'مؤرشف (مكرر)',
+}
+
+export const MAINTENANCE_STATUS_LABELS: Record<string, string> = {
+  awaiting_inspection: 'بانتظار الفحص',
+  in_maintenance: 'قيد الصيانة',
+  repaired: 'تم الإصلاح / جاهز',
+  scrapped: 'غير قابل للإصلاح / مستبعد',
 }
 
 export const CUSTODY_BUCKET_OPTIONS = [
@@ -45,9 +54,13 @@ export function productUnitStateLabel(state?: string | null): string | null {
 }
 
 export function maintenanceVisitStatusLabel(unit: {
+  maintenance_status?: string | null
   maintenance_entered_on?: string | null
   maintenance_exited_on?: string | null
 }): string {
+  if (unit.maintenance_status && MAINTENANCE_STATUS_LABELS[unit.maintenance_status]) {
+    return MAINTENANCE_STATUS_LABELS[unit.maintenance_status]
+  }
   if (unit.maintenance_exited_on) return 'خلص صيانة'
   if (unit.maintenance_entered_on) return 'راح الصيانة'
   return 'لم يدخل'

@@ -586,10 +586,14 @@ export interface ProductUnit {
   cost_price?: string | number | null
   sell_price?: string | number | null
   notes?: string | null
+  maintenance_status?: 'awaiting_inspection' | 'in_maintenance' | 'repaired' | 'scrapped' | string | null
+  maintenance_technician_id?: number | null
+  maintenance_technician?: { id: number; name: string } | null
   maintenance_entered_on?: string | null
   maintenance_exited_on?: string | null
   maintenance_amount?: string | number | null
   maintenance_notes?: string | null
+  maintenance_diagnosis?: string | null
   maintenance_invoice_id?: number | null
   maintenance_invoice?: { id: number; invoice_number?: string | null } | null
   product_model?: ProductModel
@@ -676,6 +680,23 @@ export interface ProductUnitHistoryCase {
     old_serial?: string | null
     new_serial?: string | null
     exchanged_at?: string | null
+  } | null
+  maintenance_task?: {
+    id: number
+    status: string
+    serial_number?: string | null
+    employee_name?: string | null
+  } | null
+  maintenance_unit?: {
+    id: number
+    serial_number?: string | null
+    state?: string | null
+    inventory_bucket?: string | null
+    maintenance_status?: string | null
+    maintenance_entered_on?: string | null
+    maintenance_exited_on?: string | null
+    maintenance_diagnosis?: string | null
+    maintenance_amount?: number | null
   } | null
 }
 

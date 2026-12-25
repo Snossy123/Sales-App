@@ -25,6 +25,7 @@ import {
 } from '../components/contracts/ContractCaseBadges'
 import { Icon } from '../components/Icon'
 import { CopyableText } from '../components/CopyableText'
+import { RowActionsMenu, type RowActionItem } from '../components/RowActionsMenu'
 import { CallLogFormModal } from '../modules/crm/components/CallLogFormModal'
 import { formatDatetime12hDisplay } from '../lib/datetime12h'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
@@ -168,7 +169,6 @@ export function ContractCasesPage() {
   const [quickFilter, setQuickFilter] = useState<'all' | 'open' | 'preliminary' | 'sla' | 'today'>('all')
   const [sortOrder, setSortOrder] = useState<'default' | 'oldest' | 'newest'>('default')
 
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null)
   const [expandedNoteId, setExpandedNoteId] = useState<number | null>(null)
   const [actionSuccess, setActionSuccess] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -306,7 +306,7 @@ export function ContractCasesPage() {
   }
 
   return (
-    <div className="space-y-md" onClick={() => openMenuId != null && setOpenMenuId(null)}>
+    <div className="space-y-md">
       <header className="flex flex-wrap items-center justify-between gap-sm">
         <div className="flex flex-wrap items-center gap-sm">
           <h1 className="text-xl font-bold text-on-surface sm:text-2xl">قسم المشاكل</h1>
@@ -554,8 +554,6 @@ export function ContractCasesPage() {
                   Number(row.disbursement_amount ?? 0) > 0 ||
                   Number(row.debt_collection_amount ?? 0) > 0
 
-                const menuOpen = openMenuId === row.id
-
                 return (
                   <tr
                     key={row.id}
@@ -679,7 +677,7 @@ export function ContractCasesPage() {
                       className="sticky end-0 z-10 whitespace-nowrap border-s border-outline-variant/60 bg-surface-container-lowest px-sm py-2.5 transition-colors group-hover:bg-surface-container-low/60"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="relative flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5">
                         {isPreliminaryOpen && row.case_type === 'return' ? (
                           <button
                             type="button"
@@ -714,67 +712,48 @@ export function ContractCasesPage() {
                           </Link>
                         ) : null}
 
-                        <button
-                          type="button"
-                          aria-label="المزيد من الإجراءات"
-                          aria-expanded={menuOpen}
-                          onClick={() => setOpenMenuId(menuOpen ? null : row.id)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-outline-variant text-on-surface hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-primary"
-                        >
-                          <Icon name="more_horiz" size={16} />
-                        </button>
-
-                        {menuOpen ? (
-                          <div
-                            role="menu"
-                            className="absolute end-0 top-9 z-30 min-w-[185px] overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest py-1 shadow-lg"
-                          >
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setOpenMenuId(null)
-                                setCallsCase(row)
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low"
-                            >
-                              <Icon name="call" size={15} className="text-on-surface-variant" />
-                              المكالمات
-                            </button>
-
-                            {isPreliminaryOpen ? (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setOpenMenuId(null)
-                                  setCancelPrelimTarget(row)
-                                }}
-                                className="flex w-full items-center gap-2 border-t border-outline-variant/50 px-3 py-2 text-start text-[13px] font-medium text-error hover:bg-error/5"
-                              >
-                                <Icon name="cancel" size={15} />
-                                {row.case_type === 'return' ? 'إلغاء الاسترجاع' : 'إلغاء الاستبدال / إرجاع الحالة'}
-                              </button>
-                            ) : null}
-
-                            {!isPreliminaryOpen && REVERTIBLE.has(row.status) ? (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                disabled={revertMutation.isPending}
-                                onClick={() => {
-                                  setOpenMenuId(null)
-                                  setRevertError(null)
-                                  setRevertTarget(row)
-                                }}
-                                className="flex w-full items-center gap-2 border-t border-outline-variant/50 px-3 py-2 text-start text-[13px] font-medium text-error hover:bg-error/5 disabled:opacity-50"
-                              >
-                                <Icon name="undo" size={15} />
-                                إرجاع الحالة
-                              </button>
-                            ) : null}
-                          </div>
-                        ) : null}
+                        <RowActionsMenu
+                          ariaLabel={`المزيد من إجراءات الحالة #${row.id}`}
+                          items={[
+                            {
+                              id: 'calls',
+                              label: 'المكالمات',
+                              icon: 'call',
+                              onSelect: () => setCallsCase(row),
+                            },
+                            ...(isPreliminaryOpen
+                              ? [
+                                  {
+                                    id: 'cancel-preliminary',
+                                    label:
+                                      row.case_type === 'return'
+                                        ? 'إلغاء الاسترجاع'
+                                        : 'إلغاء الاستبدال / إرجاع الحالة',
+                                    icon: 'cancel',
+                                    danger: true,
+                                    dividerBefore: true,
+                                    onSelect: () => setCancelPrelimTarget(row),
+                                  } satisfies RowActionItem,
+                                ]
+                              : []),
+                            ...(!isPreliminaryOpen && REVERTIBLE.has(row.status)
+                              ? [
+                                  {
+                                    id: 'revert',
+                                    label: 'إرجاع الحالة',
+                                    icon: 'undo',
+                                    danger: true,
+                                    dividerBefore: true,
+                                    disabled: revertMutation.isPending,
+                                    onSelect: () => {
+                                      setRevertError(null)
+                                      setRevertTarget(row)
+                                    },
+                                  } satisfies RowActionItem,
+                                ]
+                              : []),
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>

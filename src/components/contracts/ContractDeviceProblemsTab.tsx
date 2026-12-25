@@ -4,6 +4,7 @@ import type { ProductUnitHistoryCase } from '../../api/types'
 import { AsyncState } from '../AsyncState'
 import { CopyableText } from '../CopyableText'
 import { CaseStageChip, CaseStatusBadge, CaseTypeBadge } from './ContractCaseBadges'
+import { MAINTENANCE_STATUS_LABELS } from '../../lib/inventoryBuckets'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
 import { formatRelativeAgeAr, localizeAuditNoteLine } from '../../lib/relativeTimeAr'
 
@@ -137,6 +138,20 @@ export function ContractDeviceProblemsTab({
                             من سيريال: <span dir="ltr" className="tabular-nums text-on-surface">{item.device_exchange.old_serial || '—'}</span>
                             {' إلى سيريال: '}
                             <span dir="ltr" className="tabular-nums text-on-surface">{item.device_exchange.new_serial || '—'}</span>
+                          </span>
+                        ) : null}
+                        {item.maintenance_unit?.maintenance_status ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                            الصيانة: {MAINTENANCE_STATUS_LABELS[item.maintenance_unit.maintenance_status] ?? item.maintenance_unit.maintenance_status}
+                          </span>
+                        ) : null}
+                        {item.maintenance_task ? (
+                          <span className="text-xs text-on-surface-variant">
+                            مهمة صيانة{' '}
+                            <span dir="ltr" className="font-semibold tabular-nums text-on-surface">
+                              #{item.maintenance_task.id}
+                            </span>
+                            {item.maintenance_task.employee_name ? ` (${item.maintenance_task.employee_name})` : ''}
                           </span>
                         ) : null}
                         <span className="text-xs text-on-surface-variant">
