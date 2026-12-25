@@ -114,10 +114,10 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
 }
 
 const TYPE_OPTIONS: { value: CaseType; label: string; description: string }[] = [
-  { value: 'support', label: 'دعم فني', description: 'إنشاء مهمة دعم للعقد' },
-  { value: 'return', label: 'استرجاع', description: 'إرجاع الجهاز للمخزون وأمر دفع إن لزم' },
-  { value: 'exchange', label: 'استبدال', description: 'استبدال بسيريال جديد مع نقل اليوزر والشريحة' },
-  { value: 'cancel', label: 'إلغاء التعاقد', description: 'قبل تنفيذ الفني: إلغاء المهمة ورجوع الجهاز ورد المقدم' },
+  { value: 'support', label: 'دعم فني', description: 'عطل جهاز، شريحة/شبكة، سوفت/تطبيق، تركيب، بيانات، شكوى، ضمان أو متابعة — يُنشئ مهمة دعم فني' },
+  { value: 'exchange', label: 'استبدال', description: 'فقط عند تغيير الجهاز فعليًا بجهاز آخر بسيريال جديد مع نقل اليوزر والشريحة' },
+  { value: 'return', label: 'استرجاع', description: 'إرجاع الجهاز للمخزون وإنهاء التعاقد بتسوية وأمر دفع/تحصيل إن لزم' },
+  { value: 'cancel', label: 'إلغاء التعاقد', description: 'إلغاء التعاقد قبل تنفيذ التركيب: إلغاء المهمة ورجوع الجهاز ورد المقدم' },
 ]
 
 function originalPaymentLabel(payment: CancelPreviewPayment): string {
