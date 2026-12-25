@@ -159,7 +159,7 @@ function DeviceIdentifiersTable({
                 </span>
               </td>
               <td className="px-sm py-2 text-start align-middle font-medium">
-                {allowFull ? resolveVehicleDistinctiveDetail(line, invoice) : 'مخفي'}
+                {resolveVehicleDistinctiveDetail(line, invoice)}
               </td>
               {showPayment ? (
                 <td className="whitespace-pre-line px-sm py-2 text-start align-middle font-medium text-on-surface">

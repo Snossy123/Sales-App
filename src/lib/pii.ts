@@ -32,7 +32,7 @@ export function displayIdentifier(value: string | null | undefined, canViewFull:
   const raw = value?.trim() ?? ''
   if (!raw) return '—'
   if (canViewFull || raw.includes('•')) return raw
-  return maskIdentifier(raw)
+  return raw
 }
 
 export function maskNationalId(value: string | null | undefined): string {
@@ -49,11 +49,10 @@ export function maskPhone(value: string | null | undefined): string {
   return `${'•'.repeat(Math.max(0, digits.length - 3))}${digits.slice(-3)}`
 }
 
-export function displayNationalId(value: string | null | undefined, canViewFull: boolean): string {
+export function displayNationalId(value: string | null | undefined, _canViewFull?: boolean): string {
   const raw = value?.trim() ?? ''
   if (!raw) return '—'
-  if (canViewFull || raw.includes('•')) return raw
-  return maskNationalId(raw)
+  return raw
 }
 
 export function displayPhone(value: string | null | undefined, _canViewFull?: boolean): string {
@@ -62,9 +61,8 @@ export function displayPhone(value: string | null | undefined, _canViewFull?: bo
   return raw
 }
 
-export function displayAddress(value: string | null | undefined, canViewFull: boolean): string {
+export function displayAddress(value: string | null | undefined, _canViewFull?: boolean): string {
   const raw = value?.trim() ?? ''
   if (!raw) return '—'
-  if (canViewFull || raw === 'مخفي') return raw
-  return 'مخفي'
+  return raw
 }

@@ -23,7 +23,6 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { ToastBanner } from '../../../components/ToastBanner'
 import { EntityRowActions } from '../../../components/crud/EntityRowActions'
 import { getScopedDepartmentId, isSuperAdmin, userHasPermission } from '../../../lib/access'
-import { maskNationalId } from '../../../lib/pii'
 import { getEntityCrudConfig } from '../../../lib/crud/entityCrudRegistry'
 import { formatRoleLabel } from '../../../lib/roleCatalog'
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue'
@@ -624,7 +623,7 @@ export function HrmEmployeesPage() {
               key: 'national_id',
               header: 'الرقم القومي',
               className: 'tabular-nums',
-              render: (row) => isOrgWide ? (row.national_id || '—') : maskNationalId(row.national_id),
+              render: (row) => row.national_id || '—',
             },
             { key: 'branch', header: 'الفرع', render: (row) => row.branch?.name_ar ?? row.branch?.name ?? '—' },
             { key: 'salary', header: 'الراتب', className: 'tabular-nums', render: (row) => row.salary != null ? Number(row.salary).toLocaleString('ar-EG', { numberingSystem: 'latn' }) : '—' },
