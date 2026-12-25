@@ -437,8 +437,7 @@ export function ContractProblemWizard({
     () =>
       TYPE_OPTIONS.filter((opt) => {
         if (opt.value === 'cancel' && cancelPreviewQuery.data?.allowed === false) return false
-        if (opt.value === 'return' && invoice.review_status !== 'approved') return false
-        if (invoice.review_status !== 'approved' && opt.value !== 'exchange') return false
+        if (invoice.review_status !== 'approved' && opt.value !== 'exchange' && opt.value !== 'return') return false
         return true
       }),
     [cancelPreviewQuery.data?.allowed, invoice.review_status],
