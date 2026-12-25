@@ -10,6 +10,8 @@ import {
 import { useAuthStore } from '../stores/authStore'
 import { userCanCrud } from '../lib/access'
 import { Modal } from '../components/Modal'
+import { ToastBanner } from '../components/ToastBanner'
+import { RevertContractCaseModal } from '../components/contracts/RevertContractCaseModal'
 import {
   CancelPreliminaryModal,
   FinalizeExchangePreliminaryModal,
@@ -173,7 +175,6 @@ export function ContractCasesPage() {
   const [callsCase, setCallsCase] = useState<ContractCaseRow | null>(null)
   const [savedNote, setSavedNote] = useState<string | null>(null)
   const [revertTarget, setRevertTarget] = useState<ContractCaseRow | null>(null)
-  const [revertNote, setRevertNote] = useState('')
   const [revertError, setRevertError] = useState<string | null>(null)
   const [cancelPrelimTarget, setCancelPrelimTarget] = useState<ContractCaseRow | null>(null)
   const [finalizeReturnTarget, setFinalizeReturnTarget] = useState<ContractCaseRow | null>(null)
@@ -199,7 +200,6 @@ export function ContractCasesPage() {
     onSuccess: async (_data, vars) => {
       setRevertError(null)
       setRevertTarget(null)
-      setRevertNote('')
       await refreshCases(`تم إرجاع الحالة #${vars.id} وتحديث السجل بنجاح.`)
     },
     onError: (error) => setRevertError(getErrorMessage(error)),
@@ -476,9 +476,10 @@ export function ContractCasesPage() {
       </div>
 
       {actionSuccess ? (
-        <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 px-md py-sm text-sm font-medium text-emerald-900">
-          {actionSuccess}
-        </div>
+        <ToastBanner
+          message={actionSuccess}
+          onDismiss={() => setActionSuccess(null)}
+        />
       ) : null}
       {actionError ? (
         <p role="alert" className="rounded-lg border border-error/30 bg-error/10 px-md py-sm text-sm text-error">
@@ -764,7 +765,6 @@ export function ContractCasesPage() {
                                 onClick={() => {
                                   setOpenMenuId(null)
                                   setRevertError(null)
-                                  setRevertNote('')
                                   setRevertTarget(row)
                                 }}
                                 className="flex w-full items-center gap-2 border-t border-outline-variant/50 px-3 py-2 text-start text-[13px] font-medium text-error hover:bg-error/5 disabled:opacity-50"
@@ -803,79 +803,16 @@ export function ContractCasesPage() {
         onSuccess={() => refreshCases('تم تنفيذ الاستبدال النهائي بنجاح.')}
       />
 
-      {/* Danger Revert Modal */}
-      <Modal
-        open={Boolean(revertTarget)}
+      <RevertContractCaseModal
+        target={revertTarget}
+        pending={revertMutation.isPending}
+        apiError={revertError}
         onClose={() => {
-          if (revertMutation.isPending) return
           setRevertTarget(null)
-          setRevertNote('')
           setRevertError(null)
         }}
-        title={
-          revertTarget ? (
-            <span>
-              إرجاع الحالة <span dir="ltr" className="tabular-nums">#{revertTarget.id}</span>
-            </span>
-          ) as unknown as string : 'إرجاع الحالة'
-        }
-      >
-        <form
-          className="space-y-sm"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!revertTarget) return
-            const trimmed = revertNote.trim()
-            if (trimmed.length < 2) {
-              setRevertError('يرجى كتابة سبب/ملاحظة إرجاع الحالة.')
-              return
-            }
-            revertMutation.mutate({ id: revertTarget.id, note: trimmed })
-          }}
-        >
-          <p className="text-sm text-on-surface-variant">
-            {revertTarget?.case_type === 'support' && revertTarget?.status === 'completed'
-              ? 'سيتم إعادة فتح مشكلة الدعم وإعادة فتح مهمتها المرتبطة لتعديلها وإعادة إكمالها مع الاحتفاظ بالسجل.'
-              : revertTarget?.case_type === 'support'
-                ? 'سيتم إلغاء مشكلة الدعم المفتوحة وإلغاء مهمتها المرتبطة، وإرجاع العقد نشطًا والجهاز للعميل واستئناف الأقساط.'
-                : 'سيتم إلغاء الحالة الحالية وإرجاع العقد نشطًا والجهاز للعميل واستئناف الأقساط.'}
-          </p>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-on-surface">سبب الإرجاع *</label>
-            <textarea
-              value={revertNote}
-              onChange={(e) => setRevertNote(e.target.value)}
-              rows={3}
-              required
-              placeholder="اكتب سبب الإرجاع وما تم فعليًا..."
-              className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm text-on-surface"
-            />
-            <p className="mt-1 text-xs text-on-surface-variant">مطلوب — سيظهر في سجل التدقيق وTimeline العميل.</p>
-          </div>
-          {revertError ? <p role="alert" className="text-xs text-error">{revertError}</p> : null}
-          <div className="flex items-center justify-end gap-sm pt-xs">
-            <button
-              type="button"
-              disabled={revertMutation.isPending}
-              onClick={() => {
-                setRevertTarget(null)
-                setRevertNote('')
-                setRevertError(null)
-              }}
-              className="rounded-lg border border-outline-variant px-md py-sm text-sm font-medium text-on-surface hover:bg-surface-container"
-            >
-              إلغاء
-            </button>
-            <button
-              type="submit"
-              disabled={revertMutation.isPending || revertNote.trim().length < 2}
-              className="rounded-lg bg-error px-md py-sm text-sm font-semibold text-on-error hover:bg-error/90 disabled:opacity-50"
-            >
-              {revertMutation.isPending ? 'جاري التنفيذ…' : 'تأكيد إرجاع الحالة'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={(id, note) => revertMutation.mutate({ id, note })}
+      />
 
       <Modal
         open={Boolean(callsCase)}

@@ -1,11 +1,11 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useId, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './Icon'
 
 interface ModalProps {
   open: boolean
   onClose: () => void
-  title: string
+  title: ReactNode
   children: ReactNode
   size?: 'sm' | 'md' | 'lg'
   headerActions?: ReactNode
@@ -20,6 +20,7 @@ const sizeClass = {
 }
 
 export function Modal({ open, onClose, title, children, size = 'md', headerActions, footer }: ModalProps) {
+  const titleId = useId()
   useEffect(() => {
     if (!open) return
     const handler = (e: KeyboardEvent) => {
@@ -45,11 +46,11 @@ export function Modal({ open, onClose, title, children, size = 'md', headerActio
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={titleId}
         className={`relative z-10 flex min-h-0 w-full ${sizeClass[size]} max-h-[calc(100dvh-1rem)] flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-lg sm:max-h-[calc(100dvh-2rem)]`}
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-outline-variant px-4 py-3">
-          <h2 id="modal-title" className="text-base font-bold text-on-surface sm:text-lg">
+          <h2 id={titleId} className="text-base font-bold text-on-surface sm:text-lg">
             {title}
           </h2>
           <div className="flex shrink-0 items-center gap-2">
