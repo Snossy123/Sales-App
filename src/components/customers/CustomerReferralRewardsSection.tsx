@@ -63,7 +63,16 @@ export function CustomerReferralRewardsSection({
     )
   }
 
-  if (!rewards) return null
+  if (!rewards) {
+    return (
+      <section className="mb-md rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
+        <h2 className="mb-xs text-lg font-semibold">مكافآت ورصيد التركيبات</h2>
+        <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm text-sm text-on-surface-variant">
+          لا توجد أرصدة تركيبات أو عمليات صرف أو خصومات أقساط تلقائية مسجلة لهذا العميل حتى الآن.
+        </div>
+      </section>
+    )
+  }
 
   const hasWalletData = Boolean(wallet && (wallet.credits.length > 0 || wallet.redemptions.length > 0))
   const hasLegacyData =

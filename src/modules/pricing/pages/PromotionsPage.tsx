@@ -318,11 +318,15 @@ function PromotionsPageContent() {
           <select
             value={form.promotion_type}
             onChange={(e) => setForm({ ...form, promotion_type: e.target.value })}
-            className={inputClass}
+            disabled={!REFERRAL_TYPES.includes(form.promotion_type)}
+            className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-70`}
           >
             <option value="cash_or_installment">عرض فلوس / سداد قسط</option>
             <option value="free_service">عرض خدمة / تجديد اشتراك</option>
             <option value="gift">عرض هدية</option>
+            {!REFERRAL_TYPES.includes(form.promotion_type) && (
+              <option value={form.promotion_type}>عرض سابق ({form.promotion_type})</option>
+            )}
           </select>
           {form.promotion_type === 'cash_or_installment' ? (
             <NumericInput
