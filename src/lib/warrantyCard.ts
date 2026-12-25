@@ -32,8 +32,20 @@ export function warrantyCardLines(invoice: SalesInvoice): SalesInvoiceLine[] {
 
 function cardDate(value?: string | null): string {
   if (!value) return ''
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim())
+  if (isoMatch) {
+    const year = isoMatch[1]
+    const month = String(Number(isoMatch[2]))
+    const day = String(Number(isoMatch[3]))
+    return `${day}-${month}-${year}`
+  }
   const formatted = formatDate(value)
-  return formatted === '—' ? '' : formatted
+  if (formatted === '—') return ''
+  const slashMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(formatted)
+  if (slashMatch) {
+    return `${Number(slashMatch[1])}-${Number(slashMatch[2])}-${slashMatch[3]}`
+  }
+  return formatted
 }
 
 export function warrantyCardFields(invoice: SalesInvoice, line: SalesInvoiceLine): WarrantyCardFields {
@@ -52,26 +64,28 @@ export function warrantyCardFields(invoice: SalesInvoice, line: SalesInvoiceLine
 
 export function warrantyCardNameFontSizeMm(name: string): number {
   const len = name.trim().length
-  if (len > 40) return 1.85
-  if (len > 30) return 2.05
-  if (len > 22) return 2.25
-  if (len > 16) return 2.45
-  return 2.65
+  if (len > 40) return 1.4
+  if (len > 32) return 1.6
+  if (len > 24) return 1.8
+  if (len > 18) return 2.0
+  return 2.25
 }
 
 export function warrantyCardSerialFontSizeMm(serial: string): number {
   const len = serial.trim().length
-  if (len > 22) return 2.7
-  if (len > 18) return 3.2
-  if (len > 15) return 3.6
-  return 4.1
+  if (len > 22) return 3.4
+  if (len > 18) return 4.1
+  if (len > 15) return 4.7
+  if (len > 12) return 5.3
+  return 6.0
 }
 
 export function warrantyCardUsernameFontSizeMm(username: string): number {
   const len = username.trim().length
-  if (len > 22) return 2.0
-  if (len > 16) return 2.25
-  return 2.55
+  if (len > 26) return 1.5
+  if (len > 22) return 1.75
+  if (len > 16) return 2.0
+  return 2.25
 }
 
 export function warrantyCardPrintPath(invoiceId: number, lineId: number): string {

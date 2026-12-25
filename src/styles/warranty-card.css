@@ -69,14 +69,6 @@
   -webkit-print-color-adjust: exact;
 }
 
-.warranty-card *,
-.warranty-card *::before,
-.warranty-card *::after {
-  box-sizing: border-box;
-  print-color-adjust: exact;
-  -webkit-print-color-adjust: exact;
-}
-
 .warranty-card-art {
   position: absolute;
   inset: 0;
@@ -85,236 +77,137 @@
   object-fit: fill;
 }
 
-/* Front card — crisp CR80 85.6mm x 54mm grid matching printed physical card */
-.warranty-card-front {
-  display: grid;
-  grid-template-columns: 21.5mm 1fr 4.2mm;
-  background: #fff;
+/* Values positioned over the exact original /contract/id_front.jpg template (1063x683) */
+.warranty-card-value {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  color: #000;
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
+  font-weight: 700;
+  font-size: 2.25mm;
+  line-height: 1;
+  text-align: right;
   direction: rtl;
-}
-
-.wc-rail-right {
-  background: #e10600;
-  color: #fff;
-  display: grid;
-  grid-template-rows: 28.2mm 10.45mm 1fr;
-  padding: 2.2mm 1.1mm 1.6mm;
-  min-width: 0;
-}
-
-.wc-labels {
-  display: contents;
-}
-
-.wc-labels-top {
-  display: grid;
-  grid-template-rows: 6.4mm 5.2mm 5.2mm 5.2mm 5.2mm;
-  gap: 0.25mm;
-}
-
-.wc-labels-dates {
-  display: grid;
-  grid-template-rows: 5.1mm 5.1mm;
-  gap: 0.25mm;
-}
-
-.wc-label {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  font-size: 2.15mm;
-  font-weight: 700;
-  line-height: 1.05;
-  white-space: nowrap;
-  color: #fff;
-  padding-inline-start: 0.35mm;
-}
-
-.wc-qr-box {
-  width: 11.2mm;
-  height: 11.2mm;
-  margin: auto auto 0;
-  background: #fff;
-  border-radius: 0.7mm;
-  padding: 0.55mm;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.wc-qr-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
-
-.wc-qr-placeholder {
-  font-size: 2mm;
-  font-weight: 700;
-  color: #666;
-}
-
-.wc-body {
-  display: grid;
-  grid-template-rows: 28.2mm 10.45mm 1fr;
-  padding: 2.2mm 1.8mm 1.6mm 1.6mm;
-  min-width: 0;
-  background: #fff;
   overflow: hidden;
-}
-
-.wc-main-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 18.2mm;
-  gap: 1.2mm;
-  align-items: start;
-  min-width: 0;
-}
-
-.wc-values {
-  display: grid;
-  grid-template-rows: 6.4mm 5.2mm 5.2mm 5.2mm 5.2mm;
-  gap: 0.25mm;
-  min-width: 0;
-}
-
-.wc-value {
-  display: flex;
-  align-items: center;
-  color: #141414;
-  font-weight: 700;
-  line-height: 1.1;
-  min-width: 0;
-  overflow: hidden;
-  border-bottom: 0.15mm solid #ececec;
-  padding-inline: 0.5mm;
-}
-
-.wc-value-name {
-  justify-content: flex-start;
-  text-align: right;
-  white-space: normal;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  align-content: center;
-  line-height: 1.12;
-  padding-block: 0.2mm;
-}
-
-.wc-value-ltr {
-  justify-content: flex-end;
-  text-align: right;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
-.wc-value-password {
-  font-size: 2.5mm;
-  letter-spacing: 0.35mm;
-}
-
-.wc-value-digits {
-  font-size: 2.45mm;
-  letter-spacing: 0.1mm;
-}
-
-.wc-brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  padding-top: 0.4mm;
-  min-width: 0;
-}
-
-.wc-logo {
-  width: 16.5mm;
-  height: auto;
-  max-height: 14mm;
-  object-fit: contain;
-  display: block;
-}
-
-.wc-brand-name {
-  margin-top: 0.6mm;
-  font-family: Arial, Helvetica, sans-serif;
-  font-size: 1.85mm;
-  font-weight: 800;
-  color: #e10600;
+.warranty-card-value-name {
+  top: 10.9%;
+  left: 40.0%;
+  right: 23.0%;
+  height: 7.8%;
   white-space: nowrap;
-  letter-spacing: -0.05mm;
-  line-height: 1;
-  text-align: center;
 }
 
-.wc-dates-box {
-  display: grid;
-  grid-template-rows: 5.1mm 5.1mm;
-  gap: 0.25mm;
-  width: 100%;
-  background: #6c7776;
-  border-radius: 1.2mm;
-  padding: 0 2mm;
-  overflow: hidden;
-}
-
-.wc-date-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
+.warranty-card-value-username {
+  top: 19.5%;
+  left: 39.2%;
+  right: 23.0%;
+  height: 8.2%;
   font-family: Arial, Helvetica, sans-serif;
-  font-size: 2.65mm;
+  direction: ltr;
+  justify-content: flex-end;
+}
+
+.warranty-card-value-password {
+  top: 29.2%;
+  left: 34.5%;
+  right: 23.0%;
+  height: 8.2%;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 2.25mm;
+  direction: ltr;
+  justify-content: flex-end;
+  letter-spacing: 0.3mm;
+}
+
+.warranty-card-value-sim {
+  top: 38.2%;
+  left: 27.5%;
+  right: 23.0%;
+  height: 8.2%;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 2.25mm;
+  direction: ltr;
+  justify-content: flex-end;
+  letter-spacing: 0.08mm;
+}
+
+.warranty-card-value-customer {
+  top: 47.8%;
+  left: 12.0%;
+  right: 23.0%;
+  height: 8.2%;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 2.25mm;
+  direction: ltr;
+  justify-content: flex-end;
+  letter-spacing: 0.08mm;
+}
+
+.warranty-card-value-installed {
+  top: 57.54%;
+  left: 46.00%;
+  width: 31.80%;
+  height: 7.17%;
+  color: #000;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 2.25mm;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.15mm;
-  line-height: 1;
+  letter-spacing: 0.08mm;
+  direction: ltr;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 0 2mm;
 }
 
-.wc-date-row + .wc-date-row {
-  border-top: 0.2mm solid rgba(255, 255, 255, 0.28);
+.warranty-card-value-renewal {
+  top: 65.74%;
+  left: 46.00%;
+  width: 31.80%;
+  height: 7.17%;
+  color: #000;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 2.25mm;
+  font-weight: 700;
+  letter-spacing: 0.08mm;
+  direction: ltr;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 0 2mm;
 }
 
-.wc-serial-bar {
-  margin-top: auto;
-  height: 9.2mm;
-  width: 100%;
-  background: #6c7776;
-  border-radius: 1.2mm;
-  display: flex;
-  align-items: center;
+.warranty-card-value-serial {
+  top: 74.08%;
+  left: 10.91%;
+  width: 66.79%;
+  height: 18.89%;
+  color: #000;
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.18mm;
+  direction: ltr;
   justify-content: center;
-  padding: 0 1.5mm;
-  overflow: hidden;
-}
-
-.wc-empty {
-  font-family: Arial, Helvetica, sans-serif;
-  font-weight: 600;
-  opacity: 0.65;
-}
-
-.wc-serial-text {
-  color: #fff;
-  font-family: Arial, Helvetica, sans-serif;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.25mm;
-  line-height: 1;
-  white-space: nowrap;
   text-align: center;
+  padding: 0 1.5mm;
 }
 
-.wc-rail-left {
-  background: #e10600;
-  width: 100%;
-  height: 100%;
+.warranty-card-qr {
+  position: absolute;
+  z-index: 1;
+  top: 73.65%;
+  left: 79.30%;
+  width: 14.11%;
+  height: 22.11%;
+  background: #fff;
+  object-fit: contain;
 }
 
 @media print {

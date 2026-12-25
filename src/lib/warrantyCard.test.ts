@@ -91,8 +91,8 @@ describe('warrantyCardFields', () => {
       password: WARRANTY_CARD_PASSWORD,
       sim: '01011122233',
       customerNumber: '0100',
-      installedAt: '15/03/2026',
-      renewalAt: '15/03/2027',
+      installedAt: '15-3-2026',
+      renewalAt: '15-3-2027',
       serial: '356123456789012',
     })
     expect(WARRANTY_CARD_PASSWORD).toBe('#####')
@@ -110,7 +110,7 @@ describe('warrantyCardFields', () => {
     expect(fields.sim).toBe('01234567890')
     expect(fields.serial).toBe('999888777666555')
     expect(fields.customerNumber).toBe('0100')
-    expect(fields.renewalAt).toBe('01/06/2027')
+    expect(fields.renewalAt).toBe('1-6-2027')
   })
 
   it('handles missing data cleanly without falling back to customer id', () => {
@@ -121,11 +121,11 @@ describe('warrantyCardFields', () => {
   })
 
   it('shrinks font size safely for long names and serials', () => {
-    expect(warrantyCardNameFontSizeMm('أحمد علي')).toBe(2.65)
-    expect(warrantyCardNameFontSizeMm('محمد عبد الرحمن إبراهيم عبد الله السيد')).toBeLessThan(2.25)
-    expect(warrantyCardNameFontSizeMm('Christopher Alexander Montgomery III')).toBeLessThan(2.25)
-    expect(warrantyCardSerialFontSizeMm('356123456789012')).toBe(4.1)
-    expect(warrantyCardSerialFontSizeMm('35612345678901234567890')).toBeLessThan(3.0)
+    expect(warrantyCardNameFontSizeMm('أحمد علي')).toBe(2.25)
+    expect(warrantyCardNameFontSizeMm('محمد عبد الرحمن إبراهيم عبد الله السيد')).toBeLessThan(1.8)
+    expect(warrantyCardNameFontSizeMm('Christopher Alexander Montgomery III')).toBeLessThan(1.8)
+    expect(warrantyCardSerialFontSizeMm('356123456789012')).toBe(5.3)
+    expect(warrantyCardSerialFontSizeMm('35612345678901234567890')).toBeLessThanOrEqual(3.5)
   })
 })
 
