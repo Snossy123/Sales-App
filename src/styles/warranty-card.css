@@ -88,7 +88,7 @@
 /* Front card — crisp CR80 85.6mm x 54mm grid matching printed physical card */
 .warranty-card-front {
   display: grid;
-  grid-template-columns: 20.5mm 1fr 4.5mm;
+  grid-template-columns: 21.5mm 1fr 4.2mm;
   background: #fff;
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
   direction: rtl;
@@ -97,40 +97,47 @@
 .wc-rail-right {
   background: #e10600;
   color: #fff;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: stretch;
-  padding: 2.3mm 1.2mm 1.8mm;
+  display: grid;
+  grid-template-rows: 28.2mm 10.45mm 1fr;
+  padding: 2.2mm 1.1mm 1.6mm;
   min-width: 0;
 }
 
 .wc-labels {
+  display: contents;
+}
+
+.wc-labels-top {
   display: grid;
-  grid-template-rows: 6.4mm 5.2mm 5.2mm 5.2mm 5.2mm 5.1mm 5.1mm;
+  grid-template-rows: 6.4mm 5.2mm 5.2mm 5.2mm 5.2mm;
   gap: 0.25mm;
-  width: 100%;
+}
+
+.wc-labels-dates {
+  display: grid;
+  grid-template-rows: 5.1mm 5.1mm;
+  gap: 0.25mm;
 }
 
 .wc-label {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  font-size: 2.25mm;
+  font-size: 2.15mm;
   font-weight: 700;
   line-height: 1.05;
   white-space: nowrap;
   color: #fff;
-  padding-inline-start: 0.4mm;
+  padding-inline-start: 0.35mm;
 }
 
 .wc-qr-box {
-  width: 11.4mm;
-  height: 11.4mm;
-  margin: 0 auto;
+  width: 11.2mm;
+  height: 11.2mm;
+  margin: auto auto 0;
   background: #fff;
   border-radius: 0.7mm;
-  padding: 0.6mm;
+  padding: 0.55mm;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -150,10 +157,9 @@
 }
 
 .wc-body {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 2.3mm 1.8mm 2mm 1.6mm;
+  display: grid;
+  grid-template-rows: 28.2mm 10.45mm 1fr;
+  padding: 2.2mm 1.8mm 1.6mm 1.6mm;
   min-width: 0;
   background: #fff;
   overflow: hidden;
@@ -248,7 +254,6 @@
 }
 
 .wc-dates-box {
-  margin-top: 0.4mm;
   display: grid;
   grid-template-rows: 5.1mm 5.1mm;
   gap: 0.25mm;
@@ -277,7 +282,7 @@
 }
 
 .wc-serial-bar {
-  margin-top: 1.2mm;
+  margin-top: auto;
   height: 9.2mm;
   width: 100%;
   background: #6c7776;
@@ -287,6 +292,12 @@
   justify-content: center;
   padding: 0 1.5mm;
   overflow: hidden;
+}
+
+.wc-empty {
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 600;
+  opacity: 0.65;
 }
 
 .wc-serial-text {

@@ -29,12 +29,14 @@ export function WarrantyCardDocument({
       {side !== 'back' && (
         <article className="warranty-card warranty-card-front" aria-label="وش كارت الضمان" dir="rtl">
           <div className="wc-rail-right">
-            <div className="wc-labels">
+            <div className="wc-labels-top">
               <div className="wc-label">الاسم :</div>
               <div className="wc-label">اسم المستخدم :</div>
               <div className="wc-label">كلمة المرور :</div>
               <div className="wc-label">الشريحة :</div>
               <div className="wc-label">رقم العميل :</div>
+            </div>
+            <div className="wc-labels-dates">
               <div className="wc-label">تاريخ التركيب :</div>
               <div className="wc-label">انتهاء الاشتراك :</div>
             </div>
@@ -47,14 +49,14 @@ export function WarrantyCardDocument({
             <div className="wc-main-row">
               <div className="wc-values">
                 <div
-                  className="wc-value wc-value-name"
+                  className={`wc-value wc-value-name${!fields.name ? ' wc-empty' : ''}`}
                   style={{ fontSize: `${nameSize}mm` }}
                   title={fields.name || undefined}
                 >
                   {fields.name || '—'}
                 </div>
                 <div
-                  className="wc-value wc-value-ltr"
+                  className={`wc-value wc-value-ltr${!fields.username ? ' wc-empty' : ''}`}
                   style={{ fontSize: `${usernameSize}mm` }}
                   dir="ltr"
                 >
@@ -63,10 +65,10 @@ export function WarrantyCardDocument({
                 <div className="wc-value wc-value-ltr wc-value-password" dir="ltr">
                   {fields.password}
                 </div>
-                <div className="wc-value wc-value-ltr wc-value-digits" dir="ltr">
+                <div className={`wc-value wc-value-ltr wc-value-digits${!fields.sim ? ' wc-empty' : ''}`} dir="ltr">
                   {fields.sim || '—'}
                 </div>
-                <div className="wc-value wc-value-ltr wc-value-digits" dir="ltr">
+                <div className={`wc-value wc-value-ltr wc-value-digits${!fields.customerNumber ? ' wc-empty' : ''}`} dir="ltr">
                   {fields.customerNumber || '—'}
                 </div>
               </div>
