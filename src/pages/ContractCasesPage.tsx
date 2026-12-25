@@ -27,6 +27,7 @@ interface ContractCaseRow {
   id: number
   case_type: string
   status: string
+  execution_stage?: string | null
   reason?: string | null
   sub_reason?: string | null
   notes?: string | null
@@ -77,6 +78,7 @@ export function ContractCasesPage() {
   const canViewContract = userCanCrud(user, 'sales', 'view')
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [stageFilter, setStageFilter] = useState('')
   const [subReasonFilter, setSubReasonFilter] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
   const [callsCase, setCallsCase] = useState<ContractCaseRow | null>(null)
@@ -109,13 +111,14 @@ export function ContractCasesPage() {
   })
 
   const query = useQuery({
-    queryKey: ['contract-cases', 'list', typeFilter, statusFilter, subReasonFilter],
+    queryKey: ['contract-cases', 'list', typeFilter, statusFilter, stageFilter, subReasonFilter],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<ContractCaseRow>>('/contract-cases', {
         params: {
           per_page: 50,
           ...(typeFilter ? { case_type: typeFilter } : {}),
           ...(statusFilter ? { status: statusFilter } : {}),
+          ...(stageFilter ? { execution_stage: stageFilter } : {}),
           ...(subReasonFilter ? { sub_reason: subReasonFilter } : {}),
         },
       })
@@ -147,6 +150,18 @@ export function ContractCasesPage() {
             value: statusFilter,
             options: STATUS_OPTIONS,
             onChange: setStatusFilter,
+          },
+          {
+            id: 'case-stage',
+            label: 'المرحلة',
+            value: stageFilter,
+            options: [
+              { value: '', label: 'الكل' },
+              { value: 'preliminary', label: 'مبدئي' },
+              { value: 'finalized', label: 'نهائي' },
+              { value: 'cancelled', label: 'ملغي' },
+            ],
+            onChange: setStageFilter,
           },
           {
             id: 'case-sub-reason',
@@ -227,6 +242,15 @@ export function ContractCasesPage() {
               key: 'case_type',
               header: 'النوع',
               render: (row) => contractCaseTypeLabels[row.case_type] ?? row.case_type,
+            },
+            {
+              key: 'execution_stage',
+              header: 'المرحلة',
+              render: (row) => {
+                if (row.execution_stage === 'preliminary') return 'مبدئي'
+                if (row.execution_stage === 'cancelled') return 'ملغي'
+                return 'نهائي'
+              },
             },
             {
               key: 'status',
