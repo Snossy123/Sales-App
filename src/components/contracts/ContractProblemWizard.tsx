@@ -86,6 +86,7 @@ interface ContractCaseRecord {
   id: number
   case_type: string
   status: string
+  execution_stage?: string | null
 }
 
 function findDeviceLine(invoice: SalesInvoice) {
@@ -304,7 +305,12 @@ export function ContractProblemWizard({
     }
     initializedOpen.current = true
     const saved = readProcedureDraft<WizardDraft>(draftId, userId)
-    if (saved) {
+    const draftMatchesRequested =
+      saved &&
+      (!initialCaseType || saved.caseType === initialCaseType) &&
+      (!saved.openedCase || (saved.openedCase.status !== 'cancelled' && saved.openedCase.execution_stage !== 'cancelled'))
+
+    if (saved && draftMatchesRequested) {
       applyWizardDraft(saved, {
         setStep,
         setCaseType,
@@ -333,6 +339,9 @@ export function ContractProblemWizard({
         setFirstDueDate,
       })
       return
+    }
+    if (saved && !draftMatchesRequested) {
+      useProcedureDraftStore.getState().clearDraft(draftId, userId)
     }
     setReason('')
     setSubReason('')
@@ -564,7 +573,11 @@ export function ContractProblemWizard({
   useEffect(() => {
     if (!open || openedCase || !caseType || !openCasesQuery.data) return
     const existing = openCasesQuery.data.find(
-      (item) => item.case_type === caseType && isOpenCase(item.status),
+      (item) =>
+        item.case_type === caseType &&
+        isOpenCase(item.status) &&
+        item.execution_stage !== 'cancelled' &&
+        item.execution_stage !== 'preliminary',
     )
     if (!existing) return
     setOpenedCase(existing)
@@ -576,7 +589,11 @@ export function ContractProblemWizard({
       const stage = caseType === 'return' || caseType === 'exchange' ? executionStage : 'finalized'
       if (stage === 'finalized') {
         const existing = (openCasesQuery.data ?? []).find(
-          (item) => item.case_type === caseType && isOpenCase(item.status),
+          (item) =>
+            item.case_type === caseType &&
+            isOpenCase(item.status) &&
+            item.execution_stage !== 'cancelled' &&
+            item.execution_stage !== 'preliminary',
         )
         if (existing) return { record: existing, stage }
       }
@@ -793,7 +810,19 @@ export function ContractProblemWizard({
         }`}
       >
         <div className="mb-md flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{invoice.contract_status === 'in_problem' ? 'حل مشكلة العقد' : 'تحويل العقد للمشاكل'}</h2>
+          <h2 className="text-lg font-semibold">
+            {caseType === 'exchange'
+              ? 'استبدال جهاز العقد'
+              : caseType === 'return'
+                ? 'استرجاع جهاز العقد'
+                : caseType === 'support'
+                  ? 'دعم فني للعقد'
+                  : caseType === 'cancel'
+                    ? 'إلغاء التعاقد'
+                    : invoice.contract_status === 'in_problem'
+                      ? 'حل مشكلة العقد'
+                      : 'تحويل العقد للمشاكل'}
+          </h2>
           <button type="button" onClick={onClose} className="rounded p-1 hover:bg-surface-container-low">
             <Icon name="close" size={22} />
           </button>
@@ -808,6 +837,12 @@ export function ContractProblemWizard({
                 type="button"
                 onClick={() => {
                   setCaseType(opt.value)
+                  setExecutionStage('finalized')
+                  setSubReason('')
+                  setReason('')
+                  setNotes('')
+                  setOpenedCase(null)
+                  setDeviceDebt('')
                   setStep(1)
                 }}
                 className="block w-full rounded-lg border border-outline-variant px-md py-sm text-start hover:border-primary hover:bg-primary/5"

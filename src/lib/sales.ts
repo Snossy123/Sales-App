@@ -75,6 +75,7 @@ export const reviewStatusLabels: Record<string, string> = {
   pending: 'بانتظار المراجعة',
   approved: 'تمت المراجعة',
   rejected: 'مرفوضة',
+  cancelled: 'مغلقة (استرجاع/إلغاء)',
 }
 
 export const reviewStatusOptions = [
@@ -82,11 +83,13 @@ export const reviewStatusOptions = [
   { value: 'pending', label: 'بانتظار المراجعة' },
   { value: 'approved', label: 'تمت المراجعة' },
   { value: 'rejected', label: 'مرفوضة' },
+  { value: 'cancelled', label: 'مغلقة (استرجاع/إلغاء)' },
 ] as const
 
 export function reviewStatusForBadge(reviewStatus?: string | null): string {
   if (reviewStatus === 'approved') return 'review_approved'
   if (reviewStatus === 'rejected') return 'rejected'
+  if (reviewStatus === 'cancelled') return 'cancelled'
   return 'pending_review'
 }
 

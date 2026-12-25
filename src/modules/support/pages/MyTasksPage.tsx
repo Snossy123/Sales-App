@@ -49,7 +49,7 @@ export function MyTasksPage() {
       id: number
       status: SupportTaskStatus
       executedAt?: string
-      payload?: { customerReceived?: boolean; items?: Array<{ product_unit_id: number; customer_received: boolean }> }
+      payload?: { customerReceived?: boolean; items?: Array<{ product_unit_id: number; customer_received: boolean }>; resolutionNote?: string }
     }) => updateSupportTaskStatus(id, status, executedAt, payload),
     onSuccess: (task) => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEY })

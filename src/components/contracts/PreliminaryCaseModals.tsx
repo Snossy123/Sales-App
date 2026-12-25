@@ -80,9 +80,9 @@ interface ReturnPreview {
 }
 
 const CANCEL_REASONS = [
+  'تم حل المشكلة بعقد خدمة / سوفت وير يدوي',
   'تراجع العميل بعد التفاوض',
   'تم حل المشكلة بدون استرجاع/استبدال',
-  'تبيّن أن المشكلة بالشريحة/الشبكة',
   'خطأ في فتح الطلب',
   'أخرى',
 ]
@@ -120,7 +120,7 @@ export function CancelPreliminaryModal({
       if (!target) return
       await api.post(`/contract-cases/${target.id}/cancel-preliminary`, {
         cancel_reason: cancelReason,
-        notes: notes.trim() || null,
+        notes: notes.trim(),
       })
     },
     onSuccess: async () => {
@@ -136,8 +136,11 @@ export function CancelPreliminaryModal({
   return (
     <Modal
       open
-      onClose={onClose}
-      title={isReturn ? 'إلغاء الاسترجاع المبدئي' : 'إلغاء الاستبدال المبدئي'}
+      onClose={() => {
+        if (mutation.isPending) return
+        onClose()
+      }}
+      title={isReturn ? 'إلغاء الاسترجاع المبدئي' : 'إلغاء الاستبدال / إرجاع الحالة'}
     >
       <form
         className="space-y-sm"
@@ -147,34 +150,39 @@ export function CancelPreliminaryModal({
             setError('يرجى اختيار سبب الإلغاء.')
             return
           }
+          if (notes.trim().length < 2) {
+            setError('يرجى كتابة ملاحظة توضّح ما تم فعليًا (مثل رقم عقد الخدمة أو نتيجة السوفت وير/الفحص).')
+            return
+          }
           setError(null)
           mutation.mutate()
         }}
       >
         <p className="text-sm text-on-surface-variant">
-          سيتم إغلاق الإجراء المبدئي بحالة ملغي بدون أي أثر على العقد أو الأقساط أو المخزون أو الحسابات.
+          سيتم إغلاق الإجراء المبدئي بحالة ملغي بدون أي أثر على العقد أو الأقساط أو المخزون أو الحسابات، مع توثيق السبب والملاحظة في سجل العقد وTimeline العميل.
         </p>
         <div>
-          <label className="mb-xs block text-sm text-on-surface-variant">سبب الإلغاء *</label>
+          <label className="mb-xs block text-sm text-on-surface-variant">سبب الإلغاء / الإرجاع *</label>
           <select
             value={cancelReason}
             onChange={(e) => setCancelReason(e.target.value)}
             required
             className="w-full rounded-lg border border-outline-variant bg-surface px-sm py-2 text-sm"
           >
-            <option value="">اختر سبب الإلغاء…</option>
+            <option value="">اختر السبب…</option>
             {CANCEL_REASONS.map((opt) => (
               <option key={opt} value={opt}>{opt}</option>
             ))}
           </select>
         </div>
         <div>
-          <label className="mb-xs block text-sm text-on-surface-variant">ملاحظات</label>
+          <label className="mb-xs block text-sm text-on-surface-variant">ملاحظة بما تم فعليًا *</label>
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
-            placeholder="تفاصيل إضافية (اختياري)..."
+            required
+            placeholder="مثال: تم عمل عقد خدمة/سوفت وير يدوي رقم ... والنتيجة..."
             className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
           />
         </div>
@@ -182,12 +190,12 @@ export function CancelPreliminaryModal({
         <div className="flex items-center gap-sm">
           <button
             type="submit"
-            disabled={mutation.isPending || !cancelReason}
+            disabled={mutation.isPending || !cancelReason || notes.trim().length < 2}
             className="rounded-lg bg-error px-md py-sm text-sm font-medium text-on-error disabled:opacity-50"
           >
-            {mutation.isPending ? 'جاري الإلغاء…' : 'تأكيد الإلغاء'}
+            {mutation.isPending ? 'جاري التنفيذ…' : isReturn ? 'تأكيد إلغاء الاسترجاع' : 'تأكيد إلغاء الاستبدال'}
           </button>
-          <button type="button" onClick={onClose} className="rounded-lg border px-md py-sm text-sm">
+          <button type="button" disabled={mutation.isPending} onClick={onClose} className="rounded-lg border px-md py-sm text-sm">
             رجوع
           </button>
         </div>
@@ -674,120 +682,6 @@ export function FinalizeExchangePreliminaryModal({
           </button>
         </div>
       </div>
-    </Modal>
-  )
-}
-
-export function ConvertToSupportPreliminaryModal({
-  target,
-  onClose,
-  onSuccess,
-}: {
-  target: PreliminaryCaseTarget | null
-  onClose: () => void
-  onSuccess: () => Promise<void> | void
-}) {
-  const [oldSim, setOldSim] = useState('')
-  const [newSim, setNewSim] = useState('')
-  const [networkTestResult, setNetworkTestResult] = useState('')
-  const [notes, setNotes] = useState('')
-
-  useEffect(() => {
-    if (target) {
-      setOldSim(target.sales_invoice_line?.sim_number || target.sales_invoice_line?.product_unit?.sim_number || '')
-      setNewSim('')
-      setNetworkTestResult('')
-      setNotes('')
-    }
-  }, [target])
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      if (!target) return
-      await api.post(`/contract-cases/${target.id}/convert-to-support`, {
-        old_sim: oldSim.trim() || null,
-        new_sim: newSim.trim(),
-        network_test_result: networkTestResult.trim() || null,
-        notes: notes.trim() || null,
-      })
-    },
-    onSuccess: async () => {
-      await onSuccess()
-      onClose()
-    },
-  })
-
-  if (!target) return null
-  const originalSerial =
-    target.sales_invoice_line?.serial_number ||
-    target.sales_invoice_line?.product_unit?.serial_number ||
-    '—'
-
-  return (
-    <Modal open onClose={onClose} title="تحويل لدعم فني / تغيير شريحة">
-      <form
-        className="space-y-sm"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!newSim.trim()) return
-          mutation.mutate()
-        }}
-      >
-        <p className="text-sm text-on-surface-variant">
-          سيتم قفل الاستبدال المبدئي بحالة ملغي وفتح مهمة دعم فني على السيريال الأصلي:{' '}
-          <strong dir="ltr">{originalSerial}</strong>
-        </p>
-        <div className="grid gap-sm sm:grid-cols-2">
-          <label className="block text-sm">
-            <span className="mb-xs block text-on-surface-variant">الشريحة القديمة</span>
-            <input
-              dir="ltr"
-              value={oldSim}
-              onChange={(e) => setOldSim(e.target.value)}
-              className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-xs block text-on-surface-variant">الشريحة الجديدة *</span>
-            <input
-              required
-              dir="ltr"
-              value={newSim}
-              onChange={(e) => setNewSim(e.target.value)}
-              className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
-            />
-          </label>
-        </div>
-        <label className="block text-sm">
-          <span className="mb-xs block text-on-surface-variant">نتيجة اختبار الشبكة</span>
-          <input
-            value={networkTestResult}
-            onChange={(e) => setNetworkTestResult(e.target.value)}
-            placeholder="مثال: شبكة مستقرة / إشارة قوية / تم اختبار الاتصال"
-            className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
-          />
-        </label>
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          rows={2}
-          placeholder="ملاحظات إضافية (اختياري)..."
-          className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
-        />
-        {mutation.isError ? <p role="alert" className="text-sm text-error">{getErrorMessage(mutation.error)}</p> : null}
-        <div className="flex items-center gap-sm">
-          <button
-            type="submit"
-            disabled={mutation.isPending || !newSim.trim()}
-            className="rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary disabled:opacity-50"
-          >
-            {mutation.isPending ? 'جاري التحويل…' : 'تحويل لدعم الشريحة'}
-          </button>
-          <button type="button" onClick={onClose} className="rounded-lg border px-md py-sm text-sm">
-            إلغاء
-          </button>
-        </div>
-      </form>
     </Modal>
   )
 }

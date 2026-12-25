@@ -99,7 +99,7 @@ export function SupportTasksAdminPage() {
       id: number
       status: SupportTaskStatus
       executedAt?: string
-      payload?: { customerReceived?: boolean; items?: Array<{ product_unit_id: number; customer_received: boolean }> }
+      payload?: { customerReceived?: boolean; items?: Array<{ product_unit_id: number; customer_received: boolean }>; resolutionNote?: string }
     }) => updateSupportTaskStatus(id, status, executedAt, payload),
     onSuccess: (task) => {
       invalidate()
@@ -201,23 +201,28 @@ export function SupportTasksAdminPage() {
             {
               key: 'employee_id',
               header: 'الفني',
-              render: (row) => (
-                <select
-                  value={row.employee_id ?? ''}
-                  onChange={(e) =>
-                    e.target.value && assignMutation.mutate({ id: row.id, employeeId: Number(e.target.value) })
-                  }
-                  disabled={assignMutation.isPending || !canAssign}
-                  className="rounded border border-outline-variant px-sm py-1.5 text-sm"
-                >
-                  <option value="">— إسناد —</option>
-                  {employees.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.name}
-                    </option>
-                  ))}
-                </select>
-              ),
+              render: (row) => {
+                const lockedContract =
+                  row.sales_invoice?.contract_status === 'returned' ||
+                  row.sales_invoice?.contract_status === 'cancelled'
+                return (
+                  <select
+                    value={row.employee_id ?? ''}
+                    onChange={(e) =>
+                      e.target.value && assignMutation.mutate({ id: row.id, employeeId: Number(e.target.value) })
+                    }
+                    disabled={assignMutation.isPending || !canAssign || row.status === 'cancelled' || lockedContract}
+                    className="rounded border border-outline-variant px-sm py-1.5 text-sm disabled:opacity-50"
+                  >
+                    <option value="">— إسناد —</option>
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name}
+                      </option>
+                    ))}
+                  </select>
+                )
+              },
             },
             {
               key: 'actions',
@@ -230,7 +235,13 @@ export function SupportTasksAdminPage() {
                     setCommissionTask(row)
                   }}>عكس عمولة التركيب</button>
                 }
-                const next = SUPPORT_STATUS_TRANSITIONS[row.status]
+                const lockedContract =
+                  row.sales_invoice?.contract_status === 'returned' ||
+                  row.sales_invoice?.contract_status === 'cancelled'
+                const next =
+                  row.status === 'cancelled' && lockedContract
+                    ? []
+                    : SUPPORT_STATUS_TRANSITIONS[row.status]
                 return (
                   <div className="flex flex-wrap items-center gap-2">
                     <button

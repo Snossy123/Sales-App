@@ -34,7 +34,7 @@ import {
   type ContractProblemCaseType,
 } from '../lib/contractCases'
 import { canConvertCashToInstallment, canEditContract, canOperateContract, contractEditPath, isClosedContract } from '../lib/contractEdit'
-import { contractStatusLabel } from '../lib/contractStatus'
+import { contractCaseStatusLabels, contractCaseTypeLabels, contractStatusLabel } from '../lib/contractStatus'
 import { reviewStatusForBadge, reviewStatusLabel } from '../lib/sales'
 import { ContractReviewDecisionPanel } from '../components/contracts/ContractReviewDecisionPanel'
 import { ContractWarrantySection } from '../components/contracts/ContractWarrantySection'
@@ -67,6 +67,15 @@ export function ContractDetailPage() {
   const [convertOpen, setConvertOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteReason, setDeleteReason] = useState('')
+  const [revertTarget, setRevertTarget] = useState<{
+    id: number
+    case_type: string
+    status: string
+    execution_stage?: string | null
+  } | null>(null)
+  const [revertNote, setRevertNote] = useState('')
+  const [revertError, setRevertError] = useState<string | null>(null)
+  const [revertSuccess, setRevertSuccess] = useState<string | null>(null)
   const canDelete = userCanPerform(user, 'sales.invoices.delete')
   const deleteMutation = useMutation({
     mutationFn: async (reason: string) => {
@@ -122,16 +131,29 @@ export function ContractDetailPage() {
   const canRevertCase = userCanPerform(user, 'contract_cases.manage')
   const revertMutation = useMutation({
     mutationFn: async ({ caseId, note }: { caseId: number; note: string }) => {
-      await api.post(`/contract-cases/${caseId}/revert`, { note })
+      const { data } = await api.post(`/contract-cases/${caseId}/revert`, { note })
+      return data
     },
-    onSuccess: async () => {
+    onSuccess: async (_data, vars) => {
+      const isReopenSupport =
+        revertTarget?.case_type === 'support' && revertTarget?.status === 'completed'
+      setRevertTarget(null)
+      setRevertNote('')
+      setRevertError(null)
+      setRevertSuccess(
+        isReopenSupport
+          ? `تمت إعادة فتح مشكلة الدعم #${vars.caseId} ومهمتها المرتبطة للمتابعة.`
+          : `تم إرجاع الحالة #${vars.caseId} بنجاح وتحديث العقد والمهمة المرتبطة.`,
+      )
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'contract-detail', id] }),
         queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'device-problems', id] }),
         queryClient.invalidateQueries({ queryKey: ['contract-cases'] }),
         queryClient.invalidateQueries({ queryKey: ['installments'] }),
+        queryClient.invalidateQueries({ queryKey: ['support-tasks'] }),
       ])
     },
+    onError: (err) => setRevertError(getErrorMessage(err)),
   })
 
   const setActiveTab = (tab: ContractTabId) => {
@@ -154,13 +176,22 @@ export function ContractDetailPage() {
 
   const isReturned = invoice?.contract_status === 'returned'
   const isLockedClosed = isReturned || invoice?.contract_status === 'cancelled'
+  const isInProblem = invoice?.contract_status === 'in_problem'
+  const activeOpenCase = (problemsQuery.data?.cases ?? []).find(
+    (item) =>
+      (!invoice?.id || !item.sales_invoice?.id || item.sales_invoice.id === invoice.id) &&
+      item.execution_stage !== 'preliminary' &&
+      item.execution_stage !== 'cancelled' &&
+      ['open', 'in_progress'].includes(item.status),
+  )
+  const hasActiveOpenCase = isInProblem && Boolean(activeOpenCase)
   const canOperate = canOperateContract(user, invoice)
   const canReject = !isLockedClosed && canRejectContract(user, invoice)
-  const canExchange = !isLockedClosed && canExchangeContract(user, invoice)
-  const canReturn = !isLockedClosed && canReturnContract(user, invoice)
-  const canSupport = !isLockedClosed && canSupportContract(user, invoice)
-  const canCancel = !isLockedClosed && canCancelContract(user, invoice)
-  const canConvertToProblems = !isLockedClosed && canConvertContractToProblems(user, invoice)
+  const canExchange = !isLockedClosed && !isInProblem && canExchangeContract(user, invoice)
+  const canReturn = !isLockedClosed && !isInProblem && canReturnContract(user, invoice)
+  const canSupport = !isLockedClosed && !isInProblem && canSupportContract(user, invoice)
+  const canCancel = !isLockedClosed && !isInProblem && canCancelContract(user, invoice)
+  const canConvertToProblems = !isLockedClosed && !isInProblem && canConvertContractToProblems(user, invoice)
 
   const openWizard = (caseType?: ContractProblemCaseType) => {
     setWizardCaseType(caseType ?? null)
@@ -207,15 +238,19 @@ export function ContractDetailPage() {
       headerExtra={
         invoice ? (
           <div className="mt-xs flex flex-wrap gap-xs">
-            <StatusBadge
-              status={reviewStatusForBadge(invoice.review_status)}
-              label={reviewStatusLabel(invoice.review_status)}
-            />
+            {invoice.contract_status !== 'returned' ? (
+              <StatusBadge
+                status={reviewStatusForBadge(invoice.review_status)}
+                label={reviewStatusLabel(invoice.review_status)}
+              />
+            ) : null}
             <StatusBadge
               status={invoice.contract_status ?? 'active'}
               label={contractStatusLabel(invoice.contract_status)}
             />
-            {invoice.payment_status ? <StatusBadge status={invoice.payment_status} /> : null}
+            {invoice.contract_status !== 'returned' && invoice.payment_status ? (
+              <StatusBadge status={invoice.payment_status} />
+            ) : null}
             <InstallationReservationNotice invoice={invoice} />
           </div>
         ) : undefined
@@ -290,16 +325,25 @@ export function ContractDetailPage() {
               إلغاء التعاقد
             </button>
           )}
-          {invoice?.contract_status === 'in_problem' && canRevertCase && (problemsQuery.data?.cases ?? []).some((item) => item.execution_stage !== 'preliminary' && ['open', 'in_progress', 'completed'].includes(item.status)) && (
+          {isInProblem && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('problems')}
+              className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg border border-outline-variant px-md py-sm text-sm font-medium text-on-surface hover:bg-surface-container-low"
+            >
+              <Icon name="report_problem" size={18} />
+              عرض الحالة الحالية
+            </button>
+          )}
+          {hasActiveOpenCase && canRevertCase && activeOpenCase && (
             <button
               type="button"
               disabled={revertMutation.isPending}
               onClick={() => {
-                const target = (problemsQuery.data?.cases ?? []).find((item) => item.execution_stage !== 'preliminary' && ['open', 'in_progress', 'completed'].includes(item.status))
-                if (!target) return
-                const note = window.prompt('اكتب سبب/ملاحظة إرجاع الحالة (هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى):')
-                if (!note || note.trim().length < 2) return
-                revertMutation.mutate({ caseId: target.id, note: note.trim() })
+                setRevertError(null)
+                setRevertSuccess(null)
+                setRevertNote('')
+                setRevertTarget(activeOpenCase)
               }}
               className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg border border-primary px-md py-sm text-sm font-medium text-primary hover:bg-primary/5 disabled:opacity-50"
             >
@@ -345,6 +389,11 @@ export function ContractDetailPage() {
       <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
         {invoice && (
           <>
+            {revertSuccess && (
+              <div role="status" className="mb-md rounded-lg border border-secondary/40 bg-secondary/10 px-md py-sm text-sm font-medium text-secondary">
+                {revertSuccess}
+              </div>
+            )}
             {isReturned && (
               <div className="mb-md rounded-lg border border-error/40 bg-error/10 px-md py-sm text-sm font-medium text-error">
                 تم استرجاع هذا العقد — جميع إجراءات التعديل وتصحيح البيانات والاعتماد والرفض والتحويل للمشاكل وتحصيل الأقساط وإتمام التركيب مقفولة. الاشتراك موقوف/منتهٍ بسبب الاسترجاع، والسجل والمدفوعات التاريخية للقراءة فقط.
@@ -402,6 +451,7 @@ export function ContractDetailPage() {
             {activeTab === 'warranty' && <ContractWarrantySection invoice={invoice} />}
             {activeTab === 'problems' && (
               <ContractDeviceProblemsTab
+                salesInvoiceId={invoice.id}
                 cases={problemsQuery.data?.cases ?? []}
                 problemReason={problemsQuery.data?.problem_reason ?? invoice.problem_reason}
                 isLoading={problemsQuery.isLoading}
@@ -410,14 +460,17 @@ export function ContractDetailPage() {
                 canRevert={canRevertCase}
                 reverting={revertMutation.isPending}
                 onRevert={(caseId) => {
-                  const note = window.prompt('اكتب سبب/ملاحظة إرجاع الحالة:')
-                  if (!note || note.trim().length < 2) return
-                  revertMutation.mutate({ caseId, note: note.trim() })
+                  const target = (problemsQuery.data?.cases ?? []).find((item) => item.id === caseId)
+                  if (!target) return
+                  setRevertError(null)
+                  setRevertSuccess(null)
+                  setRevertNote('')
+                  setRevertTarget(target)
                 }}
               />
             )}
-            {revertMutation.isError && (
-              <p className="mt-sm text-sm text-error">{getErrorMessage(revertMutation.error)}</p>
+            {revertMutation.isError && !revertTarget && (
+              <p role="alert" className="mt-sm text-sm text-error">{getErrorMessage(revertMutation.error)}</p>
             )}
             {activeTab === 'installments' && <ContractInstallmentsTab invoice={invoice} />}
             {activeTab === 'payments' && (
@@ -439,6 +492,77 @@ export function ContractDetailPage() {
           onComplete={handleWizardComplete}
         />
       )}
+      <Modal
+        open={Boolean(revertTarget)}
+        onClose={() => {
+          if (revertMutation.isPending) return
+          setRevertTarget(null)
+          setRevertNote('')
+          setRevertError(null)
+        }}
+        title={revertTarget ? `إرجاع الحالة #${revertTarget.id}` : 'إرجاع الحالة'}
+        size="sm"
+      >
+        <form
+          className="space-y-sm"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!revertTarget) return
+            const trimmed = revertNote.trim()
+            if (trimmed.length < 2) {
+              setRevertError('يرجى كتابة سبب/ملاحظة واضحة لإرجاع الحالة.')
+              return
+            }
+            setRevertError(null)
+            revertMutation.mutate({ caseId: revertTarget.id, note: trimmed })
+          }}
+        >
+          {revertTarget ? (
+            <p className="text-xs text-on-surface-variant">
+              النوع: <strong className="text-on-surface">{contractCaseTypeLabels[revertTarget.case_type] ?? revertTarget.case_type}</strong>
+              {' · '}
+              الحالة الحالية: <strong className="text-on-surface">{contractCaseStatusLabels[revertTarget.status] ?? revertTarget.status}</strong>
+            </p>
+          ) : null}
+          <p className="text-sm text-on-surface-variant">
+            {revertTarget?.case_type === 'support' && revertTarget?.status === 'completed'
+              ? 'سيتم إعادة فتح مشكلة الدعم وإعادة فتح مهمتها المرتبطة لتعديلها وإعادة إكمالها مع الاحتفاظ بالسجل.'
+              : revertTarget?.case_type === 'support'
+                ? 'سيتم إلغاء مشكلة الدعم المفتوحة وإلغاء مهمتها المرتبطة، وإرجاع العقد نشطًا والجهاز للعميل واستئناف الأقساط.'
+                : 'سيتم إلغاء الحالة الحالية وإرجاع العقد نشطًا والجهاز للعميل واستئناف الأقساط.'}
+          </p>
+          <textarea
+            value={revertNote}
+            onChange={(e) => setRevertNote(e.target.value)}
+            rows={3}
+            required
+            placeholder="اكتب سبب/ملاحظة إرجاع الحالة..."
+            className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
+          />
+          {revertError ? <p role="alert" className="text-xs text-error">{revertError}</p> : null}
+          <div className="flex items-center gap-sm">
+            <button
+              type="submit"
+              disabled={revertMutation.isPending || revertNote.trim().length < 2}
+              className="rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary disabled:opacity-50"
+            >
+              {revertMutation.isPending ? 'جاري التنفيذ…' : 'تأكيد إرجاع الحالة'}
+            </button>
+            <button
+              type="button"
+              disabled={revertMutation.isPending}
+              onClick={() => {
+                setRevertTarget(null)
+                setRevertNote('')
+                setRevertError(null)
+              }}
+              className="rounded-lg border border-outline-variant px-md py-sm text-sm"
+            >
+              إلغاء
+            </button>
+          </div>
+        </form>
+      </Modal>
       <Modal open={deleteOpen} onClose={() => { if (!deleteMutation.isPending) { setDeleteOpen(false); setDeleteReason('') } }} title="حذف العقد وإلغاء معاملاته" size="sm">
         <p className="mb-md text-sm">سيتم حذف هذا العقد وإلغاء مدفوعاته وأقساطه وقيوده. السبب إلزامي ويُسجَّل في التدقيق.</p>
         <label className="mb-md block text-sm">

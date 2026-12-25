@@ -17,7 +17,6 @@ import { userCanCrud } from '../lib/access'
 import { Modal } from '../components/Modal'
 import {
   CancelPreliminaryModal,
-  ConvertToSupportPreliminaryModal,
   FinalizeExchangePreliminaryModal,
   FinalizeReturnPreliminaryModal,
   type PreliminaryCaseTarget,
@@ -95,13 +94,13 @@ export function ContractCasesPage() {
   const [cancelPrelimTarget, setCancelPrelimTarget] = useState<ContractCaseRow | null>(null)
   const [finalizeReturnTarget, setFinalizeReturnTarget] = useState<ContractCaseRow | null>(null)
   const [finalizeExchangeTarget, setFinalizeExchangeTarget] = useState<ContractCaseRow | null>(null)
-  const [convertSupportTarget, setConvertSupportTarget] = useState<ContractCaseRow | null>(null)
 
   const refreshCases = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['contract-cases'] }),
       queryClient.invalidateQueries({ queryKey: ['sales-invoice'] }),
       queryClient.invalidateQueries({ queryKey: ['installments'] }),
+      queryClient.invalidateQueries({ queryKey: ['support-tasks'] }),
     ])
   }
 
@@ -367,17 +366,10 @@ export function ContractCasesPage() {
                         </button>
                         <button
                           type="button"
-                          className="rounded border border-primary px-2 py-1 text-xs font-medium text-primary hover:bg-primary/5"
-                          onClick={() => setConvertSupportTarget(row)}
-                        >
-                          تحويل لدعم الشريحة
-                        </button>
-                        <button
-                          type="button"
                           className="rounded border border-outline-variant px-2 py-1 text-xs font-medium text-on-surface hover:bg-surface-container-low"
                           onClick={() => setCancelPrelimTarget(row)}
                         >
-                          إلغاء الاستبدال
+                          إلغاء الاستبدال / إرجاع الحالة
                         </button>
                       </>
                     ) : null}
@@ -436,12 +428,6 @@ export function ContractCasesPage() {
         onSuccess={refreshCases}
       />
 
-      <ConvertToSupportPreliminaryModal
-        target={convertSupportTarget}
-        onClose={() => setConvertSupportTarget(null)}
-        onSuccess={refreshCases}
-      />
-
       <Modal
         open={Boolean(revertTarget)}
         onClose={() => {
@@ -465,7 +451,11 @@ export function ContractCasesPage() {
           }}
         >
           <p className="text-sm text-on-surface-variant">
-            هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى. أدخل سبب/ملاحظة الإرجاع للمتابعة.
+            {revertTarget?.case_type === 'support' && revertTarget?.status === 'completed'
+              ? 'سيتم إعادة فتح مشكلة الدعم وإعادة فتح مهمتها المرتبطة لتعديلها وإعادة إكمالها مع الاحتفاظ بالسجل. أدخل سبب/ملاحظة الإرجاع للمتابعة.'
+              : revertTarget?.case_type === 'support'
+                ? 'سيتم إلغاء مشكلة الدعم المفتوحة وإلغاء مهمتها المرتبطة، وإرجاع العقد نشطًا والجهاز للعميل واستئناف الأقساط. أدخل سبب/ملاحظة الإرجاع للمتابعة.'
+                : 'هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى. أدخل سبب/ملاحظة الإرجاع للمتابعة.'}
           </p>
           <textarea
             value={revertNote}

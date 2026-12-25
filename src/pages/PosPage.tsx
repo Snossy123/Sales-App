@@ -796,16 +796,11 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     queryFn: async () => {
       const params: Record<string, string | number> = {
         per_page: 50,
-        'filter[status]': 'active',
         include: 'salesUser,branch,distributor',
       }
       const q = debouncedCustomerSearch.trim()
       if (q) {
-        if (/^01\d{8,9}$/.test(q.replace(/\s/g, ''))) {
-          params['filter[phone]'] = q.replace(/\s/g, '')
-        } else {
-          params['filter[name]'] = q
-        }
+        params['filter[search]'] = q
       }
       const { data } = await api.get<PaginatedResponse<Customer>>('/customers', { params })
       return data.data

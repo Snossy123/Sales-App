@@ -512,6 +512,7 @@ export function paymentStatusLabel(status?: string | null): string {
 }
 
 export function installmentRemainingAmount(item: InstallmentItem): number {
+  if (item.status === 'cancelled') return 0
   return Math.max(0, Number(item.amount) - Number(item.paid_amount ?? 0))
 }
 

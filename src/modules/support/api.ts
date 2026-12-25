@@ -49,6 +49,7 @@ export async function updateSupportTaskStatus(
   payload?: {
     customerReceived?: boolean
     items?: Array<{ product_unit_id: number; customer_received: boolean }>
+    resolutionNote?: string
   },
 ) {
   const body: {
@@ -56,6 +57,7 @@ export async function updateSupportTaskStatus(
     executed_at?: string
     customer_received?: boolean
     items?: Array<{ product_unit_id: number; customer_received: boolean }>
+    resolution_note?: string
   } = { status }
   if (status === 'completed' && executedAt) {
     body.executed_at = executedAt
@@ -64,6 +66,9 @@ export async function updateSupportTaskStatus(
     body.items = payload.items
   } else if (status === 'completed' && payload?.customerReceived !== undefined) {
     body.customer_received = payload.customerReceived
+  }
+  if (status === 'completed' && payload?.resolutionNote?.trim()) {
+    body.resolution_note = payload.resolutionNote.trim()
   }
   const { data } = await api.patch<SupportTask>(`/support/tasks/${taskId}/status`, body)
   return data

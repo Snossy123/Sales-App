@@ -17,7 +17,7 @@ interface CompleteTaskModalProps {
   onClose: () => void
   onConfirm: (
     executedAt: string,
-    payload?: { customerReceived?: boolean; items?: InstallationHandoverItem[] },
+    payload?: { customerReceived?: boolean; items?: InstallationHandoverItem[]; resolutionNote?: string },
   ) => void
   isPending?: boolean
   askCustomerReceived?: boolean
@@ -35,17 +35,20 @@ export function CompleteTaskModal({
   const [executedAt, setExecutedAt] = useState(() => new Date().toISOString().split('T')[0])
   const [receivedByUnitId, setReceivedByUnitId] = useState<Record<number, boolean>>({})
   const [customerReceived, setCustomerReceived] = useState(false)
+  const [resolutionNote, setResolutionNote] = useState('')
 
   useEffect(() => {
     if (!open) return
     setExecutedAt(new Date().toISOString().split('T')[0])
     setCustomerReceived(false)
+    setResolutionNote('')
     setReceivedByUnitId(Object.fromEntries(devices.map((device) => [device.productUnitId, false])))
   }, [open, devices.map((device) => device.productUnitId).join(',')])
 
   const handleClose = () => {
     setExecutedAt(new Date().toISOString().split('T')[0])
     setCustomerReceived(false)
+    setResolutionNote('')
     setReceivedByUnitId({})
     onClose()
   }
@@ -53,16 +56,25 @@ export function CompleteTaskModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!executedAt) return
+    const trimmedNote = resolutionNote.trim() || undefined
     if (askCustomerReceived && devices.length > 0) {
       onConfirm(executedAt, {
         items: devices.map((device) => ({
           product_unit_id: device.productUnitId,
           customer_received: Boolean(receivedByUnitId[device.productUnitId]),
         })),
+        resolutionNote: trimmedNote,
       })
       return
     }
-    onConfirm(executedAt, askCustomerReceived ? { customerReceived } : undefined)
+    onConfirm(
+      executedAt,
+      askCustomerReceived
+        ? { customerReceived, resolutionNote: trimmedNote }
+        : trimmedNote
+          ? { resolutionNote: trimmedNote }
+          : undefined,
+    )
   }
 
   const canSubmit = Boolean(executedAt)
@@ -128,6 +140,20 @@ export function CompleteTaskModal({
             استلم العميل الجهاز
           </label>
         )}
+        <div>
+          <label htmlFor="resolution-note" className="mb-1 block text-sm font-medium text-on-surface">
+            تعليق الحل / الملاحظة النهائية (اختياري)
+          </label>
+          <textarea
+            id="resolution-note"
+            value={resolutionNote}
+            onChange={(e) => setResolutionNote(e.target.value)}
+            rows={2}
+            maxLength={2000}
+            placeholder="اكتب ما تم لحل المهمة ليظهر في سجل المشاكل..."
+            className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
+          />
+        </div>
         <div className="flex justify-end gap-sm">
           <button
             type="button"

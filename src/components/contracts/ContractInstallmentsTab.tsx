@@ -107,7 +107,10 @@ function InstallmentsTable({
         {
           key: 'remaining',
           header: 'متبقي',
-          render: (row) => formatContractMoney(installmentRemainingAmount(row)),
+          render: (row) =>
+            row.status === 'cancelled' || row.is_suspended || row.suspended_at
+              ? '—'
+              : formatContractMoney(installmentRemainingAmount(row)),
         },
         {
           key: 'paid_at',

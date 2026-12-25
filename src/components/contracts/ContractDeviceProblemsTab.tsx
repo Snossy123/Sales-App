@@ -8,6 +8,7 @@ import { formatDatetime12hDisplay } from '../../lib/datetime12h'
 const REVERTIBLE = new Set(['open', 'in_progress', 'completed'])
 
 interface ContractDeviceProblemsTabProps {
+  salesInvoiceId?: number
   cases: ProductUnitHistoryCase[]
   problemReason?: string | null
   isLoading?: boolean
@@ -19,6 +20,7 @@ interface ContractDeviceProblemsTabProps {
 }
 
 export function ContractDeviceProblemsTab({
+  salesInvoiceId,
   cases,
   problemReason,
   isLoading = false,
@@ -28,6 +30,11 @@ export function ContractDeviceProblemsTab({
   reverting = false,
   onRevert,
 }: ContractDeviceProblemsTabProps) {
+  const visibleCases =
+    salesInvoiceId != null
+      ? cases.filter((item) => !item.sales_invoice?.id || item.sales_invoice.id === salesInvoiceId)
+      : cases
+
   return (
     <AsyncState isLoading={isLoading} isError={isError} error={error}>
       <div className="space-y-3">
@@ -37,13 +44,13 @@ export function ContractDeviceProblemsTab({
             {problemReason}
           </div>
         )}
-        {cases.length === 0 ? (
+        {visibleCases.length === 0 ? (
           <p className="rounded-lg border border-outline-variant p-4 text-center text-sm text-on-surface-variant">
             لا توجد مشاكل مسجّلة على جهاز هذا العقد.
           </p>
         ) : (
           <ul className="space-y-2">
-            {cases.map((item) => {
+            {visibleCases.map((item) => {
               const prelimHours =
                 item.execution_stage === 'preliminary' && item.created_at
                   ? Math.floor((Date.now() - new Date(item.created_at).getTime()) / 36e5)
@@ -97,7 +104,7 @@ export function ContractDeviceProblemsTab({
                       {item.sales_invoice.invoice_number || `عقد #${item.sales_invoice.id}`}
                     </Link>
                   )}
-                  {canRevert && item.execution_stage !== 'preliminary' && REVERTIBLE.has(item.status) && onRevert ? (
+                  {canRevert && item.execution_stage !== 'preliminary' && item.execution_stage !== 'cancelled' && REVERTIBLE.has(item.status) && onRevert ? (
                     <button
                       type="button"
                       className="font-semibold text-error underline underline-offset-2 disabled:opacity-50"
