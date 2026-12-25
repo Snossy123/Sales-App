@@ -12,6 +12,8 @@ import {
   contractCaseStatusLabels,
   contractCaseTypeLabels,
 } from '../lib/contractStatus'
+import { useAuthStore } from '../stores/authStore'
+import { userCanCrud } from '../lib/access'
 import { Modal } from '../components/Modal'
 import { CallLogFormModal } from '../modules/crm/components/CallLogFormModal'
 import { formatDatetime12hDisplay } from '../lib/datetime12h'
@@ -28,9 +30,19 @@ interface ContractCaseRow {
   reason?: string | null
   notes?: string | null
   created_at?: string | null
+  opened_by?: { id: number; name: string } | null
   sales_invoice?: Pick<SalesInvoice, 'id' | 'invoice_number'> & {
     customer?: { id: number; name: string } | null
   }
+}
+
+function latestNoteLine(notes?: string | null): string {
+  if (!notes) return '—'
+  const lines = notes
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  return lines[lines.length - 1] ?? '—'
 }
 
 const TYPE_OPTIONS = [
@@ -47,21 +59,30 @@ const REVERTIBLE = new Set(['open', 'in_progress', 'completed'])
 
 export function ContractCasesPage() {
   const queryClient = useQueryClient()
+  const user = useAuthStore((s) => s.user)
+  const canViewCustomer = userCanCrud(user, 'customers', 'view')
+  const canViewContract = userCanCrud(user, 'sales', 'view')
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
   const [callsCase, setCallsCase] = useState<ContractCaseRow | null>(null)
   const [savedNote, setSavedNote] = useState<string | null>(null)
+  const [revertTarget, setRevertTarget] = useState<ContractCaseRow | null>(null)
+  const [revertNote, setRevertNote] = useState('')
+  const [revertError, setRevertError] = useState<string | null>(null)
 
   const revertMutation = useMutation({
-    mutationFn: async (id: number) => {
-      await api.post(`/contract-cases/${id}/revert`)
+    mutationFn: async ({ id, note }: { id: number; note: string }) => {
+      await api.post(`/contract-cases/${id}/revert`, { note })
     },
     onSuccess: async () => {
       setActionError(null)
+      setRevertError(null)
+      setRevertTarget(null)
+      setRevertNote('')
       await queryClient.invalidateQueries({ queryKey: ['contract-cases'] })
     },
-    onError: (error) => setActionError(getErrorMessage(error)),
+    onError: (error) => setRevertError(getErrorMessage(error)),
   })
 
   const callsQuery = useQuery({
@@ -128,12 +149,43 @@ export function ContractCasesPage() {
             {
               key: 'customer',
               header: 'العميل',
-              render: (row) => row.sales_invoice?.customer?.name ?? '—',
+              render: (row) => {
+                const customer = row.sales_invoice?.customer
+                if (!customer?.name) return '—'
+                return canViewCustomer ? (
+                  <Link
+                    to={`/customers/${customer.id}`}
+                    className="text-primary hover:underline"
+                  >
+                    {customer.name}
+                  </Link>
+                ) : (
+                  customer.name
+                )
+              },
             },
             {
               key: 'invoice',
               header: 'العقد',
-              render: (row) => row.sales_invoice?.invoice_number ?? '—',
+              render: (row) => {
+                const invoice = row.sales_invoice
+                if (!invoice?.invoice_number) return '—'
+                return canViewContract ? (
+                  <Link
+                    to={`/contracts/${invoice.id}`}
+                    className="text-primary hover:underline"
+                  >
+                    {invoice.invoice_number}
+                  </Link>
+                ) : (
+                  invoice.invoice_number
+                )
+              },
+            },
+            {
+              key: 'opened_by',
+              header: 'حوّلها/أنشأها',
+              render: (row) => row.opened_by?.name || 'غير مسجل',
             },
             {
               key: 'case_type',
@@ -153,7 +205,19 @@ export function ContractCasesPage() {
             {
               key: 'reason',
               header: 'السبب',
-              render: (row) => row.reason || row.notes || '—',
+              render: (row) => row.reason || '—',
+            },
+            {
+              key: 'notes',
+              header: 'ملاحظات',
+              render: (row) => (
+                <span
+                  className="block max-w-[220px] truncate text-xs text-on-surface-variant"
+                  title={row.notes || undefined}
+                >
+                  {latestNoteLine(row.notes)}
+                </span>
+              ),
             },
             {
               key: 'created_at',
@@ -171,11 +235,9 @@ export function ContractCasesPage() {
                       className="text-sm text-error hover:underline disabled:opacity-50"
                       disabled={revertMutation.isPending}
                       onClick={() => {
-                        const confirmed = window.confirm(
-                          'هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى',
-                        )
-                        if (!confirmed) return
-                        revertMutation.mutate(row.id)
+                        setRevertError(null)
+                        setRevertNote('')
+                        setRevertTarget(row)
                       }}
                     >
                       إرجاع الحالة
@@ -202,6 +264,63 @@ export function ContractCasesPage() {
           ]}
         />
       </AsyncState>
+
+      <Modal
+        open={Boolean(revertTarget)}
+        onClose={() => {
+          setRevertTarget(null)
+          setRevertNote('')
+          setRevertError(null)
+        }}
+        title="إرجاع الحالة"
+      >
+        <form
+          className="space-y-sm"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!revertTarget) return
+            const trimmed = revertNote.trim()
+            if (trimmed.length < 2) {
+              setRevertError('يرجى كتابة سبب/ملاحظة إرجاع الحالة.')
+              return
+            }
+            revertMutation.mutate({ id: revertTarget.id, note: trimmed })
+          }}
+        >
+          <p className="text-sm text-on-surface-variant">
+            هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى. أدخل سبب/ملاحظة الإرجاع للمتابعة.
+          </p>
+          <textarea
+            value={revertNote}
+            onChange={(e) => setRevertNote(e.target.value)}
+            rows={3}
+            required
+            placeholder="اكتب سبب/ملاحظة إرجاع الحالة..."
+            className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
+          />
+          {revertError ? <p className="text-xs text-error">{revertError}</p> : null}
+          <div className="flex items-center gap-sm">
+            <button
+              type="submit"
+              disabled={revertMutation.isPending}
+              className="rounded-lg bg-error px-md py-sm text-sm text-on-error disabled:opacity-50"
+            >
+              تأكيد الإرجاع
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRevertTarget(null)
+                setRevertNote('')
+                setRevertError(null)
+              }}
+              className="rounded-lg border px-md py-sm text-sm"
+            >
+              إلغاء
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         open={Boolean(callsCase)}
