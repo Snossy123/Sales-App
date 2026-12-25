@@ -25,6 +25,7 @@ import {
 } from '../components/contracts/ContractCaseBadges'
 import { Icon } from '../components/Icon'
 import { CopyableText } from '../components/CopyableText'
+import { FilterSelect } from '../components/FilterSelect'
 import { RowActionsMenu, type RowActionItem } from '../components/RowActionsMenu'
 import { CallLogFormModal } from '../modules/crm/components/CallLogFormModal'
 import { formatDatetime12hDisplay } from '../lib/datetime12h'
@@ -389,53 +390,42 @@ export function ContractCasesPage() {
             />
           </div>
 
-          <select
+          <FilterSelect
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            aria-label="النوع"
-            className="h-9 shrink-0 rounded-lg border border-outline-variant bg-surface px-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
-          >
-            <option value="">كل الأنواع</option>
-            {Object.entries(contractCaseTypeLabels).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
+            onChange={setTypeFilter}
+            ariaLabel="النوع"
+            placeholder="كل الأنواع"
+            options={Object.entries(contractCaseTypeLabels).map(([value, label]) => ({ value, label }))}
+          />
 
-          <select
+          <FilterSelect
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="الحالة"
-            className="h-9 shrink-0 rounded-lg border border-outline-variant bg-surface px-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
-          >
-            <option value="">كل الحالات</option>
-            {Object.entries(contractCaseStatusLabels).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
+            onChange={setStatusFilter}
+            ariaLabel="الحالة"
+            placeholder="كل الحالات"
+            options={Object.entries(contractCaseStatusLabels).map(([value, label]) => ({ value, label }))}
+          />
 
-          <select
+          <FilterSelect
             value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            aria-label="المرحلة"
-            className="h-9 shrink-0 rounded-lg border border-outline-variant bg-surface px-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
-          >
-            <option value="">كل المراحل</option>
-            <option value="preliminary">مبدئي</option>
-            <option value="finalized">نهائي</option>
-            <option value="cancelled">ملغي</option>
-          </select>
+            onChange={setStageFilter}
+            ariaLabel="المرحلة"
+            placeholder="كل المراحل"
+            options={[
+              { value: 'preliminary', label: 'مبدئي' },
+              { value: 'finalized', label: 'نهائي' },
+              { value: 'cancelled', label: 'ملغي' },
+            ]}
+          />
 
-          <select
+          <FilterSelect
             value={subReasonFilter}
-            onChange={(e) => setSubReasonFilter(e.target.value)}
-            aria-label="السبب الفرعي"
-            className="h-9 max-w-[145px] shrink-0 rounded-lg border border-outline-variant bg-surface px-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
-          >
-            <option value="">كل الأسباب الفرعية</option>
-            {SUB_REASON_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>{opt}</option>
-            ))}
-          </select>
+            onChange={setSubReasonFilter}
+            ariaLabel="السبب الفرعي"
+            placeholder="كل الأسباب الفرعية"
+            className="max-w-[150px]"
+            options={SUB_REASON_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
+          />
 
           <label className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-outline-variant bg-surface px-1.5 text-xs text-on-surface-variant">
             <span>من</span>
