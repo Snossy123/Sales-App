@@ -432,7 +432,9 @@ function CurrentInstallmentCard({
         <div className="col-span-2 rounded-lg border border-outline-variant/40 bg-surface-container-low/50 px-xs py-1.5 text-center sm:col-span-3 lg:col-span-1">
           <p className="text-[11px] font-medium text-on-surface-variant">الإجراء</p>
           <div className="mt-0.5 flex min-h-[1.5rem] flex-nowrap items-center justify-center gap-1">
-            {!row.is_suspended ? (
+            {row.status === 'cancelled' ? (
+              <span className="text-xs text-on-surface-variant">ملغي</span>
+            ) : !row.is_suspended ? (
               <button
                 type="button"
                 onClick={onSelect}
@@ -448,7 +450,7 @@ function CurrentInstallmentCard({
                 معلّق
               </Link>
             )}
-            {canReconcile && tier === 'overdue' && !row.is_suspended && rowAllowsReconciliation(row) && (
+            {canReconcile && tier === 'overdue' && !row.is_suspended && row.status !== 'cancelled' && rowAllowsReconciliation(row) && (
               <button
                 type="button"
                 onClick={onReconcile}
@@ -457,7 +459,7 @@ function CurrentInstallmentCard({
                 تصالح
               </button>
             )}
-            {onQuickCollectionStatus && !row.is_suspended && (
+            {onQuickCollectionStatus && !row.is_suspended && row.status !== 'cancelled' && (
               <button
                 type="button"
                 disabled={quickStatusPending}
@@ -527,12 +529,12 @@ function InstallmentDetailsTable({
                   <StatusBadge status={String(row.display_tier ?? row.status)} />
                 </td>
                 <td className="px-sm py-2">
-                  {!isPaid && !row.is_suspended && (
+                  {!isPaid && !row.is_suspended && row.status !== 'cancelled' && (
                     <button type="button" onClick={() => onSelect(row)} className="text-sm text-primary hover:underline">
                       تحصيل
                     </button>
                   )}
-                  {!isPaid && row.display_tier === 'overdue' && rowAllowsReconciliation(row) && (
+                  {!isPaid && !row.is_suspended && row.status !== 'cancelled' && row.display_tier === 'overdue' && rowAllowsReconciliation(row) && (
                     <button
                       type="button"
                       onClick={() => onReconcile(row)}

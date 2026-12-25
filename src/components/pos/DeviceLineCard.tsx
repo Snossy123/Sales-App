@@ -20,6 +20,7 @@ import {
   type CashScheduleItem,
 } from '../../lib/cashSchedule'
 import { nextInstallmentInterval } from '../../lib/installmentSchedule'
+import { validateNewSerial } from '../../lib/serialValidation'
 import { Icon } from '../Icon'
 import {
   DEVICE_INTERVAL_TYPES,
@@ -187,10 +188,9 @@ export function validateDeviceLine(
   const serial = line.serialNumber.trim()
   const sim = line.simNumber.trim()
 
-  if (!serial) {
-    fieldErrors.serialNumber = 'السريال مطلوب'
-  } else if (/\s/.test(serial)) {
-    fieldErrors.serialNumber = 'السريال لا يجب أن يحتوي على مسافات'
+  const serialError = validateNewSerial(serial, { required: true })
+  if (serialError) {
+    fieldErrors.serialNumber = serialError
   }
   if (!sim) {
     fieldErrors.simNumber = 'رقم الشريحة مطلوب'

@@ -607,12 +607,61 @@ export interface ProductUnitHistoryEvent {
   invoice_number?: string | null
 }
 
+export interface ReturnSettlementBreakdown {
+  uninstall_fee?: number | null
+  software_fee?: number | null
+  cash_annual_portion?: number | null
+  cash_annual_base_amount?: number | null
+  cash_annual_basis_label?: string | null
+  monthly_interest_amount?: number | null
+  months?: number | null
+  interest_total?: number | null
+  installation_executed_at?: string | null
+  calculated_device_debt?: number | null
+  total_paid?: number | null
+  device_debt_amount?: number | null
+  device_debt_cap?: number | null
+  disbursement_amount?: number | null
+  debt_collection_amount?: number | null
+  settlement_term?: string | null
+  debt_payment_method?: string | null
+  executed_at?: string | null
+}
+
+export interface ContractReturnSettlement {
+  contract_case_id: number
+  total_paid?: number | null
+  device_debt_amount?: number | null
+  disbursement_amount?: number | null
+  disbursement_status?: string | null
+  debt_collection_amount?: number | null
+  collection_status?: string | null
+  debt_settlement_term?: string | null
+  debt_payment_method?: string | null
+  installment_plan_id?: number | null
+  reason?: string | null
+  sub_reason?: string | null
+  notes?: string | null
+  executed_at?: string | null
+  executed_by?: { id: number; name: string } | null
+  breakdown?: ReturnSettlementBreakdown | null
+}
+
 export interface ProductUnitHistoryCase {
   id: number
   case_type: string
   status: string
+  execution_stage?: string | null
   reason?: string | null
+  sub_reason?: string | null
   notes?: string | null
+  device_debt_amount?: string | number | null
+  total_paid_snapshot?: string | number | null
+  disbursement_amount?: string | number | null
+  debt_collection_amount?: string | number | null
+  debt_settlement_term?: string | null
+  debt_payment_method?: string | null
+  return_settlement_breakdown?: ReturnSettlementBreakdown | null
   created_at?: string | null
   completed_at?: string | null
   opened_by?: { id: number; name: string } | null
@@ -1091,6 +1140,7 @@ export interface SalesInvoice {
   }
   collection_reviewer?: { id?: number; name?: string } | null
   payment_transactions?: PaymentTransaction[]
+  return_settlement?: ContractReturnSettlement | null
 }
 
 export interface ConvertToInstallmentPreview {

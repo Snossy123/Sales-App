@@ -38,6 +38,7 @@ import {
   type ReturnIntervalType,
   type ReturnSettlementTerm,
 } from '../../lib/returnDebtSettlement'
+import { validateNewSerial } from '../../lib/serialValidation'
 
 
 type CaseType = 'support' | 'return' | 'exchange' | 'cancel'
@@ -46,6 +47,8 @@ interface ReturnDebtBreakdown {
   uninstall_fee: number
   software_fee: number
   cash_annual_portion: number
+  cash_annual_base_amount?: number | null
+  cash_annual_basis_label?: string | null
   monthly_interest_amount: number
   months: number
   interest_total: number
@@ -153,6 +156,8 @@ type WizardDraft = {
   step: number
   caseType: CaseType | null
   reason: string
+  subReason?: string
+  executionStage?: 'preliminary' | 'finalized'
   notes: string
   openedCase: ContractCaseRecord | null
   deviceDebt: string
@@ -181,6 +186,8 @@ function applyWizardDraft(
     setStep: (value: number) => void
     setCaseType: (value: CaseType | null) => void
     setReason: (value: string) => void
+    setSubReason: (value: string) => void
+    setExecutionStage: (value: 'preliminary' | 'finalized') => void
     setNotes: (value: string) => void
     setOpenedCase: (value: ContractCaseRecord | null) => void
     setDeviceDebt: (value: string) => void
@@ -206,6 +213,8 @@ function applyWizardDraft(
   setters.setStep(draft.step)
   setters.setCaseType(draft.caseType)
   setters.setReason(draft.reason)
+  setters.setSubReason(draft.subReason ?? '')
+  setters.setExecutionStage(draft.executionStage ?? 'finalized')
   setters.setNotes(draft.notes)
   setters.setOpenedCase(draft.openedCase)
   setters.setDeviceDebt(draft.deviceDebt)
@@ -241,6 +250,7 @@ export function ContractProblemWizard({
   const [caseType, setCaseType] = useState<CaseType | null>(null)
   const [reason, setReason] = useState('')
   const [subReason, setSubReason] = useState('')
+  const [executionStage, setExecutionStage] = useState<'preliminary' | 'finalized'>('finalized')
   const [notes, setNotes] = useState('')
   const [openedCase, setOpenedCase] = useState<ContractCaseRecord | null>(null)
   const [deviceDebt, setDeviceDebt] = useState('')
@@ -299,6 +309,8 @@ export function ContractProblemWizard({
         setStep,
         setCaseType,
         setReason,
+        setSubReason,
+        setExecutionStage,
         setNotes,
         setOpenedCase,
         setDeviceDebt,
@@ -324,6 +336,7 @@ export function ContractProblemWizard({
     }
     setReason('')
     setSubReason('')
+    setExecutionStage('finalized')
     setNotes('')
     setOpenedCase(null)
     setDeviceDebt('')
@@ -359,6 +372,8 @@ export function ContractProblemWizard({
       step,
       caseType,
       reason,
+      subReason,
+      executionStage,
       notes,
       openedCase,
       deviceDebt,
@@ -384,6 +399,8 @@ export function ContractProblemWizard({
       step,
       caseType,
       reason,
+      subReason,
+      executionStage,
       notes,
       openedCase,
       deviceDebt,
@@ -424,19 +441,25 @@ export function ContractProblemWizard({
     onComplete()
   }
 
+  const isPreliminaryChoice =
+    (caseType === 'return' || caseType === 'exchange') && executionStage === 'preliminary'
+
   const previewQuery = useQuery({
-    queryKey: ['contract-return-preview', invoice.id, deviceDebt],
+    queryKey: ['contract-return-preview', invoice.id, deviceDebt, step === 1 && isPreliminaryChoice ? 'est' : 'final'],
     queryFn: async () => {
       const params: Record<string, string | number> = {}
       if (deviceLine?.id) params.sales_invoice_line_id = deviceLine.id
-      if (deviceDebt !== '') params.device_debt_amount = Number(deviceDebt)
+      if (step === 2 && deviceDebt !== '') params.device_debt_amount = Number(deviceDebt)
       const { data } = await api.get<ReturnPreview>(
         `/sales-invoices/${invoice.id}/contract-return-preview`,
         { params },
       )
       return data
     },
-    enabled: open && step === 2 && caseType === 'return' && Boolean(openedCase),
+    enabled:
+      open &&
+      caseType === 'return' &&
+      ((step === 2 && Boolean(openedCase)) || (step === 1 && isPreliminaryChoice)),
   })
 
   const liveReturnRemaining = Math.max(
@@ -550,10 +573,13 @@ export function ContractProblemWizard({
 
   const openCaseMutation = useMutation({
     mutationFn: async () => {
-      const existing = (openCasesQuery.data ?? []).find(
-        (item) => item.case_type === caseType && isOpenCase(item.status),
-      )
-      if (existing) return existing
+      const stage = caseType === 'return' || caseType === 'exchange' ? executionStage : 'finalized'
+      if (stage === 'finalized') {
+        const existing = (openCasesQuery.data ?? []).find(
+          (item) => item.case_type === caseType && isOpenCase(item.status),
+        )
+        if (existing) return { record: existing, stage }
+      }
       let lineId = deviceLine?.id
       if (!lineId) {
         const { data: fresh } = await api.get<SalesInvoice>(`/sales-invoices/${invoice.id}`)
@@ -563,14 +589,19 @@ export function ContractProblemWizard({
         sales_invoice_id: invoice.id,
         sales_invoice_line_id: lineId,
         case_type: caseType,
+        execution_stage: stage,
         sub_reason: subReason,
         reason: reason.trim() || null,
         notes: notes.trim() || null,
       })
-      return data
+      return { record: data, stage }
     },
-    onSuccess: (data) => {
-      setOpenedCase(data)
+    onSuccess: ({ record, stage }) => {
+      if (stage === 'preliminary') {
+        finishWizard()
+        return
+      }
+      setOpenedCase(record)
       setStep(2)
       if (userId != null) {
         useProcedureDraftStore.getState().upsertDraft({
@@ -584,7 +615,7 @@ export function ContractProblemWizard({
             ...wizardDraftSnapshot,
             step: 2,
             caseType,
-            openedCase: data,
+            openedCase: record,
           },
         })
       }
@@ -644,9 +675,17 @@ export function ContractProblemWizard({
     onSuccess: finishWizard,
   })
 
+  const newSerialError = newSerial.trim() ? validateNewSerial(newSerial, { required: true }) : null
+  const physicalSerialError = physicalSerial.trim() ? validateNewSerial(physicalSerial, { required: false }) : null
+  const exchangeSerialsValid = !validateNewSerial(newSerial, { required: true }) && !physicalSerialError
+
   const completeExchangeMutation = useMutation({
     mutationFn: async () => {
       const serial = newSerial.trim()
+      const err = validateNewSerial(serial, { required: true })
+      if (err) throw new Error(err)
+      const physErr = validateNewSerial(physicalSerial, { required: false })
+      if (physErr) throw new Error(physErr)
       if (!openedCase || !serial) throw new Error('أدخل سيريال الجهاز الجديد')
       const { data } = await api.post(`/contract-cases/${openedCase.id}/complete-exchange`, {
         serial_number: serial,
@@ -785,6 +824,31 @@ export function ContractProblemWizard({
             <p className="text-sm font-medium">
               النوع: {TYPE_OPTIONS.find((o) => o.value === caseType)?.label}
             </p>
+            {(caseType === 'return' || caseType === 'exchange') && (
+              <div>
+                <label className="mb-xs block text-sm text-on-surface-variant">مرحلة التنفيذ *</label>
+                <div className="flex flex-wrap gap-sm text-sm">
+                  <label className="flex cursor-pointer items-center gap-xs rounded-lg border border-outline-variant px-sm py-2">
+                    <input
+                      type="radio"
+                      name="execution_stage"
+                      checked={executionStage === 'preliminary'}
+                      onChange={() => setExecutionStage('preliminary')}
+                    />
+                    {caseType === 'return' ? 'استرجاع مبدئي (تفاوض/فحص)' : 'استبدال مبدئي (فحص)'}
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-xs rounded-lg border border-outline-variant px-sm py-2">
+                    <input
+                      type="radio"
+                      name="execution_stage"
+                      checked={executionStage === 'finalized'}
+                      onChange={() => setExecutionStage('finalized')}
+                    />
+                    {caseType === 'return' ? 'استرجاع نهائي (فوري)' : 'استبدال نهائي (فوري)'}
+                  </label>
+                </div>
+              </div>
+            )}
             <div>
               <label className="mb-xs block text-sm text-on-surface-variant">السبب الفرعي *</label>
               <select
@@ -818,6 +882,38 @@ export function ContractProblemWizard({
                 className="w-full rounded-lg border border-outline-variant px-sm py-2 text-sm"
               />
             </div>
+            {isPreliminaryChoice ? (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-sm text-xs text-amber-900">
+                <p className="font-semibold">
+                  إجراء مبدئي — لن يتم قفل العقد أو إيقاف الأقساط أو الاشتراك أو تحريك المخزون أو صرف/تحصيل أي مبالغ الآن.
+                </p>
+                {caseType === 'return' && previewQuery.data ? (
+                  <dl className="mt-2 space-y-1 border-t border-amber-200 pt-2">
+                    <div className="flex justify-between">
+                      <dt>إجمالي المدفوع (تقديري):</dt>
+                      <dd className="tabular-nums font-medium">
+                        {Number(previewQuery.data.total_paid).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+                      </dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt>مديونية الجهاز (تقديرية):</dt>
+                      <dd className="tabular-nums font-medium">
+                        {Number(previewQuery.data.device_debt_amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+                      </dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt>الصرف التقديري للعميل:</dt>
+                      <dd className="tabular-nums font-semibold">
+                        {Number(previewQuery.data.disbursement_amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+                      </dd>
+                    </div>
+                    <p className="pt-1 text-[11px] text-amber-800">
+                      حساب تقديري فقط — سيتم إعادة حساب التسوية بتاريخ التنفيذ الفعلي من قسم المشاكل.
+                    </p>
+                  </dl>
+                ) : null}
+              </div>
+            ) : null}
             {cancelBlocked ? (
               <p className="text-sm text-error">لا يمكن إلغاء التعاقد بعد تنفيذ الفني — استخدم الاسترجاع.</p>
             ) : null}
@@ -842,7 +938,9 @@ export function ContractProblemWizard({
                 onClick={() => openCaseMutation.mutate()}
                 className="rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary disabled:opacity-50"
               >
-                {pending ? 'جاري الفتح…' : 'متابعة'}
+                {pending
+                  ? isPreliminaryChoice ? 'جاري الحفظ كمبدئي…' : 'جاري الفتح…'
+                  : isPreliminaryChoice ? 'حفظ كمبدئي' : 'متابعة'}
               </button>
             </div>
           </div>
@@ -877,8 +975,18 @@ export function ContractProblemWizard({
                       25% من كاش اشتراك سنوي:{' '}
                       {Number(previewQuery.data.breakdown.cash_annual_portion).toLocaleString(
                         'ar-EG',
+                        { numberingSystem: 'latn' },
                       )}{' '}
                       ج.م
+                      {previewQuery.data.breakdown.cash_annual_basis_label ? (
+                        <span className="text-on-surface-variant">
+                          {' '}(القاعدة: {previewQuery.data.breakdown.cash_annual_basis_label === 'cash_annual_price' ? 'سعر الكاش السنوي' : previewQuery.data.breakdown.cash_annual_basis_label === 'cash_price' ? 'سعر الكاش' : 'سعر البيع'}
+                          {previewQuery.data.breakdown.cash_annual_base_amount != null
+                            ? ` — ${Number(previewQuery.data.breakdown.cash_annual_base_amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م`
+                            : ''}
+                          )
+                        </span>
+                      ) : null}
                     </p>
                     <p>
                       فائدة ({Number(previewQuery.data.breakdown.months)} شهر ×{' '}
@@ -1201,19 +1309,31 @@ export function ContractProblemWizard({
                   <input
                     required
                     dir="ltr"
+                    inputMode="numeric"
                     value={newSerial}
                     onChange={(e) => setNewSerial(e.target.value)}
-                    className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-2 text-sm"
+                    className={`w-full rounded-lg border bg-surface-container-lowest px-sm py-2 text-sm ${
+                      newSerialError ? 'border-error' : 'border-outline-variant'
+                    }`}
                   />
+                  {newSerialError ? (
+                    <p role="alert" className="mt-1 text-xs text-error">{newSerialError}</p>
+                  ) : null}
                 </label>
                 <label className="block text-sm">
                   <span className="mb-xs block text-on-surface-variant">السيريال الفعلي (اختياري)</span>
                   <input
                     dir="ltr"
+                    inputMode="numeric"
                     value={physicalSerial}
                     onChange={(e) => setPhysicalSerial(e.target.value)}
-                    className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-2 text-sm"
+                    className={`w-full rounded-lg border bg-surface-container-lowest px-sm py-2 text-sm ${
+                      physicalSerialError ? 'border-error' : 'border-outline-variant'
+                    }`}
                   />
+                  {physicalSerialError ? (
+                    <p role="alert" className="mt-1 text-xs text-error">{physicalSerialError}</p>
+                  ) : null}
                 </label>
               </div>
               <div className="mt-sm grid gap-xs rounded-lg border border-primary/30 bg-primary/5 p-sm text-xs sm:grid-cols-2">
@@ -1246,7 +1366,7 @@ export function ContractProblemWizard({
               </button>
               <button
                 type="button"
-                disabled={!newSerial.trim() || stockCountQuery.data === 0 || pending}
+                disabled={!exchangeSerialsValid || stockCountQuery.data === 0 || pending}
                 onClick={() => completeExchangeMutation.mutate()}
                 className="inline-flex h-10 items-center justify-center gap-xs rounded-lg bg-primary px-lg text-sm font-semibold text-on-primary hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >

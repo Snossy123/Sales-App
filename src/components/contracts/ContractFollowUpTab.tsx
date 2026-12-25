@@ -153,6 +153,7 @@ export function ContractFollowUpTab({ invoice, active }: ContractFollowUpTabProp
 
   const logs = query.data ?? []
   const collectionActions = actionsQuery.data ?? []
+  const isLockedClosed = invoice.contract_status === 'returned' || invoice.contract_status === 'cancelled'
 
   if (query.isLoading || actionsQuery.isLoading) {
     return <p className="py-md text-center text-sm text-on-surface-variant">جاري التحميل...</p>
@@ -162,7 +163,7 @@ export function ContractFollowUpTab({ invoice, active }: ContractFollowUpTabProp
     return <p className="text-sm text-error">تعذر تحميل سجل المتابعة</p>
   }
 
-  const actionsSection = canManageActions ? (
+  const actionsSection = !isLockedClosed && canManageActions ? (
     <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4">
       <h2 className="mb-3 text-base font-semibold">إجراءات التحصيل</h2>
       <p className="mb-3 text-xs text-on-surface-variant">
@@ -178,10 +179,20 @@ export function ContractFollowUpTab({ invoice, active }: ContractFollowUpTabProp
 
   return (
     <div className="space-y-md">
-      <FollowUpForm invoice={invoice} />
-      <Link to="/installments" className="inline-flex text-sm font-medium text-primary hover:underline">
-        تحصيل الأقساط
-      </Link>
+      {isLockedClosed ? (
+        <div className="rounded-lg border border-outline-variant bg-surface-container-low px-md py-sm text-sm text-on-surface-variant">
+          {invoice.contract_status === 'returned'
+            ? 'هذا العقد مسترجع — المتابعة وتحصيل الأقساط مقفولان، والسجل التالي للقراءة والتوثيق فقط.'
+            : 'هذا العقد ملغي — المتابعة وتحصيل الأقساط مقفولان، والسجل التالي للقراءة والتوثيق فقط.'}
+        </div>
+      ) : (
+        <>
+          <FollowUpForm invoice={invoice} />
+          <Link to="/installments" className="inline-flex text-sm font-medium text-primary hover:underline">
+            تحصيل الأقساط
+          </Link>
+        </>
+      )}
       {actionsSection}
       <CollectionActionsHistorySection
         invoice={invoice}

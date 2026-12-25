@@ -82,7 +82,8 @@ export function formatIntervalType(type?: string | null): string | null {
 export function normalizeInstallmentStatus(
   status: string,
   dueDate?: string | null,
-): 'paid' | 'partial' | 'pending' | 'overdue' {
+): 'paid' | 'partial' | 'pending' | 'overdue' | 'cancelled' {
+  if (status === 'cancelled') return 'cancelled'
   if (status === 'paid') return 'paid'
   if (status === 'overdue') return 'overdue'
   if (status === 'partial') return 'partial'
@@ -105,6 +106,9 @@ export function installmentStatusLabel(
   dueDate?: string | null,
   item?: InstallmentStatusLabelItem | null,
 ): string {
+  if (status === 'cancelled') {
+    return 'ملغي'
+  }
   if (item?.is_ownership_transferred || item?.ownership_transferred_at) {
     return 'تم نقل ملكية'
   }
@@ -317,8 +321,13 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
   const legacyCredits: LegacyScheduleCredit[] = []
   let confirmedOverdue = 0
 
+  let activeOutstanding = 0
   for (const item of items) {
     const confirmed = appliedByItem.get(item.id) ?? 0
+    const isInactive =
+      item.status === 'cancelled' ||
+      Boolean(item.is_suspended || item.suspended_at) ||
+      Boolean(item.is_ownership_transferred || item.ownership_transferred_at)
     const legacy = Math.max(0, Number(item.paid_amount ?? 0) - confirmed)
     if (legacy > 0.009) {
       legacyCredits.push({
@@ -329,9 +338,12 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
       })
     }
     const remainder = Math.max(0, Number(item.amount ?? 0) - confirmed)
-    const due = item.due_date ? new Date(item.due_date) : null
-    if (due && !Number.isNaN(due.getTime()) && due < today && remainder > 0.009) {
-      confirmedOverdue += remainder
+    if (!isInactive) {
+      activeOutstanding += remainder
+      const due = item.due_date ? new Date(item.due_date) : null
+      if (due && !Number.isNaN(due.getTime()) && due < today && remainder > 0.009) {
+        confirmedOverdue += remainder
+      }
     }
   }
 
@@ -344,7 +356,7 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
     downPaymentUnverified: Math.max(0, downPayment - downApplied),
     installmentPrincipal,
     confirmedInstallmentPaid,
-    confirmedOutstanding: Math.max(0, installmentPrincipal - confirmedInstallmentPaid),
+    confirmedOutstanding: activeOutstanding,
     confirmedOverdue,
     legacyCredit: legacyCredits.reduce((sum, credit) => sum + credit.amount, 0),
     legacyCredits,

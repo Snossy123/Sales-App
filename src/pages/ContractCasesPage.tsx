@@ -15,6 +15,13 @@ import {
 import { useAuthStore } from '../stores/authStore'
 import { userCanCrud } from '../lib/access'
 import { Modal } from '../components/Modal'
+import {
+  CancelPreliminaryModal,
+  ConvertToSupportPreliminaryModal,
+  FinalizeExchangePreliminaryModal,
+  FinalizeReturnPreliminaryModal,
+  type PreliminaryCaseTarget,
+} from '../components/contracts/PreliminaryCaseModals'
 import { CallLogFormModal } from '../modules/crm/components/CallLogFormModal'
 import { formatDatetime12hDisplay } from '../lib/datetime12h'
 import { formatInvoiceDate } from '../lib/sales'
@@ -23,8 +30,7 @@ interface CaseCallLog extends CrmCallLog {
   linked_to_case?: boolean
 }
 
-interface ContractCaseRow {
-  id: number
+interface ContractCaseRow extends PreliminaryCaseTarget {
   case_type: string
   status: string
   execution_stage?: string | null
@@ -37,7 +43,7 @@ interface ContractCaseRow {
   created_at?: string | null
   opened_by?: number | { id: number; name: string } | null
   opened_by_user?: { id: number; name: string } | null
-  sales_invoice?: Pick<SalesInvoice, 'id' | 'invoice_number'> & {
+  sales_invoice?: Pick<SalesInvoice, 'id' | 'invoice_number' | 'warehouse_id'> & {
     customer?: { id: number; name: string } | null
   }
 }
@@ -86,6 +92,18 @@ export function ContractCasesPage() {
   const [revertTarget, setRevertTarget] = useState<ContractCaseRow | null>(null)
   const [revertNote, setRevertNote] = useState('')
   const [revertError, setRevertError] = useState<string | null>(null)
+  const [cancelPrelimTarget, setCancelPrelimTarget] = useState<ContractCaseRow | null>(null)
+  const [finalizeReturnTarget, setFinalizeReturnTarget] = useState<ContractCaseRow | null>(null)
+  const [finalizeExchangeTarget, setFinalizeExchangeTarget] = useState<ContractCaseRow | null>(null)
+  const [convertSupportTarget, setConvertSupportTarget] = useState<ContractCaseRow | null>(null)
+
+  const refreshCases = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['contract-cases'] }),
+      queryClient.invalidateQueries({ queryKey: ['sales-invoice'] }),
+      queryClient.invalidateQueries({ queryKey: ['installments'] }),
+    ])
+  }
 
   const revertMutation = useMutation({
     mutationFn: async ({ id, note }: { id: number; note: string }) => {
@@ -247,7 +265,21 @@ export function ContractCasesPage() {
               key: 'execution_stage',
               header: 'المرحلة',
               render: (row) => {
-                if (row.execution_stage === 'preliminary') return 'مبدئي'
+                if (row.execution_stage === 'preliminary') {
+                  const hours = row.created_at
+                    ? Math.floor((Date.now() - new Date(row.created_at).getTime()) / 36e5)
+                    : 0
+                  return (
+                    <div className="flex flex-col gap-0.5 text-xs">
+                      <span className="font-medium text-amber-800">مبدئي ({hours} س)</span>
+                      {hours >= 48 ? (
+                        <span className="rounded bg-error-container/40 px-1.5 py-0.5 text-[10px] text-error">
+                          تجاوز 48 ساعة
+                        </span>
+                      ) : null}
+                    </div>
+                  )
+                }
                 if (row.execution_stage === 'cancelled') return 'ملغي'
                 return 'نهائي'
               },
@@ -299,43 +331,116 @@ export function ContractCasesPage() {
             {
               key: 'actions',
               header: '',
-              render: (row) => (
-                <div className="flex items-center gap-3">
-                  {REVERTIBLE.has(row.status) ? (
+              render: (row) => {
+                const isPreliminaryOpen =
+                  row.execution_stage === 'preliminary' &&
+                  row.status !== 'cancelled' &&
+                  row.status !== 'completed'
+                return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isPreliminaryOpen && row.case_type === 'return' ? (
+                      <>
+                        <button
+                          type="button"
+                          className="rounded bg-error px-2 py-1 text-xs font-medium text-on-error hover:bg-error/90"
+                          onClick={() => setFinalizeReturnTarget(row)}
+                        >
+                          استرجاع نهائي
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded border border-outline-variant px-2 py-1 text-xs font-medium text-on-surface hover:bg-surface-container-low"
+                          onClick={() => setCancelPrelimTarget(row)}
+                        >
+                          إلغاء الاسترجاع
+                        </button>
+                      </>
+                    ) : null}
+                    {isPreliminaryOpen && row.case_type === 'exchange' ? (
+                      <>
+                        <button
+                          type="button"
+                          className="rounded bg-primary px-2 py-1 text-xs font-medium text-on-primary hover:bg-primary/90"
+                          onClick={() => setFinalizeExchangeTarget(row)}
+                        >
+                          استبدال نهائي
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded border border-primary px-2 py-1 text-xs font-medium text-primary hover:bg-primary/5"
+                          onClick={() => setConvertSupportTarget(row)}
+                        >
+                          تحويل لدعم الشريحة
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded border border-outline-variant px-2 py-1 text-xs font-medium text-on-surface hover:bg-surface-container-low"
+                          onClick={() => setCancelPrelimTarget(row)}
+                        >
+                          إلغاء الاستبدال
+                        </button>
+                      </>
+                    ) : null}
+                    {!isPreliminaryOpen && REVERTIBLE.has(row.status) ? (
+                      <button
+                        type="button"
+                        className="text-sm text-error hover:underline disabled:opacity-50"
+                        disabled={revertMutation.isPending}
+                        onClick={() => {
+                          setRevertError(null)
+                          setRevertNote('')
+                          setRevertTarget(row)
+                        }}
+                      >
+                        إرجاع الحالة
+                      </button>
+                    ) : null}
+                    {row.sales_invoice?.id ? (
+                      <Link
+                        to={`/contracts/${row.sales_invoice.id}`}
+                        className="text-sm text-primary hover:underline"
+                      >
+                        عرض العقد
+                      </Link>
+                    ) : null}
                     <button
                       type="button"
-                      className="text-sm text-error hover:underline disabled:opacity-50"
-                      disabled={revertMutation.isPending}
-                      onClick={() => {
-                        setRevertError(null)
-                        setRevertNote('')
-                        setRevertTarget(row)
-                      }}
-                    >
-                      إرجاع الحالة
-                    </button>
-                  ) : null}
-                  {row.sales_invoice?.id ? (
-                    <Link
-                      to={`/contracts/${row.sales_invoice.id}`}
                       className="text-sm text-primary hover:underline"
+                      onClick={() => setCallsCase(row)}
                     >
-                      عرض العقد
-                    </Link>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="text-sm text-primary hover:underline"
-                    onClick={() => setCallsCase(row)}
-                  >
-                    المكالمات
-                  </button>
-                </div>
-              ),
+                      المكالمات
+                    </button>
+                  </div>
+                )
+              },
             },
           ]}
         />
       </AsyncState>
+
+      <CancelPreliminaryModal
+        target={cancelPrelimTarget}
+        onClose={() => setCancelPrelimTarget(null)}
+        onSuccess={refreshCases}
+      />
+
+      <FinalizeReturnPreliminaryModal
+        target={finalizeReturnTarget}
+        onClose={() => setFinalizeReturnTarget(null)}
+        onSuccess={refreshCases}
+      />
+
+      <FinalizeExchangePreliminaryModal
+        target={finalizeExchangeTarget}
+        onClose={() => setFinalizeExchangeTarget(null)}
+        onSuccess={refreshCases}
+      />
+
+      <ConvertToSupportPreliminaryModal
+        target={convertSupportTarget}
+        onClose={() => setConvertSupportTarget(null)}
+        onSuccess={refreshCases}
+      />
 
       <Modal
         open={Boolean(revertTarget)}

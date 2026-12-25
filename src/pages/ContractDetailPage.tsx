@@ -13,6 +13,7 @@ import { ContractInstallmentsTab } from '../components/contracts/ContractInstall
 import { ContractPaymentsTab } from '../components/contracts/ContractPaymentsTab'
 import { ContractPrintActions } from '../components/contracts/ContractPrintActions'
 import { ContractReviewDetails } from '../components/contracts/ContractReviewDetails'
+import { ContractReturnSettlementSection } from '../components/contracts/ContractReturnSettlementSection'
 import { ContractProblemWizard } from '../components/contracts/ContractProblemWizard'
 import { ConvertCashToInstallmentModal } from '../components/contracts/ConvertCashToInstallmentModal'
 import { Icon } from '../components/Icon'
@@ -120,8 +121,8 @@ export function ContractDetailPage() {
 
   const canRevertCase = userCanPerform(user, 'contract_cases.manage')
   const revertMutation = useMutation({
-    mutationFn: async (caseId: number) => {
-      await api.post(`/contract-cases/${caseId}/revert`)
+    mutationFn: async ({ caseId, note }: { caseId: number; note: string }) => {
+      await api.post(`/contract-cases/${caseId}/revert`, { note })
     },
     onSuccess: async () => {
       await Promise.all([
@@ -151,13 +152,15 @@ export function ContractDetailPage() {
     }
   }, [searchParams])
 
+  const isReturned = invoice?.contract_status === 'returned'
+  const isLockedClosed = isReturned || invoice?.contract_status === 'cancelled'
   const canOperate = canOperateContract(user, invoice)
-  const canReject = canRejectContract(user, invoice)
-  const canExchange = canExchangeContract(user, invoice)
-  const canReturn = canReturnContract(user, invoice)
-  const canSupport = canSupportContract(user, invoice)
-  const canCancel = canCancelContract(user, invoice)
-  const canConvertToProblems = canConvertContractToProblems(user, invoice)
+  const canReject = !isLockedClosed && canRejectContract(user, invoice)
+  const canExchange = !isLockedClosed && canExchangeContract(user, invoice)
+  const canReturn = !isLockedClosed && canReturnContract(user, invoice)
+  const canSupport = !isLockedClosed && canSupportContract(user, invoice)
+  const canCancel = !isLockedClosed && canCancelContract(user, invoice)
+  const canConvertToProblems = !isLockedClosed && canConvertContractToProblems(user, invoice)
 
   const openWizard = (caseType?: ContractProblemCaseType) => {
     setWizardCaseType(caseType ?? null)
@@ -219,7 +222,7 @@ export function ContractDetailPage() {
       }
       actions={
         <div className="flex max-w-full flex-wrap items-center gap-sm">
-          {invoice && canEditContract(user, invoice) ? (
+          {invoice && !isReturned && canEditContract(user, invoice) ? (
             <Link
               to={contractEditPath(invoice.id)}
               className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary"
@@ -228,7 +231,7 @@ export function ContractDetailPage() {
               {isClosedContract(invoice) ? 'تصحيح البيانات' : 'تعديل العقد'}
             </Link>
           ) : null}
-          {invoice && canConvertCashToInstallment(user, invoice) ? (
+          {invoice && !isLockedClosed && canConvertCashToInstallment(user, invoice) ? (
             <button
               type="button"
               onClick={() => setConvertOpen(true)}
@@ -287,16 +290,16 @@ export function ContractDetailPage() {
               إلغاء التعاقد
             </button>
           )}
-          {invoice?.contract_status === 'in_problem' && canRevertCase && (problemsQuery.data?.cases ?? []).some((item) => ['open', 'in_progress', 'completed'].includes(item.status)) && (
+          {invoice?.contract_status === 'in_problem' && canRevertCase && (problemsQuery.data?.cases ?? []).some((item) => item.execution_stage !== 'preliminary' && ['open', 'in_progress', 'completed'].includes(item.status)) && (
             <button
               type="button"
               disabled={revertMutation.isPending}
               onClick={() => {
-                const target = (problemsQuery.data?.cases ?? []).find((item) => ['open', 'in_progress', 'completed'].includes(item.status))
+                const target = (problemsQuery.data?.cases ?? []).find((item) => item.execution_stage !== 'preliminary' && ['open', 'in_progress', 'completed'].includes(item.status))
                 if (!target) return
-                const confirmed = window.confirm('هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى')
-                if (!confirmed) return
-                revertMutation.mutate(target.id)
+                const note = window.prompt('اكتب سبب/ملاحظة إرجاع الحالة (هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى):')
+                if (!note || note.trim().length < 2) return
+                revertMutation.mutate({ caseId: target.id, note: note.trim() })
               }}
               className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg border border-primary px-md py-sm text-sm font-medium text-primary hover:bg-primary/5 disabled:opacity-50"
             >
@@ -319,7 +322,7 @@ export function ContractDetailPage() {
               <ContractPrintActions invoice={invoice} />
             </div>
           )}
-          {invoice?.review_status === 'approved' && canDelete && (
+          {invoice?.review_status === 'approved' && !isReturned && canDelete && (
             <button
               type="button"
               onClick={() => setDeleteOpen(true)}
@@ -342,6 +345,11 @@ export function ContractDetailPage() {
       <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
         {invoice && (
           <>
+            {isReturned && (
+              <div className="mb-md rounded-lg border border-error/40 bg-error/10 px-md py-sm text-sm font-medium text-error">
+                تم استرجاع هذا العقد — جميع إجراءات التعديل وتصحيح البيانات والاعتماد والرفض والتحويل للمشاكل وتحصيل الأقساط وإتمام التركيب مقفولة. الاشتراك موقوف/منتهٍ بسبب الاسترجاع، والسجل والمدفوعات التاريخية للقراءة فقط.
+              </div>
+            )}
             {invoice.problem_reason && (
               <div className="mb-md rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm">
                 <span className="font-medium text-error">سبب المشكلة: </span>
@@ -381,9 +389,14 @@ export function ContractDetailPage() {
             </div>
 
             {activeTab === 'details' && (
-              <div className={`grid grid-cols-1 items-start gap-md ${canViewDecision ? 'lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]' : ''}`}>
-                <ContractReviewDetails invoice={invoice} />
-                <ContractReviewDecisionPanel invoice={invoice} />
+              <div className="space-y-md">
+                {invoice.return_settlement ? (
+                  <ContractReturnSettlementSection settlement={invoice.return_settlement} />
+                ) : null}
+                <div className={`grid grid-cols-1 items-start gap-md ${canViewDecision ? 'lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]' : ''}`}>
+                  <ContractReviewDetails invoice={invoice} />
+                  <ContractReviewDecisionPanel invoice={invoice} />
+                </div>
               </div>
             )}
             {activeTab === 'warranty' && <ContractWarrantySection invoice={invoice} />}
@@ -396,7 +409,11 @@ export function ContractDetailPage() {
                 error={problemsQuery.error}
                 canRevert={canRevertCase}
                 reverting={revertMutation.isPending}
-                onRevert={(caseId) => revertMutation.mutate(caseId)}
+                onRevert={(caseId) => {
+                  const note = window.prompt('اكتب سبب/ملاحظة إرجاع الحالة:')
+                  if (!note || note.trim().length < 2) return
+                  revertMutation.mutate({ caseId, note: note.trim() })
+                }}
               />
             )}
             {revertMutation.isError && (

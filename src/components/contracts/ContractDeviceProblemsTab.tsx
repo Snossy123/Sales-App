@@ -43,10 +43,40 @@ export function ContractDeviceProblemsTab({
           </p>
         ) : (
           <ul className="space-y-2">
-            {cases.map((item) => (
+            {cases.map((item) => {
+              const prelimHours =
+                item.execution_stage === 'preliminary' && item.created_at
+                  ? Math.floor((Date.now() - new Date(item.created_at).getTime()) / 36e5)
+                  : null
+              return (
               <li key={item.id} className="rounded-lg border border-outline-variant bg-surface-container-low p-3 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <strong>{contractCaseTypeLabels[item.case_type] ?? item.case_type}</strong>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong>{contractCaseTypeLabels[item.case_type] ?? item.case_type}</strong>
+                    {item.execution_stage === 'preliminary' ? (
+                      <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                        مبدئي{prelimHours != null ? ` (${prelimHours} س)` : ''}
+                      </span>
+                    ) : item.execution_stage === 'cancelled' ? (
+                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs text-on-surface-variant">
+                        ملغي
+                      </span>
+                    ) : (
+                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs text-on-surface-variant">
+                        نهائي
+                      </span>
+                    )}
+                    {prelimHours != null && prelimHours >= 48 ? (
+                      <span className="rounded bg-error-container/40 px-2 py-0.5 text-[11px] font-medium text-error">
+                        تجاوز 48 ساعة
+                      </span>
+                    ) : null}
+                    {item.sub_reason ? (
+                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs">
+                        {item.sub_reason}
+                      </span>
+                    ) : null}
+                  </div>
                   <StatusBadge
                     status={item.status}
                     label={contractCaseStatusLabels[item.status] ?? item.status}
@@ -67,14 +97,12 @@ export function ContractDeviceProblemsTab({
                       {item.sales_invoice.invoice_number || `عقد #${item.sales_invoice.id}`}
                     </Link>
                   )}
-                  {canRevert && REVERTIBLE.has(item.status) && onRevert ? (
+                  {canRevert && item.execution_stage !== 'preliminary' && REVERTIBLE.has(item.status) && onRevert ? (
                     <button
                       type="button"
                       className="font-semibold text-error underline underline-offset-2 disabled:opacity-50"
                       disabled={reverting}
                       onClick={() => {
-                        const confirmed = window.confirm('هيترجع العقد نشط والجهاز للعميل، والحالة هتتلغى')
-                        if (!confirmed) return
                         onRevert(item.id)
                       }}
                     >
@@ -83,7 +111,8 @@ export function ContractDeviceProblemsTab({
                   ) : null}
                 </div>
               </li>
-            ))}
+              )
+            })}
           </ul>
         )}
       </div>

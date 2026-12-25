@@ -356,6 +356,9 @@ function DeviceDetailCard({
   if (renewalTypeLabel && renewalTypeLabel !== '—') {
     cells.push({ label: 'نوع الاشتراك', value: renewalTypeLabel })
   }
+  if (invoice.contract_status === 'returned') {
+    cells.push({ label: 'حالة الاشتراك', value: 'موقوف / منتهٍ بسبب الاسترجاع' })
+  }
 
   return (
     <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-sm">

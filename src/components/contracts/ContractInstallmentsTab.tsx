@@ -56,6 +56,9 @@ function OwnershipTransferSourceLink({ invoice }: { invoice: SalesInvoice }) {
 }
 
 function installmentBadgeStatus(row: InstallmentItem): string {
+  if (row.status === 'cancelled') {
+    return 'cancelled'
+  }
   if (row.is_ownership_transferred || row.ownership_transferred_at) {
     return 'blocked'
   }
@@ -191,8 +194,15 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
     )
   }
 
+  const isReturned = invoice.contract_status === 'returned'
+
   return (
     <section className="space-y-md">
+      {isReturned ? (
+        <div className="rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm text-error">
+          تم استرجاع هذا العقد — الأقساط الأصلية ملغاة/موقوفة ولا تظهر كأقساط قادمة، وتحصيل واختيار الأقساط مقفولان.
+        </div>
+      ) : null}
       {isOwnershipTransfer ? <OwnershipTransferSourceLink invoice={invoice} /> : null}
 
       {isOwnershipTransfer && transferredBalanceItems.length > 0 ? (

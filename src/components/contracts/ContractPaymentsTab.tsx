@@ -52,7 +52,8 @@ function installmentLabel(payment: PaymentTransaction): string | number {
 
 export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProps) {
   const user = useAuthStore((s) => s.user)
-  const canRefund = userCanPerform(user, 'payments.refund')
+  const isLockedClosed = invoice.contract_status === 'returned' || invoice.contract_status === 'cancelled'
+  const canRefund = !isLockedClosed && userCanPerform(user, 'payments.refund')
   const [refundTarget, setRefundTarget] = useState<RefundPaymentTarget | null>(null)
   const embeddedPayments = invoice.payment_transactions ?? []
   const shouldFetchFallback = active && embeddedPayments.length === 0
@@ -206,7 +207,7 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
             />
           </div>
         ) : null}
-        <PaymentVerificationPanel invoice={ledgerSource} ledger={ledger} />
+        {!isLockedClosed ? <PaymentVerificationPanel invoice={ledgerSource} ledger={ledger} /> : null}
       </AsyncState>
     </section>
   )

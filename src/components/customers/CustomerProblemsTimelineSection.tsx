@@ -10,6 +10,7 @@ interface CustomerCaseRow {
   id: number
   case_type: string
   status: string
+  execution_stage?: string | null
   reason?: string | null
   sub_reason?: string | null
   notes?: string | null
@@ -19,6 +20,7 @@ interface CustomerCaseRow {
   created_at?: string | null
   completed_at?: string | null
   opened_by_user?: { id: number; name: string } | null
+  completed_by_user?: { id: number; name: string } | null
   sales_invoice?: { id: number; invoice_number: string } | null
   device_exchange?: { old_serial?: string | null; new_serial?: string | null } | null
 }
@@ -63,6 +65,10 @@ export function CustomerProblemsTimelineSection({ customerId }: { customerId: nu
             const debt = money(c.device_debt_amount)
             const disb = money(c.disbursement_amount)
             const collect = money(c.debt_collection_amount)
+            const prelimHours =
+              c.execution_stage === 'preliminary' && c.created_at
+                ? Math.floor((Date.now() - new Date(c.created_at).getTime()) / 36e5)
+                : null
             return (
               <li
                 key={c.id}
@@ -73,6 +79,24 @@ export function CustomerProblemsTimelineSection({ customerId }: { customerId: nu
                     <span className="font-semibold">
                       {contractCaseTypeLabels[c.case_type] ?? c.case_type}
                     </span>
+                    {c.execution_stage === 'preliminary' ? (
+                      <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                        مبدئي{prelimHours != null ? ` (${prelimHours} س)` : ''}
+                      </span>
+                    ) : c.execution_stage === 'cancelled' ? (
+                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs text-on-surface-variant">
+                        ملغي
+                      </span>
+                    ) : (
+                      <span className="rounded bg-surface-container px-2 py-0.5 text-xs text-on-surface-variant">
+                        نهائي
+                      </span>
+                    )}
+                    {prelimHours != null && prelimHours >= 48 ? (
+                      <span className="rounded bg-error-container/40 px-2 py-0.5 text-[11px] font-medium text-error">
+                        تجاوز 48 ساعة
+                      </span>
+                    ) : null}
                     <StatusBadge
                       status={c.status}
                       label={contractCaseStatusLabels[c.status] ?? c.status}

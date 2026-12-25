@@ -7,6 +7,9 @@ import { StatusBadge } from '../StatusBadge'
 
 export function InstallationReservationNotice({ invoice }: { invoice: SalesInvoice }) {
   const user = useAuthStore((s) => s.user)
+  if (invoice.contract_status === 'returned' || invoice.contract_status === 'cancelled') {
+    return null
+  }
   if (invoice.review_status !== 'pending') return null
 
   const badge = installationReviewBadge(invoice)

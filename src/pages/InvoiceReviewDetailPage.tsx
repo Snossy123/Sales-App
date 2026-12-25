@@ -108,7 +108,8 @@ export function InvoiceReviewDetailPage() {
 
   const invoice = query.data
   const invoiceId = Number(id)
-  const canReview = invoice?.review_status === 'pending' && (canApprove || canReject)
+  const isLockedClosed = invoice?.contract_status === 'returned' || invoice?.contract_status === 'cancelled'
+  const canReview = !isLockedClosed && invoice?.review_status === 'pending' && (canApprove || canReject)
   const customerDataReviewed = customerDataReviewedOverride ?? Boolean(invoice?.customer_data_reviewed)
   const customerAppPasswordUpdated =
     customerAppPasswordUpdatedOverride ?? Boolean(invoice?.customer_app_password_updated)
@@ -147,7 +148,7 @@ export function InvoiceReviewDetailPage() {
       }
       actions={
         <div className="flex flex-wrap items-center gap-sm">
-          {invoice && canEditContract(user, invoice) ? (
+          {invoice && !isLockedClosed && canEditContract(user, invoice) ? (
             <Link
               to={contractEditPath(invoice.id)}
               className="inline-flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary"
@@ -156,7 +157,7 @@ export function InvoiceReviewDetailPage() {
               تعديل العقد
             </Link>
           ) : null}
-          {invoice && canConvertCashToInstallment(user, invoice) ? (
+          {invoice && !isLockedClosed && canConvertCashToInstallment(user, invoice) ? (
             <button
               type="button"
               onClick={() => setConvertOpen(true)}
@@ -166,7 +167,7 @@ export function InvoiceReviewDetailPage() {
               تحويل من كاش لقسط
             </button>
           ) : null}
-          {invoice && canExchangeContract(user, invoice) ? (
+          {invoice && !isLockedClosed && canExchangeContract(user, invoice) ? (
             <button
               type="button"
               onClick={() => setExchangeOpen(true)}
@@ -190,6 +191,13 @@ export function InvoiceReviewDetailPage() {
         {invoice && (
           <div className={`grid grid-cols-1 items-start gap-md ${canViewDecision ? 'lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]' : ''}`}>
             <div className="flex flex-col gap-md">
+              {isLockedClosed ? (
+                <div className="rounded-lg border border-error/40 bg-error/10 px-md py-sm text-sm font-medium text-error">
+                  {invoice.contract_status === 'returned'
+                    ? 'تم استرجاع هذا العقد — الاعتماد والرفض والتعديل وإتمام التركيب مقفولة، والعقد للقراءة فقط.'
+                    : 'تم إلغاء هذا العقد — الاعتماد والرفض والتعديل مقفولة، والعقد للقراءة فقط.'}
+                </div>
+              ) : null}
               {invoice.rejection_reason ? (
                 <div className="rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm">
                   <span className="font-medium text-error">سبب الرفض: </span>
