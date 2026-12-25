@@ -17,6 +17,7 @@ import { SERIAL_DIGITS_ONLY_ERROR, validateNewSerial } from './serialValidation'
 
 const adminUser: AuthUser = {
   id: 1,
+  organization_id: 1,
   name: 'Admin',
   email: 'admin@test.local',
   roles: [{ id: 1, name: 'Admin' }],
