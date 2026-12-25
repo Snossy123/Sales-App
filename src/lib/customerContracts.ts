@@ -96,10 +96,16 @@ export function normalizeInstallmentStatus(
   return 'pending'
 }
 
-export type InstallmentStatusLabelItem = Pick<
-  InstallmentItem,
-  'is_ownership_transferred' | 'ownership_transferred_at' | 'is_suspended' | 'suspended_at'
+export type InstallmentStatusLabelItem = Partial<
+  Pick<
+    InstallmentItem,
+    'is_ownership_transferred' | 'ownership_transferred_at' | 'is_suspended' | 'suspended_at' | 'discount_amount' | 'paid_amount' | 'closed_by_discount'
+  >
 >
+
+export function installmentDiscountAmount(item: Pick<InstallmentItem, 'discount_amount'>): number {
+  return Math.max(0, Number(item.discount_amount ?? 0))
+}
 
 export function installmentStatusLabel(
   status: string,
@@ -116,7 +122,14 @@ export function installmentStatusLabel(
     return 'موقوف'
   }
   const normalized = normalizeInstallmentStatus(status, dueDate)
-  if (normalized === 'paid') return 'مدفوع'
+  if (normalized === 'paid') {
+    const discount = Number(item?.discount_amount ?? 0)
+    const cashPaid = Number(item?.paid_amount ?? 0)
+    if (item?.closed_by_discount || discount > 0.009) {
+      return cashPaid <= 0.009 ? 'مسدد بخصم' : 'مغلق بخصم'
+    }
+    return 'مدفوع'
+  }
   if (normalized === 'partial') return 'جزئي'
   if (normalized === 'overdue') return 'متأخر'
   return 'قادم'
@@ -270,6 +283,7 @@ export interface ContractLedger {
   downPaymentUnverified: number
   installmentPrincipal: number
   confirmedInstallmentPaid: number
+  installmentDiscountTotal: number
   confirmedOutstanding: number
   confirmedOverdue: number
   legacyCredit: number
@@ -322,8 +336,11 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
   let confirmedOverdue = 0
 
   let activeOutstanding = 0
+  let totalDiscount = 0
   for (const item of items) {
     const confirmed = appliedByItem.get(item.id) ?? 0
+    const discount = installmentDiscountAmount(item)
+    totalDiscount += discount
     const isInactive =
       item.status === 'cancelled' ||
       Boolean(item.is_suspended || item.suspended_at) ||
@@ -337,7 +354,7 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
         paidAt: item.paid_at ?? null,
       })
     }
-    const remainder = Math.max(0, Number(item.amount ?? 0) - confirmed)
+    const remainder = Math.max(0, Number(item.amount ?? 0) - confirmed - discount)
     if (!isInactive) {
       activeOutstanding += remainder
       const due = item.due_date ? new Date(item.due_date) : null
@@ -349,6 +366,8 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
 
   const installmentPrincipal = items.reduce((sum, item) => sum + Number(item.amount ?? 0), 0)
   const confirmedInstallmentPaid = [...appliedByItem.values()].reduce((sum, amount) => sum + amount, 0)
+  const invoiceDiscountTotal = Number(invoice.installment_discount_total ?? 0)
+  const installmentDiscountTotal = Math.max(totalDiscount, invoiceDiscountTotal)
 
   return {
     downPayment,
@@ -356,6 +375,7 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
     downPaymentUnverified: Math.max(0, downPayment - downApplied),
     installmentPrincipal,
     confirmedInstallmentPaid,
+    installmentDiscountTotal,
     confirmedOutstanding: activeOutstanding,
     confirmedOverdue,
     legacyCredit: legacyCredits.reduce((sum, credit) => sum + credit.amount, 0),
@@ -513,7 +533,7 @@ export function paymentStatusLabel(status?: string | null): string {
 
 export function installmentRemainingAmount(item: InstallmentItem): number {
   if (item.status === 'cancelled') return 0
-  return Math.max(0, Number(item.amount) - Number(item.paid_amount ?? 0))
+  return Math.max(0, Number(item.amount) - Number(item.paid_amount ?? 0) - installmentDiscountAmount(item))
 }
 
 export function formatContractMoney(value: number): string {

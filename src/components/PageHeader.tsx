@@ -20,7 +20,7 @@ export function PageHeader({ title, subtitle, extra, actions }: PageHeaderProps)
         ) : null}
       </div>
       {actions ? (
-        <div className="flex min-w-0 max-w-full items-center gap-xs self-start overflow-x-auto sm:self-center">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-xs self-start sm:justify-end sm:self-center">
           {actions}
         </div>
       ) : null}

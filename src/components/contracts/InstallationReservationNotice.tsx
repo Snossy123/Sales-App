@@ -23,7 +23,7 @@ export function InstallationReservationNotice({ invoice }: { invoice: SalesInvoi
       : null
 
   return (
-    <div className="mt-xs flex flex-wrap items-center gap-xs">
+    <span className="inline-flex flex-wrap items-center gap-xs">
       <StatusBadge status={badge.status} label={badge.label} />
       {reserved ? (
         <span className="text-xs text-on-surface-variant">
@@ -38,6 +38,6 @@ export function InstallationReservationNotice({ invoice }: { invoice: SalesInvoi
           إتمام التركيب من مهام الدعم
         </Link>
       ) : null}
-    </div>
+    </span>
   )
 }

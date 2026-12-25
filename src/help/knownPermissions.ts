@@ -119,6 +119,7 @@ export const KNOWN_PERMISSIONS: ReadonlySet<string> = new Set([
   "hrm.shift.manage",
   "installments.assign",
   "installments.collect",
+  "installments.discount",
   "installments.reconcile",
   "installments.view",
   "installments.waive_late_fee",

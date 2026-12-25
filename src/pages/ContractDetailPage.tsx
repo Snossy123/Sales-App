@@ -2,6 +2,16 @@ import { contractReviewPermissions } from '../lib/contractReviewPermissions'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  FloatingPortal,
+  autoUpdate,
+  flip,
+  offset,
+  shift,
+  useDismiss,
+  useFloating,
+  useInteractions,
+} from '@floating-ui/react'
 import { api, getErrorMessage } from '../api/client'
 import type { InvoiceDeviceProblemsResponse, SalesInvoice } from '../api/types'
 import { AsyncState } from '../components/AsyncState'
@@ -73,6 +83,19 @@ export function ContractDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteReason, setDeleteReason] = useState('')
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const {
+    refs: moreMenuRefs,
+    floatingStyles: moreMenuStyles,
+    context: moreMenuContext,
+  } = useFloating({
+    open: moreMenuOpen,
+    onOpenChange: setMoreMenuOpen,
+    placement: 'bottom-end',
+    middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
+    whileElementsMounted: autoUpdate,
+  })
+  const moreMenuDismiss = useDismiss(moreMenuContext)
+  const { getReferenceProps: getMoreRefProps, getFloatingProps: getMoreFloatingProps } = useInteractions([moreMenuDismiss])
   const [revertTarget, setRevertTarget] = useState<RevertCaseTarget | null>(null)
   const [revertError, setRevertError] = useState<string | null>(null)
   const [revertSuccess, setRevertSuccess] = useState<string | null>(null)
@@ -230,7 +253,7 @@ export function ContractDetailPage() {
   }
 
   return (
-    <div onClick={() => moreMenuOpen && setMoreMenuOpen(false)}>
+    <div>
       {/* Breadcrumb separated from actions */}
       <nav aria-label="مسار التنقل" className="mb-sm flex flex-wrap items-center justify-between gap-sm text-[13px] text-on-surface-variant">
         <ol className="flex flex-wrap items-center gap-1.5">
@@ -288,13 +311,13 @@ export function ContractDetailPage() {
         ) : undefined
       }
       actions={
-        <div className="relative flex max-w-full flex-wrap items-center gap-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="flex max-w-full flex-wrap items-center gap-sm sm:justify-end">
           {/* ONE Primary next-step action */}
           {hasActiveOpenCase && canRevertCase && activeOpenCase ? (
             <button
               type="button"
               onClick={() => setActiveTab('problems')}
-              className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg bg-primary px-md py-sm text-sm font-semibold text-on-primary hover:bg-primary/90"
+              className="inline-flex h-10 shrink-0 items-center gap-xs whitespace-nowrap rounded-lg bg-primary px-md text-sm font-semibold text-on-primary hover:bg-primary/90"
             >
               <Icon name="report_problem" size={18} />
               مشاكل الجهاز ({openCasesCount})
@@ -303,7 +326,7 @@ export function ContractDetailPage() {
             <button
               type="button"
               onClick={() => openWizard()}
-              className="inline-flex shrink-0 items-center gap-xs whitespace-nowrap rounded-lg bg-primary px-md py-sm text-sm font-semibold text-on-primary hover:bg-primary/90"
+              className="inline-flex h-10 shrink-0 items-center gap-xs whitespace-nowrap rounded-lg bg-primary px-md text-sm font-semibold text-on-primary hover:bg-primary/90"
             >
               <Icon name="report_problem" size={18} />
               تحويل للمشاكل
@@ -311,114 +334,124 @@ export function ContractDetailPage() {
           ) : null}
 
           {invoice && canOperate ? (
-            <div className="shrink-0">
-              <ContractPrintActions invoice={invoice} />
-            </div>
+            <ContractPrintActions
+              invoice={invoice}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-xs whitespace-nowrap rounded-lg border border-outline-variant bg-surface-container-lowest px-md text-sm font-semibold text-on-surface hover:bg-surface-container-low"
+            />
           ) : null}
 
-          {/* Overflow menu for secondary & danger actions */}
+          {/* Overflow menu for secondary & danger actions (portal + z-[80] above sidebar) */}
           {invoice ? (
             <>
               <button
+                ref={moreMenuRefs.setReference}
                 type="button"
                 aria-label="المزيد من إجراءات العقد"
                 aria-expanded={moreMenuOpen}
-                onClick={() => setMoreMenuOpen((p) => !p)}
-                className="inline-flex h-10 items-center gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm font-medium text-on-surface hover:bg-surface-container-low"
+                aria-haspopup="menu"
+                {...getMoreRefProps({
+                  onClick: () => setMoreMenuOpen((p) => !p),
+                })}
+                className="inline-flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm font-medium text-on-surface hover:bg-surface-container-low"
               >
                 <Icon name="more_horiz" size={18} />
                 <span>المزيد</span>
               </button>
 
               {moreMenuOpen ? (
-                <div
-                  role="menu"
-                  className="absolute end-0 top-12 z-40 min-w-[215px] overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest py-1 shadow-lg"
-                >
-                  {!isReturned && canEditContract(user, invoice) ? (
-                    <Link
-                      to={contractEditPath(invoice.id)}
-                      onClick={() => setMoreMenuOpen(false)}
-                      className="flex items-center gap-2 px-3 py-2 text-[13px] text-on-surface hover:bg-surface-container-low"
-                    >
-                      <Icon name="edit" size={16} className="text-on-surface-variant" />
-                      {isClosedContract(invoice) ? 'تصحيح البيانات' : 'تعديل العقد'}
-                    </Link>
-                  ) : null}
-                  {!isLockedClosed && canConvertCashToInstallment(user, invoice) ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMoreMenuOpen(false)
-                        setConvertOpen(true)
-                      }}
-                      className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low"
-                    >
-                      <Icon name="payments" size={16} className="text-on-surface-variant" />
-                      تحويل من كاش لقسط
-                    </button>
-                  ) : null}
-                  {canReject ? (
-                    <Link
-                      to={`/invoices/review/${invoice.id}`}
-                      onClick={() => setMoreMenuOpen(false)}
-                      className="flex items-center gap-2 px-3 py-2 text-[13px] text-error hover:bg-error/5"
-                    >
-                      <Icon name="cancel" size={16} />
-                      رفض العقد
-                    </Link>
-                  ) : null}
-                  {canSupport ? (
-                    <button type="button" onClick={() => { setMoreMenuOpen(false); openWizard('support') }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low">
-                      <Icon name="support_agent" size={16} /> دعم فني
-                    </button>
-                  ) : null}
-                  {canExchange ? (
-                    <button type="button" onClick={() => { setMoreMenuOpen(false); openWizard('exchange') }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low">
-                      <Icon name="swap_horiz" size={16} /> استبدال
-                    </button>
-                  ) : null}
-                  {canReturn ? (
-                    <button type="button" onClick={() => { setMoreMenuOpen(false); openWizard('return') }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low">
-                      <Icon name="assignment_return" size={16} /> استرجاع
-                    </button>
-                  ) : null}
-                  {canCancel ? (
-                    <button type="button" onClick={() => { setMoreMenuOpen(false); openWizard('cancel') }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-error hover:bg-error/5">
-                      <Icon name="cancel" size={16} /> إلغاء التعاقد
-                    </button>
-                  ) : null}
-                  {hasActiveOpenCase && canRevertCase && activeOpenCase ? (
-                    <button
-                      type="button"
-                      disabled={revertMutation.isPending}
-                      onClick={() => {
-                        setMoreMenuOpen(false)
-                        setRevertError(null)
-                        setRevertSuccess(null)
-                        setRevertTarget(activeOpenCase)
-                      }}
-                      className="flex w-full items-center gap-2 border-t border-outline-variant/50 px-3 py-2 text-start text-[13px] font-medium text-error hover:bg-error/5"
-                    >
-                      <Icon name="undo" size={16} />
-                      إرجاع الحالة
-                    </button>
-                  ) : null}
-                  {invoice.review_status === 'approved' && !isReturned && canDelete ? (
-                    <button
-                      type="button"
-                      title="الرفض غير متاح بعد الاعتماد؛ عكس العقد المعتمد يتم بالحذف مع تسجيل السبب في التدقيق."
-                      onClick={() => {
-                        setMoreMenuOpen(false)
-                        setDeleteOpen(true)
-                      }}
-                      className="flex w-full items-center gap-2 border-t border-outline-variant/50 px-3 py-2 text-start text-[13px] font-medium text-error hover:bg-error/5"
-                    >
-                      <Icon name="delete" size={16} />
-                      حذف العقد وإلغاء معاملاته
-                    </button>
-                  ) : null}
-                </div>
+                <FloatingPortal>
+                  <div
+                    ref={moreMenuRefs.setFloating}
+                    style={moreMenuStyles}
+                    role="menu"
+                    {...getMoreFloatingProps()}
+                    className="z-[80] min-w-[220px] max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest py-1 shadow-xl"
+                  >
+                    {!isReturned && canEditContract(user, invoice) ? (
+                      <Link
+                        to={contractEditPath(invoice.id)}
+                        onClick={() => setMoreMenuOpen(false)}
+                        className="flex items-center gap-2 px-3 py-2 text-[13px] text-on-surface hover:bg-surface-container-low"
+                      >
+                        <Icon name="edit" size={16} className="text-on-surface-variant" />
+                        {isClosedContract(invoice) ? 'تصحيح البيانات' : 'تعديل العقد'}
+                      </Link>
+                    ) : null}
+                    {!isLockedClosed && canConvertCashToInstallment(user, invoice) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false)
+                          setConvertOpen(true)
+                        }}
+                        className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low"
+                      >
+                        <Icon name="payments" size={16} className="text-on-surface-variant" />
+                        تحويل من كاش لقسط
+                      </button>
+                    ) : null}
+                    {canReject ? (
+                      <Link
+                        to={`/invoices/review/${invoice.id}`}
+                        onClick={() => setMoreMenuOpen(false)}
+                        className="flex items-center gap-2 px-3 py-2 text-[13px] text-error hover:bg-error/5"
+                      >
+                        <Icon name="cancel" size={16} />
+                        رفض العقد
+                      </Link>
+                    ) : null}
+                    {canSupport ? (
+                      <button type="button" onClick={() => { setMoreMenuOpen(false); openWizard('support') }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low">
+                        <Icon name="support_agent" size={16} /> دعم فني
+                      </button>
+                    ) : null}
+                    {canExchange ? (
+                      <button type="button" onClick={() => { setMoreMenuOpen(false); openWizard('exchange') }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low">
+                        <Icon name="swap_horiz" size={16} /> استبدال
+                      </button>
+                    ) : null}
+                    {canReturn ? (
+                      <button type="button" onClick={() => { setMoreMenuOpen(false); openWizard('return') }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low">
+                        <Icon name="assignment_return" size={16} /> استرجاع
+                      </button>
+                    ) : null}
+                    {canCancel ? (
+                      <button type="button" onClick={() => { setMoreMenuOpen(false); openWizard('cancel') }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-error hover:bg-error/5">
+                        <Icon name="cancel" size={16} /> إلغاء التعاقد
+                      </button>
+                    ) : null}
+                    {hasActiveOpenCase && canRevertCase && activeOpenCase ? (
+                      <button
+                        type="button"
+                        disabled={revertMutation.isPending}
+                        onClick={() => {
+                          setMoreMenuOpen(false)
+                          setRevertError(null)
+                          setRevertSuccess(null)
+                          setRevertTarget(activeOpenCase)
+                        }}
+                        className="flex w-full items-center gap-2 border-t border-outline-variant/50 px-3 py-2 text-start text-[13px] font-medium text-error hover:bg-error/5"
+                      >
+                        <Icon name="undo" size={16} />
+                        إرجاع الحالة
+                      </button>
+                    ) : null}
+                    {invoice.review_status === 'approved' && !isReturned && canDelete ? (
+                      <button
+                        type="button"
+                        title="الرفض غير متاح بعد الاعتماد؛ عكس العقد المعتمد يتم بالحذف مع تسجيل السبب في التدقيق."
+                        onClick={() => {
+                          setMoreMenuOpen(false)
+                          setDeleteOpen(true)
+                        }}
+                        className="flex w-full items-center gap-2 border-t border-outline-variant/50 px-3 py-2 text-start text-[13px] font-medium text-error hover:bg-error/5"
+                      >
+                        <Icon name="delete" size={16} />
+                        حذف العقد وإلغاء معاملاته
+                      </button>
+                    ) : null}
+                  </div>
+                </FloatingPortal>
               ) : null}
             </>
           ) : null}
@@ -497,7 +530,7 @@ export function ContractDetailPage() {
 
             {/* Single compact financial summary strip (no duplication across cards) */}
             {ledger && !isReturned ? (
-              <div className="mb-md grid grid-cols-2 gap-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-sm sm:grid-cols-4">
+              <div className={`mb-md grid grid-cols-2 gap-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-sm ${ledger.installmentDiscountTotal > 0.009 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}>
                 <div>
                   <p className="text-xs text-on-surface-variant">صافي التعاقد</p>
                   <p className="mt-0.5 text-base font-extrabold tabular-nums text-on-surface">
@@ -505,11 +538,19 @@ export function ContractDetailPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-on-surface-variant">المدفوع</p>
+                  <p className="text-xs text-on-surface-variant">المدفوع نقدًا</p>
                   <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-800">
                     {Number(invoice.paid_amount ?? 0).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
                   </p>
                 </div>
+                {ledger.installmentDiscountTotal > 0.009 ? (
+                  <div>
+                    <p className="text-xs text-on-surface-variant">إجمالي الخصومات</p>
+                    <p className="mt-0.5 text-base font-bold tabular-nums text-amber-800">
+                      {ledger.installmentDiscountTotal.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
+                    </p>
+                  </div>
+                ) : null}
                 <div>
                   <p className="text-xs text-on-surface-variant">المتبقي النشط</p>
                   <p className="mt-0.5 text-base font-bold tabular-nums text-on-surface">

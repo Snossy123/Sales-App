@@ -333,6 +333,7 @@ const PERMISSIONS: PermissionDefinition[] = [
   { key: 'installments.view', module: 'installments', category: 'view', label: 'عرض الأقساط', description: 'استعراض جداول الأقساط والمتأخرات' },
   { key: 'installments.reconcile', module: 'installments', category: 'other', label: 'تصالح الأقساط', description: 'فتح وإغلاق تصالح الأقساط المتأخرة' },
   { key: 'installments.waive_late_fee', module: 'installments', category: 'other', label: 'إعفاء غرامة التأخير', description: 'تصفير أيام التأخير وإعفاء الغرامة بسبب موثّق' },
+  { key: 'installments.discount', module: 'installments', category: 'other', label: 'خصم الأقساط', description: 'تطبيق خصم إداري (مبلغ أو نسبة) على قسط غير مسدد وإلغاؤه بسبب موثّق' },
   { key: 'installments.assign', module: 'installments', category: 'other', label: 'توزيع عقود التحصيل', description: 'تعيين ونقل عقود الأقساط بين المحصلين' },
   { key: 'external_collections.collect', module: 'installments', category: 'other', label: 'التحصيلات الخارجية', description: 'تحصيل الأقساط عبر التحويل لمركز الاتصال' },
   { key: 'collection_accounts.manage', module: 'installments', category: 'other', label: 'حسابات التحويل', description: 'إدارة حسابات التحصيل الخارجي لكل رقم' },

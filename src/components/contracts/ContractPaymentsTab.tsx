@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../api/client'
-import type { PaymentTransaction, SalesInvoice } from '../../api/types'
+import type { InstallmentDiscount, PaymentTransaction, SalesInvoice } from '../../api/types'
 import { formatContractMoney, reconcileContractLedger } from '../../lib/customerContracts'
+import { formatDatetime12hDisplay } from '../../lib/datetime12h'
 import { openPaymentReceiptPrint } from '../../lib/paymentReceipt'
 import { userCanPerform } from '../../lib/access'
 import { useAuthStore } from '../../stores/authStore'
@@ -86,6 +87,7 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
   }, [ledgerSource.payment_transactions])
 
   const legacyCredits = ledger.legacyCredits
+  const discounts = invoice.installment_discounts ?? []
 
   return (
     <section>
@@ -202,6 +204,58 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
                   key: 'paidAt',
                   header: 'تاريخ الجدول',
                   render: (row) => (row.paidAt ? formatInvoiceDate(row.paidAt) : '—'),
+                },
+              ]}
+            />
+          </div>
+        ) : null}
+        {discounts.length > 0 ? (
+          <div className="mt-md">
+            <h3 className="mb-xs text-sm font-semibold text-on-surface">
+              خصومات الأقساط الإدارية (غير نقدية — لا تدخل الخزنة)
+            </h3>
+            <p className="mb-sm text-xs text-on-surface-variant">
+              تظهر هنا منفصلة عن التحصيل النقدي للتمييز الواضح بين المدفوع فعليًا والخصم الإداري.
+            </p>
+            <DataTable<InstallmentDiscount>
+              data={discounts}
+              keyExtractor={(row) => row.id}
+              pageSize={12}
+              columns={[
+                {
+                  key: 'created_at',
+                  header: 'التاريخ',
+                  render: (row) => (row.created_at ? formatDatetime12hDisplay(row.created_at) : '—'),
+                },
+                {
+                  key: 'installment',
+                  header: 'القسط',
+                  render: (row) => row.installment_item?.sequence ?? row.installment_item_id,
+                },
+                {
+                  key: 'amount',
+                  header: 'مبلغ الخصم',
+                  render: (row) => (
+                    <span className="whitespace-nowrap font-semibold tabular-nums text-amber-800">
+                      {formatContractMoney(Number(row.amount ?? 0))}
+                      {row.discount_type === 'percent' && row.discount_percent ? ` (${Number(row.discount_percent)}%)` : ''}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'actor',
+                  header: 'المدير',
+                  render: (row) => row.created_by_user?.name ?? '—',
+                },
+                {
+                  key: 'reason',
+                  header: 'السبب / الحالة',
+                  render: (row) => (
+                    <span>
+                      {row.reversed_at ? `[معكوس] ${row.reversal_reason ?? ''} — الأصل: ` : ''}
+                      {row.reason}
+                    </span>
+                  ),
                 },
               ]}
             />

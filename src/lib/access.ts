@@ -80,6 +80,7 @@ const STRICT_ACTION_PERMISSIONS = new Set([
   'trash.force_delete',
   'sales.invoices.delete',
   'sales.invoices.edit',
+  'installments.discount',
 ])
 
 /** In-page actions: super_admin always; admin unless the key is denylisted; others need the key. */

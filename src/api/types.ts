@@ -930,6 +930,8 @@ export interface InstallmentItem {
   due_date: string
   amount: string | number
   paid_amount: string | number
+  discount_amount?: string | number
+  closed_by_discount?: boolean
   paid_at?: string | null
   payment_method?: string | null
   status: string
@@ -1140,7 +1142,30 @@ export interface SalesInvoice {
   }
   collection_reviewer?: { id?: number; name?: string } | null
   payment_transactions?: PaymentTransaction[]
+  installment_discount_total?: string | number
+  installment_discounts?: InstallmentDiscount[]
   return_settlement?: ContractReturnSettlement | null
+}
+
+export interface InstallmentDiscount {
+  id: number
+  sales_invoice_id: number
+  installment_item_id: number
+  discount_type: 'fixed' | 'percent' | string
+  discount_percent?: string | number | null
+  amount: string | number
+  remaining_before: string | number
+  remaining_after: string | number
+  reason: string
+  created_by?: number | null
+  created_at?: string | null
+  reversed_at?: string | null
+  reversed_by?: number | null
+  reversal_reason?: string | null
+  created_by_user?: { id: number; name: string } | null
+  reversed_by_user?: { id: number; name: string } | null
+  installment_item?: { id: number; sequence?: number; due_date?: string; amount?: string | number; paid_amount?: string | number; discount_amount?: string | number; status?: string } | null
+  sales_invoice?: { id: number; invoice_number: string; customer_id?: number } | null
 }
 
 export interface ConvertToInstallmentPreview {

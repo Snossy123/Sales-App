@@ -1,11 +1,14 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { InstallmentItem, SalesInvoice } from '../../api/types'
+import type { InstallmentDiscount, InstallmentItem, SalesInvoice } from '../../api/types'
+import { userCanPerform } from '../../lib/access'
+import { formatDatetime12hDisplay } from '../../lib/datetime12h'
 import {
   buildContractSummary,
   formatContractMoney,
   getInstallmentItems,
   getInstallmentNumber,
+  installmentDiscountAmount,
   installmentRemainingAmount,
   installmentStatusLabel,
   legacyCreditForItem,
@@ -14,8 +17,12 @@ import {
   splitOwnershipTransferInstallmentItems,
 } from '../../lib/customerContracts'
 import { formatInvoiceDate } from '../../lib/sales'
+import { useAuthStore } from '../../stores/authStore'
 import { DataTable } from '../DataTable'
 import { StatusBadge } from '../StatusBadge'
+import { ToastBanner } from '../ToastBanner'
+import { InstallmentDiscountModal } from './InstallmentDiscountModal'
+import { ReverseInstallmentDiscountModal } from './ReverseInstallmentDiscountModal'
 
 interface ContractInstallmentsTabProps {
   invoice: SalesInvoice
@@ -68,80 +75,137 @@ function installmentBadgeStatus(row: InstallmentItem): string {
   return normalizeInstallmentStatus(String(row.status), row.due_date)
 }
 
+function canDiscountRow(row: InstallmentItem, isLockedContract: boolean): boolean {
+  if (isLockedContract) return false
+  if (row.id <= 0) return false
+  if (row.status === 'cancelled' || row.status === 'paid') return false
+  if (row.is_suspended || row.suspended_at) return false
+  if (row.is_ownership_transferred || row.ownership_transferred_at) return false
+  return installmentRemainingAmount(row) > 0.009
+}
+
 function InstallmentsTable({
   items,
   emptyMessage,
   ledger,
+  canDiscount,
+  isLockedContract,
+  onDiscount,
 }: {
   items: InstallmentItem[]
   emptyMessage: string
   ledger: ReturnType<typeof reconcileContractLedger>
+  canDiscount: boolean
+  isLockedContract: boolean
+  onDiscount: (item: InstallmentItem) => void
 }) {
+  const columns = [
+    {
+      key: 'installment_number',
+      header: 'قسط رقم',
+      render: (row: InstallmentItem) => getInstallmentNumber(row) || '—',
+    },
+    {
+      key: 'due_date',
+      header: 'الاستحقاق',
+      render: (row: InstallmentItem) => formatInvoiceDate(row.due_date),
+    },
+    {
+      key: 'amount',
+      header: 'المطلوب سداده',
+      render: (row: InstallmentItem) => formatContractMoney(Number(row.amount)),
+    },
+    {
+      key: 'paid_amount',
+      header: 'مسدد نقدًا',
+      render: (row: InstallmentItem) => formatContractMoney(Number(row.paid_amount ?? 0)),
+    },
+    {
+      key: 'discount_amount',
+      header: 'خصم',
+      render: (row: InstallmentItem) => {
+        const discount = installmentDiscountAmount(row)
+        return discount > 0.009 ? (
+          <span className="font-semibold tabular-nums text-amber-800">
+            {formatContractMoney(discount)}
+          </span>
+        ) : (
+          '—'
+        )
+      },
+    },
+    {
+      key: 'remaining',
+      header: 'متبقي',
+      render: (row: InstallmentItem) =>
+        row.status === 'cancelled' || row.is_suspended || row.suspended_at
+          ? '—'
+          : formatContractMoney(installmentRemainingAmount(row)),
+    },
+    {
+      key: 'paid_at',
+      header: 'تاريخ السداد',
+      render: (row: InstallmentItem) => (row.paid_at ? formatInvoiceDate(row.paid_at) : '—'),
+    },
+    {
+      key: 'status',
+      header: 'الحالة',
+      render: (row: InstallmentItem) => (
+        <div className="flex flex-wrap items-center gap-xs">
+          <StatusBadge
+            status={installmentBadgeStatus(row)}
+            label={installmentStatusLabel(String(row.status), row.due_date, row)}
+          />
+          {legacyCreditForItem(ledger, row.id) > 0 ? (
+            <span className="text-xs text-on-surface-variant">سجل قديم غير مؤكد</span>
+          ) : null}
+        </div>
+      ),
+    },
+    ...(canDiscount
+      ? [
+          {
+            key: 'actions',
+            header: 'إجراء',
+            render: (row: InstallmentItem) =>
+              canDiscountRow(row, isLockedContract) ? (
+                <button
+                  type="button"
+                  onClick={() => onDiscount(row)}
+                  className="inline-flex whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  خصم
+                </button>
+              ) : (
+                <span className="text-xs text-on-surface-variant">—</span>
+              ),
+          },
+        ]
+      : []),
+  ]
+
   return (
     <DataTable<InstallmentItem>
       data={items}
       keyExtractor={(row) => row.id}
       pageSize={12}
       emptyMessage={emptyMessage}
-      columns={[
-        {
-          key: 'installment_number',
-          header: 'قسط رقم',
-          render: (row) => getInstallmentNumber(row) || '—',
-        },
-        {
-          key: 'due_date',
-          header: 'الاستحقاق',
-          render: (row) => formatInvoiceDate(row.due_date),
-        },
-        {
-          key: 'amount',
-          header: 'المطلوب سداده',
-          render: (row) => formatContractMoney(Number(row.amount)),
-        },
-        {
-          key: 'paid_amount',
-          header: 'مسدد',
-          render: (row) => formatContractMoney(Number(row.paid_amount ?? 0)),
-        },
-        {
-          key: 'remaining',
-          header: 'متبقي',
-          render: (row) =>
-            row.status === 'cancelled' || row.is_suspended || row.suspended_at
-              ? '—'
-              : formatContractMoney(installmentRemainingAmount(row)),
-        },
-        {
-          key: 'paid_at',
-          header: 'تاريخ السداد',
-          render: (row) => (row.paid_at ? formatInvoiceDate(row.paid_at) : '—'),
-        },
-        {
-          key: 'status',
-          header: 'الحالة',
-          render: (row) => (
-            <div className="flex flex-wrap items-center gap-xs">
-              <StatusBadge
-                status={installmentBadgeStatus(row)}
-                label={installmentStatusLabel(String(row.status), row.due_date, row)}
-              />
-              {legacyCreditForItem(ledger, row.id) > 0 ? (
-                <span className="text-xs text-on-surface-variant">سجل قديم غير مؤكد</span>
-              ) : null}
-            </div>
-          ),
-        },
-      ]}
+      columns={columns}
     />
   )
 }
 
-function SummaryCard({ label, value }: { label: string; value: string }) {
+function SummaryCard({ label, value, tone = 'default' }: { label: string; value: string; tone?: 'default' | 'amber' | 'emerald' }) {
+  const valueClass =
+    tone === 'amber'
+      ? 'text-amber-800'
+      : tone === 'emerald'
+        ? 'text-emerald-800'
+        : 'text-on-surface'
   return (
     <div className="rounded-xl border border-outline-variant bg-surface-container-lowest px-md py-sm">
       <p className="text-xs text-on-surface-variant">{label}</p>
-      <p className="mt-xs whitespace-nowrap text-sm font-semibold tabular-nums text-on-surface">
+      <p className={`mt-xs whitespace-nowrap text-sm font-semibold tabular-nums ${valueClass}`}>
         {value}
       </p>
     </div>
@@ -149,7 +213,13 @@ function SummaryCard({ label, value }: { label: string; value: string }) {
 }
 
 export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProps) {
+  const user = useAuthStore((s) => s.user)
+  const canDiscount = userCanPerform(user, 'installments.discount')
+  const isLockedContract = invoice.contract_status === 'returned' || invoice.contract_status === 'cancelled'
   const isOwnershipTransfer = invoice.contract_kind === 'ownership_transfer'
+  const [discountTarget, setDiscountTarget] = useState<InstallmentItem | null>(null)
+  const [reverseTarget, setReverseTarget] = useState<InstallmentDiscount | null>(null)
+  const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   const { feeItems, transferredBalanceItems } = useMemo(() => {
     if (isOwnershipTransfer) {
@@ -175,6 +245,7 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
     (sum, item) => sum + Number(item.amount ?? 0),
     0,
   )
+  const discounts = invoice.installment_discounts ?? []
 
   if (feeItems.length === 0 && transferredBalanceItems.length === 0) {
     if (isOwnershipTransfer) {
@@ -201,9 +272,13 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
 
   return (
     <section className="space-y-md">
+      {toastMessage ? (
+        <ToastBanner message={toastMessage} onDismiss={() => setToastMessage(null)} />
+      ) : null}
+
       {isReturned ? (
         <div className="rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm text-error">
-          تم استرجاع هذا العقد — الأقساط الأصلية ملغاة/موقوفة ولا تظهر كأقساط قادمة، وتحصيل واختيار الأقساط مقفولان.
+          تم استرجاع هذا العقد — الأقساط الأصلية ملغاة/موقوفة ولا تظهر كأقساط قادمة، وتحصيل واختيار وخصم الأقساط مقفولة.
         </div>
       ) : null}
       {isOwnershipTransfer ? <OwnershipTransferSourceLink invoice={invoice} /> : null}
@@ -222,6 +297,9 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
             items={transferredBalanceItems}
             emptyMessage="لا توجد أقساط منقولة"
             ledger={ledger}
+            canDiscount={canDiscount}
+            isLockedContract={isLockedContract}
+            onDiscount={setDiscountTarget}
           />
         </div>
       ) : null}
@@ -234,7 +312,7 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
 
           {!isOwnershipTransfer ? (
             <>
-              <div className="grid gap-sm sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-sm sm:grid-cols-2 lg:grid-cols-4">
                 <SummaryCard
                   label="عدد الأقساط"
                   value={String(summary.installmentCount || feeItems.length)}
@@ -242,8 +320,14 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
                 <SummaryCard label="المقدمة" value={formatContractMoney(summary.downPayment)} />
                 <SummaryCard label="إجمالي الأقساط" value={formatContractMoney(feeTotalDue)} />
                 <SummaryCard
-                  label="مسدد مؤكد"
+                  label="مسدد نقدًا (مؤكد)"
                   value={formatContractMoney(ledger.confirmedInstallmentPaid)}
+                  tone="emerald"
+                />
+                <SummaryCard
+                  label="إجمالي الخصومات (غير نقدي)"
+                  value={formatContractMoney(ledger.installmentDiscountTotal)}
+                  tone={ledger.installmentDiscountTotal > 0.009 ? 'amber' : 'default'}
                 />
                 <SummaryCard
                   label="متبقي مؤكد"
@@ -262,6 +346,9 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
                 الأقساط {formatContractMoney(feeTotalDue)} + المقدمة{' '}
                 {formatContractMoney(summary.downPayment)} = إجمالي التعاقد{' '}
                 {formatContractMoney(feeTotalDue + summary.downPayment)}
+                {ledger.installmentDiscountTotal > 0.009
+                  ? ` · خصومات إدارية (لا تدخل الخزنة): ${formatContractMoney(ledger.installmentDiscountTotal)}`
+                  : ''}
                 {ledger.downPaymentUnverified > 0
                   ? ` · المقدمة غير مؤكدة بسند: ${formatContractMoney(ledger.downPaymentUnverified)}`
                   : ''}
@@ -278,9 +365,116 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
             items={feeItems}
             emptyMessage="لا توجد أقساط على هذا التعاقد"
             ledger={ledger}
+            canDiscount={canDiscount}
+            isLockedContract={isLockedContract}
+            onDiscount={setDiscountTarget}
           />
         </div>
       ) : null}
+
+      {discounts.length > 0 ? (
+        <div className="space-y-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
+          <div>
+            <h3 className="text-sm font-bold text-on-surface">سجل خصومات الأقساط (غير نقدية)</h3>
+            <p className="text-xs text-on-surface-variant">
+              لا تُحسب ضمن التحصيل النقدي ولا تدخل الخزنة. السجلات المعكوسة تبقى ظاهرة للتدقيق.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-start text-[13px]">
+              <thead className="border-b border-outline-variant text-xs text-on-surface-variant">
+                <tr>
+                  <th className="py-2 pe-3 text-start font-medium">القسط</th>
+                  <th className="py-2 pe-3 text-start font-medium">القيمة</th>
+                  <th className="py-2 pe-3 text-start font-medium">قبل ← بعد</th>
+                  <th className="py-2 pe-3 text-start font-medium">السبب</th>
+                  <th className="py-2 pe-3 text-start font-medium">المدير / الوقت</th>
+                  <th className="py-2 pe-3 text-start font-medium">الحالة</th>
+                  {canDiscount && !isLockedContract ? (
+                    <th className="py-2 text-start font-medium">إجراء</th>
+                  ) : null}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/60">
+                {discounts.map((d) => {
+                  const isReversed = Boolean(d.reversed_at)
+                  return (
+                    <tr key={d.id} className={isReversed ? 'opacity-70' : ''}>
+                      <td className="py-2 pe-3 tabular-nums">
+                        #{d.installment_item?.sequence ?? d.installment_item_id}
+                      </td>
+                      <td className="py-2 pe-3 whitespace-nowrap font-semibold tabular-nums text-amber-800">
+                        {formatContractMoney(Number(d.amount))}
+                        {d.discount_type === 'percent' && d.discount_percent ? (
+                          <span className="ms-1 text-xs font-normal text-on-surface-variant">
+                            ({Number(d.discount_percent)}%)
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="py-2 pe-3 whitespace-nowrap tabular-nums text-on-surface-variant">
+                        {formatContractMoney(Number(d.remaining_before))} ←{' '}
+                        <strong className="text-on-surface">{formatContractMoney(Number(d.remaining_after))}</strong>
+                      </td>
+                      <td className="py-2 pe-3 text-on-surface">
+                        {d.reason}
+                        {isReversed && d.reversal_reason ? (
+                          <p className="mt-0.5 text-xs text-error">
+                            سبب الإلغاء: {d.reversal_reason}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td className="py-2 pe-3 whitespace-nowrap text-xs text-on-surface-variant">
+                        <div className="font-medium text-on-surface">{d.created_by_user?.name ?? '—'}</div>
+                        <div>{d.created_at ? formatDatetime12hDisplay(d.created_at) : '—'}</div>
+                        {isReversed ? (
+                          <div className="mt-0.5 text-error">
+                            أُلغي بواسطة {d.reversed_by_user?.name ?? '—'}{' '}
+                            {d.reversed_at ? `· ${formatDatetime12hDisplay(d.reversed_at)}` : ''}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="py-2 pe-3 whitespace-nowrap">
+                        <StatusBadge
+                          status={isReversed ? 'cancelled' : 'paid'}
+                          label={isReversed ? 'معكوس' : 'مطبق'}
+                        />
+                      </td>
+                      {canDiscount && !isLockedContract ? (
+                        <td className="py-2">
+                          {!isReversed ? (
+                            <button
+                              type="button"
+                              onClick={() => setReverseTarget(d)}
+                              className="whitespace-nowrap text-xs font-semibold text-error hover:underline"
+                            >
+                              إلغاء الخصم
+                            </button>
+                          ) : (
+                            <span className="text-xs text-on-surface-variant">—</span>
+                          )}
+                        </td>
+                      ) : null}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      <InstallmentDiscountModal
+        invoiceId={invoice.id}
+        item={discountTarget}
+        onClose={() => setDiscountTarget(null)}
+        onSuccess={(msg) => setToastMessage(msg)}
+      />
+      <ReverseInstallmentDiscountModal
+        invoiceId={invoice.id}
+        discount={reverseTarget}
+        onClose={() => setReverseTarget(null)}
+        onSuccess={(msg) => setToastMessage(msg)}
+      />
     </section>
   )
 }

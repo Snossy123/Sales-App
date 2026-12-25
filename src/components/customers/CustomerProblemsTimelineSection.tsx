@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../api/client'
-import type { PaginatedResponse } from '../../api/types'
+import type { InstallmentDiscount, PaginatedResponse } from '../../api/types'
+import { formatContractMoney } from '../../lib/customerContracts'
 import { CaseStageChip, CaseStatusBadge, CaseTypeBadge } from '../contracts/ContractCaseBadges'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
 import { formatRelativeAgeAr, localizeAuditNoteLine } from '../../lib/relativeTimeAr'
@@ -44,23 +45,107 @@ export function CustomerProblemsTimelineSection({ customerId }: { customerId: nu
     enabled: Boolean(customerId),
   })
 
+  const discountsQuery = useQuery({
+    queryKey: ['installment-discounts', 'customer-timeline', customerId],
+    queryFn: async () => {
+      const { data } = await api.get<PaginatedResponse<InstallmentDiscount>>('/installment-discounts', {
+        params: { customer_id: customerId, per_page: 100 },
+      })
+      return data.data ?? []
+    },
+    enabled: Boolean(customerId),
+  })
+
   const rows = query.data ?? []
+  const discounts = discountsQuery.data ?? []
 
   return (
     <section className="mb-md rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
-      <h2 className="mb-sm text-lg font-semibold">سجل المشاكل والإجراءات عبر كل العقود</h2>
+      <h2 className="mb-sm text-lg font-semibold">سجل المشاكل والإجراءات والخصومات عبر كل العقود</h2>
 
-      {query.isLoading && <p className="text-sm text-on-surface-variant">جاري تحميل سجل المشاكل...</p>}
+      {(query.isLoading || discountsQuery.isLoading) && (
+        <p className="text-sm text-on-surface-variant">جاري تحميل سجل العميل...</p>
+      )}
       {query.isError && <p className="text-sm text-error">{getErrorMessage(query.error)}</p>}
 
-      {!query.isLoading && !query.isError && rows.length === 0 && (
+      {!query.isLoading && !query.isError && rows.length === 0 && discounts.length === 0 && (
         <div className="rounded-lg border border-outline-variant/60 bg-surface-container-low/40 p-sm text-sm text-on-surface-variant">
-          لا توجد مشاكل أو إجراءات استبدال/استرجاع مسجلة لهذا العميل.
+          لا توجد مشاكل أو إجراءات استبدال/استرجاع أو خصومات مسجلة لهذا العميل.
         </div>
       )}
 
-      {rows.length > 0 && (
+      {(rows.length > 0 || discounts.length > 0) && (
         <ol className="space-y-sm">
+          {discounts.map((d) => {
+            const isReversed = Boolean(d.reversed_at)
+            const exactDate = d.created_at ? formatDatetime12hDisplay(d.created_at) : ''
+            return (
+              <li
+                key={`discount-${d.id}`}
+                className={`rounded-xl border p-sm text-sm ${
+                  isReversed
+                    ? 'border-outline-variant/70 bg-surface-container-low/20 opacity-80'
+                    : 'border-amber-200 bg-amber-50/25'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                      خصم قسط (غير نقدي)
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        isReversed ? 'bg-slate-200 text-slate-800' : 'bg-emerald-100 text-emerald-900'
+                      }`}
+                    >
+                      {isReversed ? 'معكوس' : 'مطبق'}
+                    </span>
+                    <span className="font-semibold tabular-nums text-amber-900">
+                      {formatContractMoney(Number(d.amount))}
+                      {d.discount_type === 'percent' && d.discount_percent
+                        ? ` (${Number(d.discount_percent)}%)`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[13px] text-on-surface-variant">
+                    <span title={exactDate || undefined}>{formatRelativeAgeAr(d.created_at)}</span>
+                    {d.sales_invoice?.id ? (
+                      <Link
+                        to={`/contracts/${d.sales_invoice.id}?tab=installments`}
+                        dir="ltr"
+                        className="font-semibold tabular-nums text-primary hover:underline"
+                      >
+                        {d.sales_invoice.invoice_number}
+                      </Link>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-md gap-y-1 text-[13px] text-on-surface-variant">
+                  <span>
+                    القسط: <strong className="tabular-nums text-on-surface">#{d.installment_item?.sequence ?? d.installment_item_id}</strong>
+                  </span>
+                  <span>
+                    المتبقي: <span className="tabular-nums">{formatContractMoney(Number(d.remaining_before))}</span>
+                    {' ← '}
+                    <strong className="tabular-nums text-on-surface">{formatContractMoney(Number(d.remaining_after))}</strong>
+                  </span>
+                  <span>
+                    المدير: <strong className="text-on-surface">{d.created_by_user?.name ?? 'غير مسجل'}</strong>
+                  </span>
+                  <span>
+                    السبب: <strong className="text-on-surface">{d.reason}</strong>
+                  </span>
+                </div>
+                {isReversed ? (
+                  <p className="mt-1 text-xs text-error">
+                    أُلغي بواسطة {d.reversed_by_user?.name ?? 'غير مسجل'}
+                    {d.reversed_at ? ` · ${formatDatetime12hDisplay(d.reversed_at)}` : ''}
+                    {d.reversal_reason ? ` — ${d.reversal_reason}` : ''}
+                  </p>
+                ) : null}
+              </li>
+            )
+          })}
           {rows.map((c) => {
             const debt = money(c.device_debt_amount)
             const disb = money(c.disbursement_amount)
