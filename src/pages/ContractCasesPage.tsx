@@ -374,18 +374,18 @@ export function ContractCasesPage() {
         </button>
       </div>
 
-      {/* Compact filters */}
-      <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-sm">
-        <div className="grid grid-cols-1 gap-xs sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.8fr)_repeat(4,minmax(120px,1fr))]">
-          <div className="relative">
-            <Icon name="search" size={16} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+      {/* Compact single-row filters on wide screens; clean 2-row wrap on medium/narrow screens with zero overflow */}
+      <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-2">
+        <div className="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">
+          <div className="relative min-w-[140px] flex-1 basis-[180px] xl:basis-auto">
+            <Icon name="search" size={15} className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-on-surface-variant" />
             <input
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="ابحث برقم العقد أو العميل أو التلفون أو السيريال…"
+              placeholder="عقد / عميل / تلفون / سيريال…"
               aria-label="بحث في المشاكل"
-              className="w-full rounded-lg border border-outline-variant bg-surface py-2 pe-3 ps-8 text-sm text-on-surface focus:border-primary focus:outline-none"
+              className="h-9 w-full min-w-0 rounded-lg border border-outline-variant bg-surface pe-2 ps-7 text-[13px] text-on-surface focus:border-primary focus:outline-none"
             />
           </div>
 
@@ -393,7 +393,7 @@ export function ContractCasesPage() {
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             aria-label="النوع"
-            className="rounded-lg border border-outline-variant bg-surface px-2.5 py-2 text-sm text-on-surface"
+            className="h-9 shrink-0 rounded-lg border border-outline-variant bg-surface px-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
           >
             <option value="">كل الأنواع</option>
             {Object.entries(contractCaseTypeLabels).map(([value, label]) => (
@@ -405,7 +405,7 @@ export function ContractCasesPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="الحالة"
-            className="rounded-lg border border-outline-variant bg-surface px-2.5 py-2 text-sm text-on-surface"
+            className="h-9 shrink-0 rounded-lg border border-outline-variant bg-surface px-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
           >
             <option value="">كل الحالات</option>
             {Object.entries(contractCaseStatusLabels).map(([value, label]) => (
@@ -417,7 +417,7 @@ export function ContractCasesPage() {
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value)}
             aria-label="المرحلة"
-            className="rounded-lg border border-outline-variant bg-surface px-2.5 py-2 text-sm text-on-surface"
+            className="h-9 shrink-0 rounded-lg border border-outline-variant bg-surface px-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
           >
             <option value="">كل المراحل</option>
             <option value="preliminary">مبدئي</option>
@@ -429,49 +429,47 @@ export function ContractCasesPage() {
             value={subReasonFilter}
             onChange={(e) => setSubReasonFilter(e.target.value)}
             aria-label="السبب الفرعي"
-            className="rounded-lg border border-outline-variant bg-surface px-2.5 py-2 text-sm text-on-surface"
+            className="h-9 max-w-[145px] shrink-0 rounded-lg border border-outline-variant bg-surface px-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
           >
             <option value="">كل الأسباب الفرعية</option>
             {SUB_REASON_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>{opt}</option>
             ))}
           </select>
-        </div>
 
-        <div className="mt-xs flex flex-wrap items-center justify-between gap-xs pt-xs text-xs text-on-surface-variant">
-          <div className="flex flex-wrap items-center gap-xs">
-            <label className="inline-flex items-center gap-1">
-              <span>من:</span>
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="rounded border border-outline-variant bg-surface px-2 py-1 text-xs text-on-surface"
-              />
-            </label>
-            <label className="inline-flex items-center gap-1">
-              <span>إلى:</span>
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="rounded border border-outline-variant bg-surface px-2 py-1 text-xs text-on-surface"
-              />
-            </label>
-          </div>
+          <label className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-outline-variant bg-surface px-1.5 text-xs text-on-surface-variant">
+            <span>من</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              aria-label="من تاريخ"
+              className="w-[106px] bg-transparent text-xs tabular-nums text-on-surface focus:outline-none"
+            />
+          </label>
 
-          <div className="flex items-center gap-sm">
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="inline-flex items-center gap-1 rounded-md border border-outline-variant px-2.5 py-1 text-xs font-semibold text-on-surface hover:bg-surface-container-low"
-              >
-                <Icon name="close" size={14} />
-                مسح الفلاتر
-              </button>
-            ) : null}
-          </div>
+          <label className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-outline-variant bg-surface px-1.5 text-xs text-on-surface-variant">
+            <span>إلى</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              aria-label="إلى تاريخ"
+              className="w-[106px] bg-transparent text-xs tabular-nums text-on-surface focus:outline-none"
+            />
+          </label>
+
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              title="مسح الفلاتر"
+              className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-outline-variant bg-surface px-2 text-xs font-semibold text-on-surface hover:bg-surface-container-low"
+            >
+              <Icon name="close" size={14} />
+              <span>مسح</span>
+            </button>
+          ) : null}
         </div>
       </div>
 

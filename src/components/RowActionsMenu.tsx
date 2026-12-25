@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   FloatingFocusManager,
   FloatingPortal,
@@ -29,16 +29,45 @@ interface RowActionsMenuProps {
   items: RowActionItem[]
 }
 
+function handleMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+  const menuItems = Array.from(
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+  )
+  if (menuItems.length === 0) return
+
+  const currentIdx = menuItems.findIndex((el) => el === document.activeElement)
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    menuItems[(currentIdx + 1) % menuItems.length]?.focus()
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    const nextIdx = currentIdx <= 0 ? menuItems.length - 1 : currentIdx - 1
+    menuItems[nextIdx]?.focus()
+  } else if (event.key === 'Home') {
+    event.preventDefault()
+    menuItems[0]?.focus()
+  } else if (event.key === 'End') {
+    event.preventDefault()
+    menuItems[menuItems.length - 1]?.focus()
+  }
+}
+
 export function RowActionsMenu({
   ariaLabel = 'المزيد من الإجراءات',
   items,
 }: RowActionsMenuProps) {
   const [open, setOpen] = useState(false)
-  const itemRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const [referenceEl, setReferenceEl] = useState<HTMLButtonElement | null>(null)
+  const [floatingEl, setFloatingEl] = useState<HTMLDivElement | null>(null)
 
-  const { refs, floatingStyles, context } = useFloating({
+  const { floatingStyles, context } = useFloating({
     open,
     onOpenChange: setOpen,
+    elements: {
+      reference: referenceEl,
+      floating: floatingEl,
+    },
     placement: 'bottom-end',
     strategy: 'fixed',
     middleware: [
@@ -54,43 +83,12 @@ export function RowActionsMenu({
   const role = useRole(context, { role: 'menu' })
   const { getReferenceProps, getFloatingProps } = useInteractions([click, dismiss, role])
 
-  const focusItem = (index: number) => {
-    const enabledIndexes = items
-      .map((item, idx) => (item.disabled ? -1 : idx))
-      .filter((idx) => idx >= 0)
-    if (enabledIndexes.length === 0) return
-    const clamped = ((index % enabledIndexes.length) + enabledIndexes.length) % enabledIndexes.length
-    itemRefs.current[enabledIndexes[clamped]]?.focus()
-  }
-
-  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const enabledIndexes = items
-      .map((item, idx) => (item.disabled ? -1 : idx))
-      .filter((idx) => idx >= 0)
-    if (enabledIndexes.length === 0) return
-
-    const activeIdx = itemRefs.current.findIndex((el) => el === document.activeElement)
-    const pos = enabledIndexes.indexOf(activeIdx)
-
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      focusItem(pos + 1)
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      focusItem(pos < 0 ? enabledIndexes.length - 1 : pos - 1)
-    } else if (event.key === 'Home') {
-      event.preventDefault()
-      focusItem(0)
-    } else if (event.key === 'End') {
-      event.preventDefault()
-      focusItem(enabledIndexes.length - 1)
-    }
-  }
+  const floatingProps = getFloatingProps()
 
   return (
     <>
       <button
-        ref={refs.setReference}
+        ref={setReferenceEl}
         type="button"
         aria-label={ariaLabel}
         aria-haspopup="menu"
@@ -105,19 +103,20 @@ export function RowActionsMenu({
         <FloatingPortal>
           <FloatingFocusManager context={context} modal={false} returnFocus>
             <div
-              ref={refs.setFloating}
+              ref={setFloatingEl}
               style={floatingStyles}
-              {...getFloatingProps({
-                onKeyDown: handleMenuKeyDown,
-              })}
+              {...floatingProps}
+              onKeyDown={(event) => {
+                if (typeof floatingProps.onKeyDown === 'function') {
+                  floatingProps.onKeyDown(event)
+                }
+                handleMenuKeyDown(event)
+              }}
               className="z-[80] min-w-[205px] max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest py-1 shadow-xl outline-none"
             >
-              {items.map((item, idx) => (
+              {items.map((item) => (
                 <button
                   key={item.id}
-                  ref={(el) => {
-                    itemRefs.current[idx] = el
-                  }}
                   type="button"
                   role="menuitem"
                   disabled={item.disabled}
