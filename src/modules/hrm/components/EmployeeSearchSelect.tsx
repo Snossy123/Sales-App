@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   FloatingPortal,
   autoUpdate,
@@ -11,12 +12,14 @@ import {
   useFloating,
   useInteractions,
 } from '@floating-ui/react'
+import { api } from '../../../api/client'
 import type { Employee } from '../../../api/types'
 import { Icon } from '../../../components/Icon'
 import { filterEmployeesByQuery } from '../lib/employeeSearch'
 
 interface EmployeeSearchSelectProps {
-  employees: Employee[]
+  employees?: Employee[]
+  apiEndpoint?: string
   value: number | ''
   onChange: (employeeId: number | '', employee?: Employee) => void
   placeholder?: string
@@ -24,31 +27,60 @@ interface EmployeeSearchSelectProps {
   required?: boolean
   disabled?: boolean
   className?: string
+  selectedLabelOverride?: string
 }
 
 export function EmployeeSearchSelect({
-  employees,
+  employees = [],
+  apiEndpoint,
   value,
   onChange,
-  placeholder = 'ابحث باسم الموظف أو الكود أو الهاتف أو الفرع...',
+  placeholder = 'ابحث باسم الموظف أو الكود أو الهاتف أو البصمة...',
   ariaLabel = 'اختيار الموظف',
   required,
   disabled,
   className = '',
+  selectedLabelOverride,
 }: EmployeeSearchSelectProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
+  const [cachedSelected, setCachedSelected] = useState<Employee | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
-  const selected = useMemo(
-    () => employees.find((e) => e.id === Number(value)) ?? null,
-    [employees, value],
-  )
+  useEffect(() => {
+    if (!apiEndpoint) return
+    const timer = setTimeout(() => setDebouncedQuery(query), 180)
+    return () => clearTimeout(timer)
+  }, [query, apiEndpoint])
+
+  const remoteQuery = useQuery({
+    queryKey: ['employee-search-select', apiEndpoint, debouncedQuery],
+    enabled: Boolean(apiEndpoint) && open,
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<{ data: Employee[] }>(apiEndpoint!, {
+        params: { q: debouncedQuery || undefined },
+        signal,
+      })
+      return data.data
+    },
+    staleTime: 10000,
+  })
+
+  const selected = useMemo(() => {
+    if (!value) return null
+    const fromStatic = employees.find((e) => e.id === Number(value))
+    if (fromStatic) return fromStatic
+    const fromRemote = (remoteQuery.data ?? []).find((e) => e.id === Number(value))
+    if (fromRemote) return fromRemote
+    if (cachedSelected && cachedSelected.id === Number(value)) return cachedSelected
+    return null
+  }, [employees, remoteQuery.data, cachedSelected, value])
 
   const filtered = useMemo(
-    () => filterEmployeesByQuery(employees, query),
-    [employees, query],
+    () => (apiEndpoint ? (remoteQuery.data ?? []) : filterEmployeesByQuery(employees, query)),
+    [apiEndpoint, remoteQuery.data, employees, query],
   )
 
   const [refEl, setRefEl] = useState<HTMLButtonElement | null>(null)
@@ -85,6 +117,7 @@ export function EmployeeSearchSelect({
   const { getReferenceProps, getFloatingProps } = useInteractions([click, dismiss])
 
   const selectEmployee = (emp: Employee) => {
+    setCachedSelected(emp)
     onChange(emp.id, emp)
     setOpen(false)
     setQuery('')
@@ -134,10 +167,10 @@ export function EmployeeSearchSelect({
         {...getReferenceProps()}
         className="flex w-full items-center justify-between gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-2 text-right text-sm disabled:opacity-50"
       >
-        <span className={`truncate ${selected ? 'text-on-surface' : 'text-on-surface-variant'}`}>
+        <span className={`truncate ${selected || selectedLabelOverride ? 'text-on-surface' : 'text-on-surface-variant'}`}>
           {selected
             ? `${selected.name} (${selected.employee_code})${branchName(selected) ? ` — ${branchName(selected)}` : ''}`
-            : placeholder}
+            : selectedLabelOverride || placeholder}
         </span>
         <span className="flex shrink-0 items-center gap-1">
           {selected && !disabled && (
@@ -198,7 +231,11 @@ export function EmployeeSearchSelect({
             </div>
 
             <ul className="max-h-56 overflow-y-auto py-1" role="listbox">
-              {filtered.length === 0 ? (
+              {apiEndpoint && remoteQuery.isFetching ? (
+                <li className="px-3 py-4 text-center text-xs text-on-surface-variant">
+                  جاري البحث...
+                </li>
+              ) : filtered.length === 0 ? (
                 <li className="px-3 py-4 text-center text-xs text-on-surface-variant">
                   لا توجد نتائج مطابقة
                 </li>
@@ -228,10 +265,11 @@ export function EmployeeSearchSelect({
                           {emp.employee_code}
                         </span>
                       </div>
-                      {(bName || emp.phone) && (
+                      {(bName || emp.phone || emp.zk_pin) && (
                         <div className="flex flex-wrap items-center gap-x-3 text-[11px] text-on-surface-variant">
                           {bName && <span>{bName}</span>}
                           {emp.phone && <span dir="ltr" className="font-mono">{emp.phone}</span>}
+                          {emp.zk_pin && <span className="font-mono">بصمة: {emp.zk_pin}</span>}
                         </div>
                       )}
                     </li>
