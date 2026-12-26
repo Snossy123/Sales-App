@@ -27,6 +27,7 @@ import { ContractPrintActions } from '../components/contracts/ContractPrintActio
 import { ContractReviewDetails } from '../components/contracts/ContractReviewDetails'
 import { ContractReturnSettlementSection } from '../components/contracts/ContractReturnSettlementSection'
 import { ContractProblemWizard } from '../components/contracts/ContractProblemWizard'
+import { CorrectContractCustomerModal } from '../components/contracts/CorrectContractCustomerModal'
 import { ConvertCashToInstallmentModal } from '../components/contracts/ConvertCashToInstallmentModal'
 import { Icon } from '../components/Icon'
 import { SalesPageShell } from '../components/SalesPageShell'
@@ -80,6 +81,7 @@ export function ContractDetailPage() {
   const [wizardOpen, setWizardOpen] = useState(false)
   const [wizardCaseType, setWizardCaseType] = useState<ContractProblemCaseType | null>(null)
   const [convertOpen, setConvertOpen] = useState(false)
+  const [correctCustomerOpen, setCorrectCustomerOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteReason, setDeleteReason] = useState('')
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
@@ -368,14 +370,29 @@ export function ContractDetailPage() {
                     className="z-[80] min-w-[220px] max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest py-1 shadow-xl"
                   >
                     {!isReturned && canEditContract(user, invoice) ? (
-                      <Link
-                        to={contractEditPath(invoice.id)}
-                        onClick={() => setMoreMenuOpen(false)}
-                        className="flex items-center gap-2 px-3 py-2 text-[13px] text-on-surface hover:bg-surface-container-low"
-                      >
-                        <Icon name="edit" size={16} className="text-on-surface-variant" />
-                        {isClosedContract(invoice) ? 'تصحيح البيانات' : 'تعديل العقد'}
-                      </Link>
+                      <>
+                        <Link
+                          to={contractEditPath(invoice.id)}
+                          onClick={() => setMoreMenuOpen(false)}
+                          className="flex items-center gap-2 px-3 py-2 text-[13px] text-on-surface hover:bg-surface-container-low"
+                        >
+                          <Icon name="edit" size={16} className="text-on-surface-variant" />
+                          {isClosedContract(invoice) ? 'تصحيح البيانات' : 'تعديل العقد'}
+                        </Link>
+                        {!isClosedContract(invoice) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMoreMenuOpen(false)
+                              setCorrectCustomerOpen(true)
+                            }}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low"
+                          >
+                            <Icon name="person_edit" size={16} className="text-on-surface-variant" />
+                            تصحيح العميل ونقل السندات
+                          </button>
+                        )}
+                      </>
                     ) : null}
                     {!isLockedClosed && canConvertCashToInstallment(user, invoice) ? (
                       <button
@@ -707,6 +724,19 @@ export function ContractDetailPage() {
           onSuccess={() => {
             queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'contract-detail', id] })
             setActiveTab('installments')
+          }}
+        />
+      )}
+      {invoice && (
+        <CorrectContractCustomerModal
+          invoice={invoice}
+          open={correctCustomerOpen}
+          onClose={() => setCorrectCustomerOpen(false)}
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ['sales-invoice'] })
+            queryClient.invalidateQueries({ queryKey: ['sales-invoices'] })
+            queryClient.invalidateQueries({ queryKey: ['customers'] })
+            queryClient.invalidateQueries({ queryKey: ['custody-vouchers'] })
           }}
         />
       )}

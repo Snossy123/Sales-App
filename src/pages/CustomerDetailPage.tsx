@@ -8,7 +8,7 @@ import { CustomerCallTimelineSection } from '../components/customers/CustomerCal
 import { CustomerComplaintsSection } from '../components/customers/CustomerComplaintsSection'
 import { CustomerContractsSection } from '../components/customers/CustomerContractsSection'
 import { CustomerProblemsTimelineSection } from '../components/customers/CustomerProblemsTimelineSection'
-import { CustomerReferralRewardsSection } from '../components/customers/CustomerReferralRewardsSection'
+import { CustomerRewardsTab } from '../components/customers/CustomerRewardsTab'
 import { CustomerDeviceHistorySection } from '../components/customers/CustomerDeviceHistorySection'
 import { CustomerInstallationsSection } from '../components/customers/CustomerInstallationsSection'
 import { CustomerOwnershipTransfersSection } from '../components/customers/CustomerOwnershipTransfersSection'
@@ -77,6 +77,7 @@ const PROFILE_TABS = [
   { id: 'installations', label: 'التركيبات' },
   { id: 'complaints', label: 'الشكاوى' },
   { id: 'warranty', label: 'الضمان' },
+  { id: 'rewards', label: 'المكافآت' },
   { id: 'referrals', label: 'الترشيحات' },
   { id: 'evaluations', label: 'التقييم' },
   { id: 'attachments', label: 'الملفات' },
@@ -577,10 +578,18 @@ export function CustomerDetailPage() {
                   </section>
                 )}
 
-                <CustomerReferralRewardsSection
-                  customerId={customer.id}
-                  canDeliver={canManage || userCanCrud(user, 'customers', 'edit')}
-                />
+                <div className="mb-md flex flex-wrap items-center justify-between gap-sm rounded-xl border border-primary/25 bg-primary/5 px-md py-sm text-sm">
+                  <span className="font-medium text-on-surface">
+                    لإدارة أرصدة التركيبات والصرف وخصومات الأقساط وسلسلة الترشيح الكاملة:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('rewards')}
+                    className="inline-flex items-center gap-1 rounded-lg bg-primary px-sm py-1 text-xs font-semibold text-on-primary"
+                  >
+                    فتح تبويب المكافآت
+                  </button>
+                </div>
                 <CustomerProblemsTimelineSection customerId={customer.id} />
                 <CustomerDeviceHistorySection
                   customerId={customer.id}
@@ -653,6 +662,13 @@ export function CustomerDetailPage() {
             )}
 
             {activeTab === 'warranty' && <CustomerWarrantySection invoices={invoices} />}
+
+            {activeTab === 'rewards' && (
+              <CustomerRewardsTab
+                customerId={customer.id}
+                canManage={canManage || userCanCrud(user, 'customers', 'edit')}
+              />
+            )}
 
             {activeTab === 'referrals' && <CustomerReferralsSection customer={customer} />}
 

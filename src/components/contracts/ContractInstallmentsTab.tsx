@@ -117,12 +117,12 @@ function InstallmentsTable({
     },
     {
       key: 'paid_amount',
-      header: 'مسدد نقدًا',
+      header: 'مسدد (نقدي)',
       render: (row: InstallmentItem) => formatContractMoney(Number(row.paid_amount ?? 0)),
     },
     {
       key: 'discount_amount',
-      header: 'خصم',
+      header: 'خصم / مكافأة',
       render: (row: InstallmentItem) => {
         const discount = installmentDiscountAmount(row)
         return discount > 0.009 ? (
@@ -246,6 +246,7 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
     0,
   )
   const discounts = invoice.installment_discounts ?? []
+  const rewardApplications = invoice.reward_applications ?? []
 
   if (feeItems.length === 0 && transferredBalanceItems.length === 0) {
     if (isOwnershipTransfer) {
@@ -324,6 +325,13 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
                   value={formatContractMoney(ledger.confirmedInstallmentPaid)}
                   tone="emerald"
                 />
+                {ledger.confirmedRewardPaid > 0.009 ? (
+                  <SummaryCard
+                    label="مكافآت رصيد (غير نقدي مؤكد)"
+                    value={formatContractMoney(ledger.confirmedRewardPaid)}
+                    tone="amber"
+                  />
+                ) : null}
                 <SummaryCard
                   label="إجمالي الخصومات (غير نقدي)"
                   value={formatContractMoney(ledger.installmentDiscountTotal)}
@@ -346,8 +354,11 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
                 الأقساط {formatContractMoney(feeTotalDue)} + المقدمة{' '}
                 {formatContractMoney(summary.downPayment)} = إجمالي التعاقد{' '}
                 {formatContractMoney(feeTotalDue + summary.downPayment)}
+                {ledger.confirmedRewardPaid > 0.009
+                  ? ` · مكافآت غير نقدية مؤكدة: ${formatContractMoney(ledger.confirmedRewardPaid)}`
+                  : ''}
                 {ledger.installmentDiscountTotal > 0.009
-                  ? ` · خصومات إدارية (لا تدخل الخزنة): ${formatContractMoney(ledger.installmentDiscountTotal)}`
+                  ? ` · خصومات غير نقدية (لا تدخل الخزنة): ${formatContractMoney(ledger.installmentDiscountTotal)}`
                   : ''}
                 {ledger.downPaymentUnverified > 0
                   ? ` · المقدمة غير مؤكدة بسند: ${formatContractMoney(ledger.downPaymentUnverified)}`
@@ -369,6 +380,76 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
             isLockedContract={isLockedContract}
             onDiscount={setDiscountTarget}
           />
+        </div>
+      ) : null}
+
+      {rewardApplications.length > 0 ? (
+        <div className="space-y-sm rounded-xl border border-primary/25 bg-primary/5 p-md">
+          <div className="flex flex-wrap items-center justify-between gap-sm">
+            <div>
+              <h3 className="text-sm font-bold text-on-surface">
+                تخصيص مكافآت العملاء (دفع/خصم غير نقدي مؤكد)
+              </h3>
+              <p className="text-xs text-on-surface-variant">
+                مربوط مباشرة برصيد التركيبات وعملية الصرف — لا يدخل ضمن التحصيل النقدي ولا يظهر كـ legacy غير مؤكد.
+              </p>
+            </div>
+            {invoice.customer_id ? (
+              <Link
+                to={`/customers/${invoice.customer_id}?tab=rewards`}
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                فتح تبويب المكافآت للعميل
+              </Link>
+            ) : null}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-start text-[13px]">
+              <thead className="border-b border-outline-variant text-xs text-on-surface-variant">
+                <tr>
+                  <th className="py-2 pe-3 text-start font-medium">القسط</th>
+                  <th className="py-2 pe-3 text-start font-medium">القيمة</th>
+                  <th className="py-2 pe-3 text-start font-medium">قبل ← بعد</th>
+                  <th className="py-2 pe-3 text-start font-medium">الترشيح / الصرف</th>
+                  <th className="py-2 pe-3 text-start font-medium">الفاعل</th>
+                  <th className="py-2 text-start font-medium">الحالة</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/60">
+                {rewardApplications.map((app, idx) => (
+                  <tr key={app.id ?? `ra-${idx}`}>
+                    <td className="py-2 pe-3 tabular-nums">
+                      #{app.installment_item?.sequence ?? app.installment_number ?? app.installment_item_id ?? '—'}
+                    </td>
+                    <td className="py-2 pe-3 whitespace-nowrap font-semibold tabular-nums text-primary">
+                      {formatContractMoney(Number(app.amount))}
+                    </td>
+                    <td className="py-2 pe-3 whitespace-nowrap tabular-nums text-on-surface-variant">
+                      {app.remaining_before != null ? formatContractMoney(Number(app.remaining_before)) : '—'} ←{' '}
+                      <strong className="text-on-surface">
+                        {app.remaining_after != null ? formatContractMoney(Number(app.remaining_after)) : '—'}
+                      </strong>
+                    </td>
+                    <td className="py-2 pe-3 text-xs text-on-surface-variant">
+                      {app.credit?.referral_lead_id ? `ترشيح #${app.credit.referral_lead_id}` : '—'}
+                      {app.redemption?.id || app.redemption_id ? ` · صرف #${app.redemption?.id ?? app.redemption_id}` : ''}
+                    </td>
+                    <td className="py-2 pe-3 text-xs">
+                      {app.is_auto || app.redemption?.is_auto_installment
+                        ? 'تلقائي (النظام)'
+                        : (app.applied_by_user?.name ?? app.redemption?.redeemed_by?.name ?? app.actor_name ?? 'يدوي')}
+                    </td>
+                    <td className="py-2 whitespace-nowrap">
+                      <StatusBadge
+                        status={app.reversed_at ? 'cancelled' : 'paid'}
+                        label={app.reversed_at ? 'معكوس' : 'مؤكد'}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
 

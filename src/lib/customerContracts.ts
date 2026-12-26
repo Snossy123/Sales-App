@@ -283,6 +283,7 @@ export interface ContractLedger {
   downPaymentUnverified: number
   installmentPrincipal: number
   confirmedInstallmentPaid: number
+  confirmedRewardPaid: number
   installmentDiscountTotal: number
   confirmedOutstanding: number
   confirmedOverdue: number
@@ -303,6 +304,14 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
   const confirmedPayments = (invoice.payment_transactions ?? []).filter(isConfirmedPayment)
 
   const appliedByItem = new Map<number, number>()
+  const rewardPaidByItem = new Map<number, number>()
+  for (const app of invoice.reward_applications ?? []) {
+    if (app.reversed_at || app.installment_discount_id != null) continue
+    const itemId = app.installment_item_id
+    if (itemId != null) {
+      rewardPaidByItem.set(itemId, (rewardPaidByItem.get(itemId) ?? 0) + Number(app.amount ?? 0))
+    }
+  }
   const allocatedReceipts = new Set(confirmedPayments.filter((payment) => !payment.refund_of_id && payment.active_installment_allocations?.length).map((payment) => payment.id))
   let downApplied = 0
   let unallocated = 0
@@ -339,13 +348,14 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
   let totalDiscount = 0
   for (const item of items) {
     const confirmed = appliedByItem.get(item.id) ?? 0
+    const rewardPaid = rewardPaidByItem.get(item.id) ?? 0
     const discount = installmentDiscountAmount(item)
     totalDiscount += discount
     const isInactive =
       item.status === 'cancelled' ||
       Boolean(item.is_suspended || item.suspended_at) ||
       Boolean(item.is_ownership_transferred || item.ownership_transferred_at)
-    const legacy = Math.max(0, Number(item.paid_amount ?? 0) - confirmed)
+    const legacy = Math.max(0, Number(item.paid_amount ?? 0) - confirmed - rewardPaid)
     if (legacy > 0.009) {
       legacyCredits.push({
         installmentItemId: item.id,
@@ -354,7 +364,7 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
         paidAt: item.paid_at ?? null,
       })
     }
-    const remainder = Math.max(0, Number(item.amount ?? 0) - confirmed - discount)
+    const remainder = Math.max(0, Number(item.amount ?? 0) - confirmed - rewardPaid - discount)
     if (!isInactive) {
       activeOutstanding += remainder
       const due = item.due_date ? new Date(item.due_date) : null
@@ -366,6 +376,7 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
 
   const installmentPrincipal = items.reduce((sum, item) => sum + Number(item.amount ?? 0), 0)
   const confirmedInstallmentPaid = [...appliedByItem.values()].reduce((sum, amount) => sum + amount, 0)
+  const confirmedRewardPaid = [...rewardPaidByItem.values()].reduce((sum, amount) => sum + amount, 0)
   const invoiceDiscountTotal = Number(invoice.installment_discount_total ?? 0)
   const installmentDiscountTotal = Math.max(totalDiscount, invoiceDiscountTotal)
 
@@ -375,6 +386,7 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
     downPaymentUnverified: Math.max(0, downPayment - downApplied),
     installmentPrincipal,
     confirmedInstallmentPaid,
+    confirmedRewardPaid,
     installmentDiscountTotal,
     confirmedOutstanding: activeOutstanding,
     confirmedOverdue,

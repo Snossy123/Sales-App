@@ -7,6 +7,7 @@ import type { SalesInvoice } from '../api/types'
 import { AsyncState } from '../components/AsyncState'
 import { ContractPrintActions } from '../components/contracts/ContractPrintActions'
 import { ContractProblemWizard } from '../components/contracts/ContractProblemWizard'
+import { CorrectContractCustomerModal } from '../components/contracts/CorrectContractCustomerModal'
 import { ConvertCashToInstallmentModal } from '../components/contracts/ConvertCashToInstallmentModal'
 import { ContractInstallmentsTab } from '../components/contracts/ContractInstallmentsTab'
 import { ContractReviewDecisionPanel } from '../components/contracts/ContractReviewDecisionPanel'
@@ -31,6 +32,7 @@ export function InvoiceReviewDetailPage() {
   const [customerAppPasswordUpdatedOverride, setCustomerAppPasswordUpdatedOverride] = useState<boolean | null>(null)
   const [exchangeOpen, setExchangeOpen] = useState(false)
   const [convertOpen, setConvertOpen] = useState(false)
+  const [correctCustomerOpen, setCorrectCustomerOpen] = useState(false)
   const user = useAuthStore((s) => s.user)
   const { canApprove, canReject, canView: canViewDecision } = contractReviewPermissions(user)
 
@@ -149,13 +151,23 @@ export function InvoiceReviewDetailPage() {
       actions={
         <div className="flex flex-wrap items-center gap-sm">
           {invoice && !isLockedClosed && canEditContract(user, invoice) ? (
-            <Link
-              to={contractEditPath(invoice.id)}
-              className="inline-flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary"
-            >
-              <Icon name="edit" size={18} />
-              تعديل العقد
-            </Link>
+            <>
+              <Link
+                to={contractEditPath(invoice.id)}
+                className="inline-flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-medium text-on-primary"
+              >
+                <Icon name="edit" size={18} />
+                تعديل العقد
+              </Link>
+              <button
+                type="button"
+                onClick={() => setCorrectCustomerOpen(true)}
+                className="inline-flex items-center gap-xs rounded-lg border border-primary px-md py-sm text-sm font-medium text-primary hover:bg-primary/5"
+              >
+                <Icon name="person_edit" size={18} />
+                تصحيح العميل ونقل السندات
+              </button>
+            </>
           ) : null}
           {invoice && !isLockedClosed && canConvertCashToInstallment(user, invoice) ? (
             <button
@@ -347,6 +359,19 @@ export function InvoiceReviewDetailPage() {
           onClose={() => setConvertOpen(false)}
           onSuccess={() => {
             queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'review', id] })
+          }}
+        />
+      )}
+      {invoice && (
+        <CorrectContractCustomerModal
+          invoice={invoice}
+          open={correctCustomerOpen}
+          onClose={() => setCorrectCustomerOpen(false)}
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ['sales-invoice'] })
+            queryClient.invalidateQueries({ queryKey: ['sales-invoices'] })
+            queryClient.invalidateQueries({ queryKey: ['customers'] })
+            queryClient.invalidateQueries({ queryKey: ['custody-vouchers'] })
           }}
         />
       )}

@@ -1,6 +1,11 @@
 import { Icon } from '../../../components/Icon'
 import type { HrmUserSalesTarget } from '../../../api/types'
-import { salesTargetCommissionLabel, salesTargetEarnedLabel } from '../salesTargetCommission'
+import { formatAccountingMoney } from '../../../lib/format'
+import {
+  formatTargetDate,
+  salesTargetCommissionLabel,
+  salesTargetEarnedLabel,
+} from '../salesTargetCommission'
 
 interface SalesTargetProgressCardProps {
   target: HrmUserSalesTarget
@@ -11,6 +16,8 @@ export function SalesTargetProgressCard({ target, compact = false }: SalesTarget
   const goal = Number(target.target_count ?? 0)
   const achieved = Number(target.achieved_count ?? 0)
   const percent = goal > 0 ? Math.min(100, Math.round((achieved / goal) * 100)) : 0
+  const isFixedIncomplete =
+    (target.commission_type ?? 'percent') === 'fixed' && goal > 0 && achieved < goal && achieved > 0
 
   return (
     <div
@@ -25,8 +32,8 @@ export function SalesTargetProgressCard({ target, compact = false }: SalesTarget
         </h2>
       </div>
       {!compact && (
-        <p className="mb-sm text-sm text-on-surface-variant">
-          من {target.target_start} إلى {target.target_end}
+        <p className="mb-sm text-sm text-on-surface-variant tabular-nums">
+          من {formatTargetDate(target.target_start)} إلى {formatTargetDate(target.target_end)}
         </p>
       )}
       <div className="mb-xs flex items-end justify-between gap-sm">
@@ -42,9 +49,16 @@ export function SalesTargetProgressCard({ target, compact = false }: SalesTarget
         />
       </div>
       {!compact && (
-        <p className="mt-sm text-sm text-on-surface-variant">
-          العمولة: {salesTargetCommissionLabel(target)} — المستحق: {salesTargetEarnedLabel(target)}
-        </p>
+        <div className="mt-sm space-y-0.5 text-sm text-on-surface-variant">
+          <p>
+            العمولة: {salesTargetCommissionLabel(target)} — المستحق: {salesTargetEarnedLabel(target)}
+          </p>
+          {isFixedIncomplete && target.commission_prorated != null && (
+            <p className="text-xs">
+              معاينة تناسبية ({percent}%): {formatAccountingMoney(target.commission_prorated)}
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

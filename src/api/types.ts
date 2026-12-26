@@ -1165,6 +1165,7 @@ export interface SalesInvoice {
   payment_transactions?: PaymentTransaction[]
   installment_discount_total?: string | number
   installment_discounts?: InstallmentDiscount[]
+  reward_applications?: CustomerRewardApplicationItem[]
   return_settlement?: ContractReturnSettlement | null
 }
 
@@ -1416,6 +1417,9 @@ export interface HrmUserSalesTarget {
   commission_amount?: string | number | null
   commission_percent?: string | number | null
   commission_earned?: string | number | null
+  commission_prorated?: string | number | null
+  achievement_percent?: number
+  is_achieved?: boolean
 }
 
 export interface PriceCatalogItem {
@@ -1483,15 +1487,58 @@ export interface CustomerRewardGift {
   promotion?: { id: number; name_ar: string } | null
 }
 
+export interface CustomerRewardApplicationItem {
+  id: number | null
+  source?: 'confirmed_application' | 'historical_redemption_detail' | string
+  redemption_id?: number | null
+  credit_id?: number | null
+  referral_lead_id?: number | null
+  sales_invoice_id?: number | null
+  invoice_number?: string | null
+  installment_item_id?: number | null
+  installment_number?: number | null
+  installment_discount_id?: number | null
+  amount: number | string
+  remaining_before?: number | string | null
+  remaining_after?: number | string | null
+  is_auto?: boolean
+  actor_name?: string | null
+  note?: string | null
+  applied_at?: string | null
+  created_at?: string | null
+  reversed_at?: string | null
+  reversed_by_name?: string | null
+  reversal_reason?: string | null
+  status?: 'confirmed' | 'confirmed_historical' | 'reversed' | string
+  installment_item?: { id?: number; sequence?: number; due_date?: string } | null
+  credit?: { id?: number; referral_lead_id?: number; locked_cash_value?: number | string; referral_lead?: { id?: number; name?: string; phone?: string } | null } | null
+  redemption?: { id?: number; is_auto_installment?: boolean; redeemed_by?: { id?: number; name?: string } | null } | null
+  applied_by_user?: { id?: number; name?: string } | null
+  reversed_by_user?: { id?: number; name?: string } | null
+}
+
 export interface InstallationCreditItem {
   id: number
   referral_lead_id: number
   source_name?: string | null
+  referral_phone?: string | null
+  referral_status?: string | null
+  installed_at?: string | null
+  converted_customer_id?: number | null
+  converted_customer_name?: string | null
+  promotion_id?: number | null
+  promotion_name?: string | null
   locked_cash_value: number
   status: 'available' | 'redeemed' | 'expired' | 'cancelled'
   earned_at?: string | null
   expires_at?: string | null
   days_remaining: number
+  redemption_id?: number | null
+  redemption_type?: 'cash' | 'service' | 'gift' | null
+  is_auto?: boolean
+  actor_name?: string | null
+  applications?: CustomerRewardApplicationItem[]
+  cancelled_at?: string | null
   reconciled_at?: string | null
   reconciliation_note?: string | null
 }
@@ -1506,18 +1553,33 @@ export interface InstallationCreditRedemptionItem {
   is_auto_installment: boolean
   redeemed_at: string
   promotion_snapshot?: {
+    id?: number
     name_ar?: string
+    promotion_type?: string
+    discount_value?: number
     required_installations?: number
     gift_name?: string | null
     includes_subscription_renewal?: boolean
   } | null
+  distribution_details?: Record<string, unknown> | null
   redeemed_by?: { id: number; name: string } | null
+  applications?: CustomerRewardApplicationItem[]
+  reversed_at?: string | null
+  reversal_reason?: string | null
+  status?: 'active' | 'reversed' | string
+  can_reverse?: boolean
 }
 
 export interface InstallationCreditWallet {
   available_count: number
+  redeemed_count?: number
+  expired_count?: number
+  cancelled_count?: number
   cashable_count: number
   total_cash_value: number
+  total_earned_value?: number
+  total_applied_to_installments?: number
+  total_surplus_balance?: number
   has_active_installments: boolean
   can_redeem_cash: boolean
   can_redeem_offers: boolean
@@ -1539,6 +1601,7 @@ export interface InstallationCreditWallet {
     }>
   }
   redemptions: InstallationCreditRedemptionItem[]
+  applications?: CustomerRewardApplicationItem[]
 }
 
 export interface CustomerReferralRewards {
