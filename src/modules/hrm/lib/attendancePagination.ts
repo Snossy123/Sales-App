@@ -1,4 +1,4 @@
-export type AttendanceDatePreset = 'today' | 'yesterday' | 'week' | 'payroll' | 'all' | 'custom'
+export type AttendanceDatePreset = 'today' | 'yesterday' | 'week' | 'month' | 'all' | 'custom'
 
 export interface AttendanceSummary {
   total: number
@@ -57,10 +57,19 @@ export function getAttendanceDatePreset(
     }
     case 'week':
       return { from: addDaysYmd(serverToday, -6), to: serverToday }
-    case 'payroll':
+    case 'month': {
+      const m = serverToday.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+      if (m) {
+        const y = Number(m[1])
+        const mo = Number(m[2])
+        const lastDay = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+        const pad = (n: number) => String(n).padStart(2, '0')
+        return { from: `${y}-${pad(mo)}-01`, to: `${y}-${pad(mo)}-${pad(lastDay)}` }
+      }
       return payrollPeriod
         ? { from: payrollPeriod.start, to: payrollPeriod.end }
         : { from: serverToday, to: serverToday }
+    }
     case 'all':
     default:
       return { from: '', to: '' }

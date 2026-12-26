@@ -1,15 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { calculateDayFractionAmount, getPayrollPeriod } from './payrollPeriod'
+import {
+  calculateDayFractionAmount,
+  formatArabicMonthYear,
+  getCalendarMonthPeriod,
+  getPayrollPeriod,
+} from './payrollPeriod'
 
 describe('HRM payroll period and deduction fractions', () => {
-  it('defaults to 21st -> 20th in local timezone with zero UTC shift', () => {
+  it('defaults to full calendar month (01 -> end of month) with zero UTC shift', () => {
+    expect(getPayrollPeriod(undefined, new Date(2026, 11, 26))).toEqual({
+      start: '2026-12-01',
+      end: '2026-12-31',
+    })
+    expect(getCalendarMonthPeriod(2026, 2)).toEqual({
+      start: '2026-02-01',
+      end: '2026-02-28',
+    })
+    expect(formatArabicMonthYear(2026, 12)).toBe('ديسمبر 2026')
+  })
+
+  it('still supports explicit custom cycle start day when configured', () => {
     expect(getPayrollPeriod(21, new Date(2026, 11, 26))).toEqual({
       start: '2026-12-21',
       end: '2027-01-20',
-    })
-    expect(getPayrollPeriod(21, new Date(2026, 11, 10))).toEqual({
-      start: '2026-11-21',
-      end: '2026-12-20',
     })
   })
 

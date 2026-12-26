@@ -2851,6 +2851,11 @@ export interface HrmPayrollRecord {
   gross_total: string | number
   final_total: string | number
   payment_status: string
+  lifecycle_status?: 'draft' | 'reviewed' | 'approved' | 'paid' | 'closed' | 'reversed' | string
+  payout_method_snapshot?: string | null
+  payout_number_snapshot?: string | null
+  is_legacy_snapshot?: boolean
+  reversal_reason?: string | null
   locked_at?: string | null
   created_by?: number | null
   employee?: Employee
@@ -2863,6 +2868,9 @@ export interface HrmAllowance {
   description: string
   reason?: string | null
   type: 'allowance' | 'deduction' | 'bonus' | string
+  status?: 'draft' | 'approved' | 'consumed' | 'cancelled' | string
+  consumed_in_payroll_record_id?: number | null
+  consumed_at?: string | null
   amount: string | number
   amount_type?: 'fixed' | 'percent' | string
   deduction_kind?: 'quarter_day' | 'half_day' | 'full_day' | 'fixed' | 'percent' | 'behavioral' | string | null
@@ -2870,15 +2878,21 @@ export interface HrmAllowance {
   period_start?: string | null
   period_end?: string | null
   employees?: Employee[]
+  creator?: { id: number; name: string } | null
+  consumed_in_payroll?: { id: number; ref_no?: string | null } | null
 }
 
 export interface HrmPayrollGroup {
   id: number
   name: string
+  period_start?: string | null
+  period_end?: string | null
   branch_id?: number | null
   status: string
   payment_status?: string
   gross_total?: string | number
+  payroll_records_count?: number
+  payroll_records?: HrmPayrollRecord[]
   payrollRecords?: HrmPayrollRecord[]
   branch?: Branch
   creator?: { id: number; name: string }

@@ -85,7 +85,7 @@ import { HrmDashboardPage } from '../modules/hrm/pages/HrmDashboardPage'
 import { HrmAttendancePage } from '../modules/hrm/pages/HrmAttendancePage'
 import { HrmLeavesPage } from '../modules/hrm/pages/HrmLeavesPage'
 import { HrmShiftsPage } from '../modules/hrm/pages/HrmShiftsPage'
-import { HrmPayrollPage } from '../modules/hrm/pages/HrmPayrollPage'
+import { HrmPayrollWorkspacePage } from '../modules/hrm/pages/HrmPayrollWorkspacePage'
 import { HrmHolidaysPage } from '../modules/hrm/pages/HrmHolidaysPage'
 import { HrmSettingsPage } from '../modules/hrm/pages/HrmSettingsPage'
 import { HrmEmployeesPage } from '../modules/hrm/pages/HrmEmployeesPage'
@@ -95,8 +95,6 @@ import { HrmZkDevicesPage } from '../modules/hrm/pages/HrmZkDevicesPage'
 import { HrmLeaveTypesPage } from '../modules/hrm/pages/HrmLeaveTypesPage'
 import { HrmJobsPage } from '../modules/hrm/pages/HrmJobsPage'
 import { HrmAllowancesPage } from '../modules/hrm/pages/HrmAllowancesPage'
-import { HrmPayrollGroupsPage } from '../modules/hrm/pages/HrmPayrollGroupsPage'
-import { HrmReportsPage } from '../modules/hrm/pages/HrmReportsPage'
 import { AccountingDashboardPage } from '../modules/accounting/pages/AccountingDashboardPage'
 import { ChartOfAccountsPage } from '../modules/accounting/pages/ChartOfAccountsPage'
 import { AccountLedgerPage } from '../modules/accounting/pages/AccountLedgerPage'
@@ -336,9 +334,9 @@ export function AppRoutes() {
             <Route path="hrm/shifts" element={<HrmShiftsPage />} />
             <Route path="hrm/holidays" element={<HrmHolidaysPage />} />
             <Route path="hrm/allowances" element={<HrmAllowancesPage />} />
-            <Route path="hrm/payroll" element={<HrmPayrollPage />} />
-            <Route path="hrm/payroll-groups" element={<HrmPayrollGroupsPage />} />
-            <Route path="hrm/reports" element={<HrmReportsPage />} />
+            <Route path="hrm/payroll" element={<HrmPayrollWorkspacePage defaultTab="records" />} />
+            <Route path="hrm/payroll-groups" element={<HrmPayrollWorkspacePage defaultTab="run" />} />
+            <Route path="hrm/reports" element={<HrmPayrollWorkspacePage defaultTab="calculate" />} />
             <Route path="hrm/settings" element={<HrmSettingsPage />} />
             <Route path="admin/users" element={<AdminUsersPage />} />
             <Route path="admin/roles" element={<AdminRolesPage />} />

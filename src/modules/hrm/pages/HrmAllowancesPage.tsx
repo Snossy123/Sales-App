@@ -15,6 +15,8 @@ import { NumericInput } from '../../../components/ui/NumericInput'
 import { TextInput } from '../../../components/ui/TextInput'
 import { EmployeeSearchSelect } from '../components/EmployeeSearchSelect'
 import { filterEmployeesByQuery } from '../lib/employeeSearch'
+import { movementStatusLabel } from '../lib/payrollLabels'
+import { getPayrollPeriod } from '../lib/payrollPeriod'
 
 interface HrmDebt {
   id: number
@@ -22,6 +24,9 @@ interface HrmDebt {
   amount: string | number
   remaining_balance: string | number
   payroll_deduction_amount: string | number
+  disbursed_date?: string | null
+  period_start?: string | null
+  period_end?: string | null
   reason?: string | null
   status: string
   created_at?: string
@@ -29,7 +34,19 @@ interface HrmDebt {
   creator?: { id: number; name: string }
 }
 
-type TabId = 'allowance' | 'deduction' | 'bonus' | 'advance'
+interface HrmPartialAdjustment {
+  id: number
+  employee_id: number
+  period_start: string
+  period_end: string
+  amount: string | number
+  reason: string
+  created_at?: string
+  employee?: Employee
+  creator?: { id: number; name: string }
+}
+
+type TabId = 'allowance' | 'deduction' | 'bonus' | 'advance' | 'adjustment'
 
 const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 text-sm focus:outline-none focus:border-primary bg-surface-container-lowest'
 
@@ -64,16 +81,35 @@ export function HrmAllowancesPage() {
   })
 
   const [empSearch, setEmpSearch] = useState('')
+  const [confirmApplyAll, setConfirmApplyAll] = useState(false)
+
+  // State for Partial Adjustments
+  const [adjModalOpen, setAdjModalOpen] = useState(false)
+  const [adjForm, setAdjForm] = useState(() => {
+    const p = getPayrollPeriod(1)
+    return { employee_id: '' as number | '', amount: '', reason: '', period_start: p.start, period_end: p.end }
+  })
 
   // Queries
   const allowancesQuery = useQuery({
     queryKey: ['hrm', 'allowances'],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<HrmAllowance>>('/hrm/allowances', {
-        params: { per_page: 200, include: 'employees' },
+        params: { per_page: 200, include: 'employees,creator,consumedInPayroll' },
       })
       return data.data
     },
+  })
+
+  const adjustmentsQuery = useQuery({
+    queryKey: ['hrm', 'partial-adjustments'],
+    queryFn: async () => {
+      const { data } = await api.get<PaginatedResponse<HrmPartialAdjustment>>('/hrm/partial-adjustments', {
+        params: { per_page: 100, include: 'employee,creator' },
+      })
+      return data.data
+    },
+    enabled: tab === 'adjustment',
   })
 
   const debtsQuery = useQuery({
@@ -95,7 +131,7 @@ export function HrmAllowancesPage() {
       })
       return data.data
     },
-    enabled: allowanceModalOpen || advanceModalOpen,
+    enabled: allowanceModalOpen || advanceModalOpen || adjModalOpen,
   })
 
   // Mutations
@@ -121,11 +157,44 @@ export function HrmAllowancesPage() {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['hrm', 'allowances'] })
+      queryClient.invalidateQueries({ queryKey: ['hrm'] })
       setAllowanceModalOpen(false)
       setEditingItem(null)
+      setConfirmApplyAll(false)
       resetAllowanceForm()
       setToast(editingItem ? 'تم تحديث البند بنجاح' : 'تم إضافة البند بنجاح')
+    },
+    onError: (err) => setToast(getErrorMessage(err)),
+  })
+
+  const saveAdjustmentMutation = useMutation({
+    mutationFn: async () => {
+      const { data } = await api.post('/hrm/partial-adjustments', {
+        employee_id: Number(adjForm.employee_id),
+        period_start: adjForm.period_start,
+        period_end: adjForm.period_end,
+        amount: Number(adjForm.amount),
+        reason: adjForm.reason,
+      })
+      return data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['hrm'] })
+      setAdjModalOpen(false)
+      const p = getPayrollPeriod(1)
+      setAdjForm({ employee_id: '', amount: '', reason: '', period_start: p.start, period_end: p.end })
+      setToast('تم تسجيل التسوية الجزئية بنجاح')
+    },
+    onError: (err) => setToast(getErrorMessage(err)),
+  })
+
+  const deleteAdjustmentMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await api.delete(`/hrm/partial-adjustments/${id}`)
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['hrm'] })
+      setToast('تم حذف التسوية الجزئية')
     },
     onError: (err) => setToast(getErrorMessage(err)),
   })
@@ -143,7 +212,7 @@ export function HrmAllowancesPage() {
       return data
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['hrm', 'debts'] })
+      queryClient.invalidateQueries({ queryKey: ['hrm'] })
       setAdvanceModalOpen(false)
       setAdvanceForm({ employee_id: '', amount: '', payroll_deduction_amount: '', disbursed_date: '', deduction_start_date: '', reason: '' })
       setToast('تم تسجيل السلفة بنجاح')
@@ -167,12 +236,14 @@ export function HrmAllowancesPage() {
 
   const openAddAllowance = () => {
     setEditingItem(null)
+    setConfirmApplyAll(false)
     resetAllowanceForm()
     setAllowanceModalOpen(true)
   }
 
   const openEditAllowance = (row: HrmAllowance) => {
     setEditingItem(row)
+    setConfirmApplyAll(false)
     setForm({
       description: row.description,
       reason: row.reason ?? '',
@@ -216,9 +287,15 @@ export function HrmAllowancesPage() {
     },
     {
       id: 'advance' as TabId,
-      label: 'السلف والمديونيات (Advances)',
+      label: 'السلف والمديونيات',
       icon: 'account_balance_wallet',
-      description: 'السلف هي مبالغ يتم صرفها مقدماً للموظف من الخزينة ويتم تسويتها أو تقسيطها شهرياً من راتبه.',
+      description: 'السلف هي مبالغ يتم صرفها مقدماً للموظف من الخزينة ويتم تقسيطها شهرياً من راتبه عند الصرف فقط.',
+    },
+    {
+      id: 'adjustment' as TabId,
+      label: 'التسويات الجزئية',
+      icon: 'tune',
+      description: 'تسويات مالية موثقة (+ إضافة أو - خصم) لفترة مرتب محددة، مثل اعتماد إجازة متأخر أو فرق راتب.',
     },
   ]
 
@@ -242,6 +319,15 @@ export function HrmAllowancesPage() {
             >
               <Icon name="add" size={18} />
               سلفة جديدة
+            </button>
+          ) : tab === 'adjustment' ? (
+            <button
+              type="button"
+              onClick={() => setAdjModalOpen(true)}
+              className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary shadow"
+            >
+              <Icon name="add" size={18} />
+              تسوية جزئية جديدة
             </button>
           ) : (
             <button
@@ -287,7 +373,56 @@ export function HrmAllowancesPage() {
       </div>
 
       {/* Render tables based on active Tab */}
-      {tab !== 'advance' ? (
+      {tab === 'adjustment' ? (
+        <AsyncState isLoading={adjustmentsQuery.isLoading} isError={adjustmentsQuery.isError} error={adjustmentsQuery.error}>
+          <DataTable<HrmPartialAdjustment & Record<string, unknown>>
+            data={(adjustmentsQuery.data ?? []) as (HrmPartialAdjustment & Record<string, unknown>)[]}
+            keyExtractor={(row) => row.id}
+            pageSize={10}
+            emptyMessage="لا توجد تسويات جزئية مسجلة"
+            columns={[
+              { key: 'employee', header: 'الموظف', render: (row) => row.employee?.name ?? '—' },
+              {
+                key: 'period_start',
+                header: 'فترة المرتب',
+                render: (row) => (
+                  <span dir="ltr" className="font-mono text-xs tabular-nums">
+                    {String(row.period_start ?? '').slice(0, 10)} → {String(row.period_end ?? '').slice(0, 10)}
+                  </span>
+                ),
+              },
+              {
+                key: 'amount',
+                header: 'القيمة',
+                className: 'tabular-nums font-bold',
+                render: (row) => {
+                  const val = Number(row.amount ?? 0)
+                  return (
+                    <span className={val > 0 ? 'text-success' : 'text-error'}>
+                      {val > 0 ? `+${val}` : val} ج.م
+                    </span>
+                  )
+                },
+              },
+              { key: 'reason', header: 'السبب', render: (row) => row.reason || '—' },
+              { key: 'creator', header: 'المنشئ', render: (row) => row.creator?.name ?? '—' },
+              {
+                key: 'actions',
+                header: '',
+                render: (row) => (
+                  <button
+                    type="button"
+                    onClick={() => deleteAdjustmentMutation.mutate(row.id)}
+                    className="text-xs font-medium text-error hover:underline"
+                  >
+                    حذف
+                  </button>
+                ),
+              },
+            ]}
+          />
+        </AsyncState>
+      ) : tab !== 'advance' ? (
         <AsyncState
           isLoading={allowancesQuery.isLoading}
           isError={allowancesQuery.isError}
@@ -310,9 +445,41 @@ export function HrmAllowancesPage() {
                     : `${Number(row.amount).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م`,
               },
               {
-                key: 'amount_type',
-                header: 'نوع القيمة',
-                render: (row) => (row.amount_type === 'percent' ? 'نسبة مئوية' : 'مبلغ ثابت'),
+                key: 'applicable_date',
+                header: 'تاريخ الحركة',
+                render: (row) => (
+                  <span dir="ltr" className="font-mono text-xs tabular-nums">
+                    {row.applicable_date ? String(row.applicable_date).slice(0, 10) : '—'}
+                  </span>
+                ),
+              },
+              {
+                key: 'period_start',
+                header: 'فترة المرتب',
+                render: (row) => (
+                  <span dir="ltr" className="font-mono text-xs tabular-nums">
+                    {row.period_start && row.period_end
+                      ? `${String(row.period_start).slice(0, 10)} → ${String(row.period_end).slice(0, 10)}`
+                      : 'كل الفترات'}
+                  </span>
+                ),
+              },
+              {
+                key: 'status',
+                header: 'الحالة',
+                render: (row) => {
+                  const st = row.status ?? 'approved'
+                  const label = movementStatusLabel(st, row.consumed_in_payroll?.ref_no ?? null)
+                  const cls =
+                    st === 'cancelled'
+                      ? 'bg-error/10 text-error'
+                      : st === 'consumed'
+                        ? 'bg-secondary/10 text-secondary'
+                        : st === 'draft'
+                          ? 'bg-amber-500/15 text-amber-800'
+                          : 'bg-primary/10 text-primary'
+                  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${cls}`}>{label}</span>
+                },
               },
               {
                 key: 'employees',
@@ -330,8 +497,13 @@ export function HrmAllowancesPage() {
                       ))}
                     </div>
                   ) : (
-                    <span className="text-xs text-on-surface-variant">كل الموظفين</span>
+                    <span className="text-xs font-bold text-amber-700">كل الموظفين</span>
                   ),
+              },
+              {
+                key: 'creator',
+                header: 'المنشئ',
+                render: (row) => <span className="text-xs text-on-surface-variant">{row.creator?.name ?? '—'}</span>,
               },
               {
                 key: 'actions',
@@ -349,7 +521,7 @@ export function HrmAllowancesPage() {
                     <EntityRowActions
                       row={row as HrmAllowance}
                       config={crudConfig}
-                      queryKeys={[['hrm', 'allowances']]}
+                      queryKeys={[['hrm']]}
                       showView={false}
                     />
                   </div>
@@ -553,6 +725,20 @@ export function HrmAllowancesPage() {
             </div>
           </div>
 
+          {form.employee_ids.length === 0 && (
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs font-medium text-amber-900">
+              <input
+                type="checkbox"
+                checked={confirmApplyAll}
+                onChange={(e) => setConfirmApplyAll(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                لم تحدد أي موظف — أؤكد تطبيق هذا البند على <strong>جميع الموظفين النشطين</strong>.
+              </span>
+            </label>
+          )}
+
           {saveAllowanceMutation.isError && (
             <p className="text-xs text-error">{getErrorMessage(saveAllowanceMutation.error)}</p>
           )}
@@ -567,11 +753,74 @@ export function HrmAllowancesPage() {
             </button>
             <button
               type="submit"
-              disabled={saveAllowanceMutation.isPending}
-              className="rounded-lg bg-secondary px-md py-2 text-sm font-bold text-on-secondary shadow"
+              disabled={saveAllowanceMutation.isPending || (form.employee_ids.length === 0 && !confirmApplyAll)}
+              className="rounded-lg bg-secondary px-md py-2 text-sm font-bold text-on-secondary shadow disabled:opacity-50"
             >
               {editingItem ? 'حفظ التعديلات' : 'إضافة'}
             </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal for Partial Adjustment */}
+      <Modal
+        open={adjModalOpen}
+        onClose={() => setAdjModalOpen(false)}
+        title="تسجيل تسوية جزئية جديدة"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            saveAdjustmentMutation.mutate()
+          }}
+          className="space-y-sm"
+        >
+          <div className="block text-sm">
+            <span className="mb-xs block font-medium text-on-surface-variant">الموظف</span>
+            <EmployeeSearchSelect
+              employees={employeesQuery.data ?? []}
+              value={adjForm.employee_id}
+              onChange={(id) => setAdjForm({ ...adjForm, employee_id: id })}
+              placeholder="اختر الموظف..."
+              ariaLabel="الموظف للتسوية الجزئية"
+              required
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-sm">
+            <label className="block text-sm">
+              <span className="mb-xs block font-medium text-on-surface-variant">بداية الفترة</span>
+              <AppDatePicker value={adjForm.period_start} onChange={(v) => setAdjForm({ ...adjForm, period_start: v })} className={inputClass} required />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-xs block font-medium text-on-surface-variant">نهاية الفترة</span>
+              <AppDatePicker value={adjForm.period_end} min={adjForm.period_start || undefined} onChange={(v) => setAdjForm({ ...adjForm, period_end: v })} className={inputClass} required />
+            </label>
+          </div>
+          <label className="block text-sm">
+            <span className="mb-xs block font-medium text-on-surface-variant">المبلغ (+ إضافة / - خصم)</span>
+            <NumericInput
+              type="number"
+              step="0.01"
+              value={adjForm.amount}
+              onChange={(e) => setAdjForm({ ...adjForm, amount: e.target.value })}
+              required
+              className={inputClass}
+              dir="ltr"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-xs block font-medium text-on-surface-variant">السبب (إلزامي)</span>
+            <TextInput
+              mode="arabic"
+              value={adjForm.reason}
+              onChange={(e) => setAdjForm({ ...adjForm, reason: e.target.value })}
+              required
+              className={inputClass}
+            />
+          </label>
+          <div className="flex gap-sm justify-end pt-sm border-t border-outline-variant">
+            <button type="button" onClick={() => setAdjModalOpen(false)} className="rounded-lg border px-md py-2 text-sm font-semibold">إلغاء</button>
+            <button type="submit" disabled={saveAdjustmentMutation.isPending} className="rounded-lg bg-secondary px-md py-2 text-sm font-bold text-on-secondary shadow">حفظ</button>
           </div>
         </form>
       </Modal>

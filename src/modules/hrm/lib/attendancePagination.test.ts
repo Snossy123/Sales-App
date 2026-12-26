@@ -14,13 +14,12 @@ describe('attendancePagination helpers', () => {
     expect(merged.map((r) => r.id)).toEqual([10, 9, 8, 7])
   })
 
-  it('computes today, yesterday, week, payroll, and all presets from server Cairo today', () => {
-    const period = { start: '2026-12-21', end: '2027-01-20' }
-    expect(getAttendanceDatePreset('today', '2026-12-26', period)).toEqual({ from: '2026-12-26', to: '2026-12-26' })
-    expect(getAttendanceDatePreset('yesterday', '2026-12-26', period)).toEqual({ from: '2026-12-25', to: '2026-12-25' })
-    expect(getAttendanceDatePreset('week', '2026-12-26', period)).toEqual({ from: '2026-12-20', to: '2026-12-26' })
-    expect(getAttendanceDatePreset('payroll', '2026-12-26', period)).toEqual({ from: '2026-12-21', to: '2027-01-20' })
-    expect(getAttendanceDatePreset('all', '2026-12-26', period)).toEqual({ from: '', to: '' })
+  it('computes today, yesterday, week, month, and all presets from server Cairo today', () => {
+    expect(getAttendanceDatePreset('today', '2026-12-26')).toEqual({ from: '2026-12-26', to: '2026-12-26' })
+    expect(getAttendanceDatePreset('yesterday', '2026-12-26')).toEqual({ from: '2026-12-25', to: '2026-12-25' })
+    expect(getAttendanceDatePreset('week', '2026-12-26')).toEqual({ from: '2026-12-20', to: '2026-12-26' })
+    expect(getAttendanceDatePreset('month', '2026-12-26')).toEqual({ from: '2026-12-01', to: '2026-12-31' })
+    expect(getAttendanceDatePreset('all', '2026-12-26')).toEqual({ from: '', to: '' })
   })
 
   it('formats work hours cleanly', () => {

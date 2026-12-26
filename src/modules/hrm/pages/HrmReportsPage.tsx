@@ -80,6 +80,7 @@ interface MonthlySummaryRow {
   deductions: Array<{ description: string; calculated_amount: number }>
   loan_installments?: Array<{ description: string; calculated_amount: number }>
   partial_adjustments?: Array<{ description: string; amount: number }>
+  excluded_items?: Array<{ id: number; type: string; description: string; amount: number; reason_label: string }>
   final_total: number
   payout_method: string
   payout_method_label?: string
@@ -644,6 +645,12 @@ export function HrmReportsPage() {
               </span>
             )}
             <span className="font-bold text-success">بونص: {Number(row.bonus_total ?? row.daily_bonus_total ?? 0)} ج.م</span>
+            {(row.excluded_items ?? []).length > 0 && (
+              <div className="mt-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-800 dark:text-amber-200">
+                مستبعد ({row.excluded_items!.length}):{' '}
+                {row.excluded_items!.map((ex) => `${ex.description} (${ex.amount}) — ${ex.reason_label}`).join(' | ')}
+              </div>
+            )}
           </div>
         )
       },
@@ -700,8 +707,8 @@ export function HrmReportsPage() {
   return (
     <div className="p-4 space-y-4">
       <PageHeader
-        title="التقارير والبيانات المالية للموظفين"
-        subtitle="دفاتر الحضور والانصراف والمسيرات المالية والرواتب المعتمدة"
+        title="كشف المرتبات"
+        subtitle="تجهيز الحركات، مراجعة كشف المرتبات الشهري (21 → 20)، وسجلات الصرف وحالتها"
       />
 
       {toast && <ToastBanner message={toast} onDismiss={() => setToast('')} />}

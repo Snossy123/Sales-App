@@ -17,7 +17,7 @@ export function HrmSettingsPage() {
     grace_before_checkout: 15,
     grace_after_checkout: 15,
     payroll_ref_no_prefix: 'PR',
-    payroll_cycle_start_day: 21,
+    payroll_cycle_start_day: 1,
   })
 
   const query = useQuery({
@@ -82,13 +82,13 @@ export function HrmSettingsPage() {
               type="number"
               min={1}
               max={28}
-              value={form.payroll_cycle_start_day ?? 21}
+              value={form.payroll_cycle_start_day ?? 1}
               onChange={(e) => setForm({ ...form, payroll_cycle_start_day: Number(e.target.value) })}
               dir="ltr"
               className={inputClass}
             />
             <p className="mt-1 text-xs text-on-surface-variant">
-              الافتراضي 21 (الفترة من يوم 21 بالشهر إلى يوم 20 بالشهر التالي). لا يؤثر على الفترات المدفوعة/المغلقة سابقًا.
+              الافتراضي 1 (شهر تقويمي كامل من يوم 1 حتى نهاية الشهر). يمكن استخدام نطاق تاريخ مخصص كفلتر يدوي داخل رواتب الشهر. لا يؤثر على الفترات المدفوعة/المغلقة سابقًا.
             </p>
           </div>
 

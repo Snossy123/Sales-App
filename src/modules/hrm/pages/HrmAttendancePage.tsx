@@ -11,6 +11,7 @@ import { StatusBadge } from '../../../components/StatusBadge'
 import { ToastBanner } from '../../../components/ToastBanner'
 import { cairoTodayYmd, formatCairoTime12AmPm, formatDate } from '../../../lib/format'
 import { EmployeeSearchSelect } from '../components/EmployeeSearchSelect'
+import { HrmScrollTable } from '../components/HrmScrollTable'
 import { Time12AmPmInput } from '../components/Time12AmPmInput'
 import {
   formatWorkHours,
@@ -531,7 +532,7 @@ export function HrmAttendancePage() {
             ['today', 'اليوم'],
             ['yesterday', 'أمس'],
             ['week', 'الأسبوع'],
-            ['payroll', '21→20'],
+            ['month', 'هذا الشهر'],
             ['all', 'الكل'],
           ] as const).map(([key, label]) => (
             <button
@@ -627,174 +628,175 @@ export function HrmAttendancePage() {
         </button>
       </div>
 
-      {/* Bounded Scroll Table Body with Sticky Header */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
-        <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[960px] table-fixed border-collapse text-right text-sm">
-            <colgroup>
-              <col className="w-[10%]" />
-              <col className="w-[18%]" />
-              <col className="w-[12%]" />
-              <col className="w-[8%]" />
-              <col className="w-[10%]" />
-              <col className="w-[10%]" />
-              <col className="w-[9%]" />
-              <col className="w-[8%]" />
-              <col className="w-[8%]" />
-              <col className="w-[7%]" />
-            </colgroup>
-            <thead className="sticky top-0 z-10 border-b border-outline-variant bg-surface-container-low text-xs font-bold text-on-surface-variant shadow-sm">
+      {/* Bounded Scroll Table Body with Sticky Header + Sticky Start/End Columns + Synced Bottom Scrollbar */}
+      <HrmScrollTable
+        scrollRef={scrollContainerRef}
+        minWidthClass="min-w-[1040px]"
+        footer={(
+          <>
+            <span className="tabular-nums">عرض {rows.length} من {totalCount} سجل</span>
+            <div className="flex items-center gap-2">
+              {attendanceQuery.isFetchingNextPage && <span>جاري تحميل المزيد...</span>}
+              {attendanceQuery.isFetchNextPageError && (
+                <button
+                  type="button"
+                  onClick={() => void attendanceQuery.fetchNextPage()}
+                  className="font-bold text-error hover:underline"
+                >
+                  فشل التحميل — إعادة المحاولة
+                </button>
+              )}
+              {!attendanceQuery.hasNextPage && rows.length > 0 && !attendanceQuery.isFetchingNextPage && (
+                <span>تم عرض جميع النتائج</span>
+              )}
+            </div>
+          </>
+        )}
+      >
+        <table className="w-full table-fixed border-collapse text-right text-xs">
+          <colgroup>
+            <col className="w-[10%]" />
+            <col className="w-[19%]" />
+            <col className="w-[12%]" />
+            <col className="w-[8%]" />
+            <col className="w-[10%]" />
+            <col className="w-[10%]" />
+            <col className="w-[9%]" />
+            <col className="w-[7%]" />
+            <col className="w-[8%]" />
+            <col className="w-[7%]" />
+          </colgroup>
+          <thead className="sticky top-0 z-20 border-b border-outline-variant bg-surface-container-low text-[11px] font-bold text-on-surface-variant shadow-sm">
+            <tr>
+              <th className="whitespace-nowrap px-3 py-2.5">التاريخ</th>
+              <th className="sticky right-0 z-30 border-l border-outline-variant/60 bg-surface-container-low px-3 py-2.5">الموظف / الكود</th>
+              <th className="px-3 py-2.5">الفرع</th>
+              <th className="px-3 py-2.5">المصدر</th>
+              <th className="px-3 py-2.5">دخول</th>
+              <th className="px-3 py-2.5">خروج</th>
+              <th className="px-3 py-2.5">ساعات العمل</th>
+              <th className="px-3 py-2.5">التأخير</th>
+              <th className="px-3 py-2.5">الحالة</th>
+              <th className="sticky left-0 z-30 border-r border-outline-variant/60 bg-surface-container-low px-3 py-2.5">إجراءات</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-outline-variant/60">
+            {attendanceQuery.isLoading ? (
               <tr>
-                <th className="px-3 py-2.5">التاريخ</th>
-                <th className="px-3 py-2.5">الموظف / الكود</th>
-                <th className="px-3 py-2.5">الفرع</th>
-                <th className="px-3 py-2.5">المصدر</th>
-                <th className="px-3 py-2.5">دخول</th>
-                <th className="px-3 py-2.5">خروج</th>
-                <th className="px-3 py-2.5">ساعات العمل</th>
-                <th className="px-3 py-2.5">التأخير</th>
-                <th className="px-3 py-2.5">الحالة</th>
-                <th className="px-3 py-2.5">إجراءات</th>
+                <td colSpan={10} className="px-4 py-10 text-center text-sm text-on-surface-variant">
+                  جاري تحميل سجلات الحضور...
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant/60">
-              {attendanceQuery.isLoading ? (
-                <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center text-sm text-on-surface-variant">
-                    جاري تحميل سجلات الحضور...
-                  </td>
-                </tr>
-              ) : attendanceQuery.isError ? (
-                <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center">
-                    <p className="mb-2 text-sm text-error">{getErrorMessage(attendanceQuery.error)}</p>
-                    <button
-                      type="button"
-                      onClick={() => void attendanceQuery.refetch()}
-                      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary"
-                    >
-                      إعادة المحاولة
-                    </button>
-                  </td>
-                </tr>
-              ) : rows.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="px-4 py-10 text-center">
-                    <p className="mb-2 text-sm text-on-surface-variant">
-                      لا توجد سجلات حضور مطابقة للفلاتر الحالية
-                    </p>
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      className="rounded-lg border border-outline-variant px-3 py-1 text-xs font-medium hover:bg-surface-container-low"
-                    >
-                      عرض اليوم / إعادة ضبط
-                    </button>
-                  </td>
-                </tr>
-              ) : (
-                rows.map((row) => {
-                  const isIncomplete = Boolean(row.is_incomplete) || (Boolean(row.clock_in_time) && !row.clock_out_time)
-                  const branchName =
-                    row.clock_in_branch?.name_ar ??
-                    row.clock_in_branch?.name ??
-                    (row.employee as { branch?: { name_ar?: string; name?: string } } | undefined)?.branch?.name_ar ??
-                    (row.employee as { branch?: { name_ar?: string; name?: string } } | undefined)?.branch?.name ??
-                    '—'
-                  return (
-                    <tr key={row.id} className="hover:bg-surface-container-low/60">
-                      <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">{formatDate(row.date)}</td>
-                      <td className="px-3 py-2">
-                        <div className="truncate font-bold">{row.employee?.name ?? '—'}</div>
-                        <div dir="ltr" className="font-mono text-[11px] text-on-surface-variant">
-                          {row.employee?.employee_code ?? '—'}
-                        </div>
-                      </td>
-                      <td className="truncate px-3 py-2 text-xs">{branchName}</td>
-                      <td className="whitespace-nowrap px-3 py-2 text-xs">{attendanceSource(row)}</td>
-                      <td dir="ltr" className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums">
-                        {formatCairoTime12AmPm(row.clock_in_time)}
-                      </td>
-                      <td dir="ltr" className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums">
-                        {formatCairoTime12AmPm(row.clock_out_time)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">
-                        {formatWorkHours(row.work_hours)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">
-                        {Number(row.late_minutes ?? 0) > 0 ? (
-                          <span className="font-bold text-amber-700">{row.late_minutes} د</span>
-                        ) : '—'}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2">
-                        <StatusBadge
-                          status={isIncomplete ? 'pending' : String(row.status ?? 'default')}
-                          label={
-                            isIncomplete
-                              ? 'سجل ناقص'
-                              : row.status === 'present'
-                                ? 'حاضر'
-                                : row.status === 'absent'
-                                  ? 'غائب'
-                                  : row.status === 'late'
-                                    ? 'متأخر'
-                                    : row.status === 'leave' || row.status === 'on_leave'
-                                      ? 'إجازة'
-                                      : String(row.status ?? '—')
-                          }
-                        />
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2">
-                        <div className="flex flex-col gap-0.5 text-xs">
-                          {row.clock_in_time && !row.clock_out_time && (
-                            <button
-                              type="button"
-                              onClick={() => clockOutRowMutation.mutate(row)}
-                              disabled={clockOutRowMutation.isPending}
-                              className="text-right font-medium text-secondary hover:underline"
-                            >
-                              انصراف
-                            </button>
-                          )}
+            ) : attendanceQuery.isError ? (
+              <tr>
+                <td colSpan={10} className="px-4 py-10 text-center">
+                  <p className="mb-2 text-sm text-error">{getErrorMessage(attendanceQuery.error)}</p>
+                  <button
+                    type="button"
+                    onClick={() => void attendanceQuery.refetch()}
+                    className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary"
+                  >
+                    إعادة المحاولة
+                  </button>
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={10} className="px-4 py-10 text-center">
+                  <p className="mb-2 text-sm text-on-surface-variant">
+                    لا توجد سجلات حضور مطابقة للفلاتر الحالية
+                  </p>
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="rounded-lg border border-outline-variant px-3 py-1 text-xs font-medium hover:bg-surface-container-low"
+                  >
+                    عرض اليوم / إعادة ضبط
+                  </button>
+                </td>
+              </tr>
+            ) : (
+              rows.map((row, idx) => {
+                const isIncomplete = Boolean(row.is_incomplete) || (Boolean(row.clock_in_time) && !row.clock_out_time)
+                const branchName =
+                  row.clock_in_branch?.name_ar ??
+                  row.clock_in_branch?.name ??
+                  (row.employee as { branch?: { name_ar?: string; name?: string } } | undefined)?.branch?.name_ar ??
+                  (row.employee as { branch?: { name_ar?: string; name?: string } } | undefined)?.branch?.name ??
+                  '—'
+                const zebraBg = idx % 2 === 1 ? 'bg-surface-container-low/30' : 'bg-surface-container-lowest'
+                return (
+                  <tr key={row.id} className={`${zebraBg} hover:bg-primary/5 transition-colors`}>
+                    <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">{formatDate(row.date)}</td>
+                    <td className={`sticky right-0 z-10 border-l border-outline-variant/60 px-3 py-2 ${zebraBg}`}>
+                      <div className="truncate font-bold">{row.employee?.name ?? '—'}</div>
+                      <div dir="ltr" className="font-mono text-[11px] text-on-surface-variant">
+                        {row.employee?.employee_code ?? '—'}
+                      </div>
+                    </td>
+                    <td className="truncate px-3 py-2 text-xs">{branchName}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-xs">{attendanceSource(row)}</td>
+                    <td dir="ltr" className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums">
+                      {formatCairoTime12AmPm(row.clock_in_time)}
+                    </td>
+                    <td dir="ltr" className="whitespace-nowrap px-3 py-2 font-mono text-xs tabular-nums">
+                      {formatCairoTime12AmPm(row.clock_out_time)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">
+                      {formatWorkHours(row.work_hours)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">
+                      {Number(row.late_minutes ?? 0) > 0 ? (
+                        <span className="font-bold text-amber-700">{row.late_minutes} د</span>
+                      ) : '—'}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <StatusBadge
+                        status={isIncomplete ? 'pending' : String(row.status ?? 'default')}
+                        label={
+                          isIncomplete
+                            ? 'سجل ناقص'
+                            : row.status === 'present'
+                              ? 'حاضر'
+                              : row.status === 'absent'
+                                ? 'غائب'
+                                : row.status === 'late'
+                                  ? 'متأخر'
+                                  : row.status === 'leave' || row.status === 'on_leave'
+                                    ? 'إجازة'
+                                    : String(row.status ?? '—')
+                        }
+                      />
+                    </td>
+                    <td className={`sticky left-0 z-10 border-r border-outline-variant/60 whitespace-nowrap px-3 py-2 ${zebraBg}`}>
+                      <div className="flex flex-col gap-0.5 text-xs">
+                        {row.clock_in_time && !row.clock_out_time && (
                           <button
                             type="button"
-                            onClick={() => openEdit(row)}
-                            className="text-right font-medium text-primary hover:underline"
+                            onClick={() => clockOutRowMutation.mutate(row)}
+                            disabled={clockOutRowMutation.isPending}
+                            className="text-right font-medium text-secondary hover:underline"
                           >
-                            تعديل
+                            انصراف
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
-
-          <div ref={sentinelRef} className="h-4" />
-        </div>
-
-        {/* Fixed Pagination Footer */}
-        <div className="flex shrink-0 items-center justify-between border-t border-outline-variant bg-surface-container-low px-4 py-2 text-xs text-on-surface-variant">
-          <span className="tabular-nums">عرض {rows.length} من {totalCount} سجل</span>
-          <div className="flex items-center gap-2">
-            {attendanceQuery.isFetchingNextPage && <span>جاري تحميل المزيد...</span>}
-            {attendanceQuery.isFetchNextPageError && (
-              <button
-                type="button"
-                onClick={() => void attendanceQuery.fetchNextPage()}
-                className="font-bold text-error hover:underline"
-              >
-                فشل التحميل — إعادة المحاولة
-              </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEdit(row)}
+                          className="text-right font-medium text-primary hover:underline"
+                        >
+                          تعديل
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })
             )}
-            {!attendanceQuery.hasNextPage && rows.length > 0 && !attendanceQuery.isFetchingNextPage && (
-              <span>تم عرض جميع النتائج</span>
-            )}
-          </div>
-        </div>
-      </div>
+          </tbody>
+        </table>
+        <div ref={sentinelRef} className="h-4" />
+      </HrmScrollTable>
 
       {/* Edit Attendance Modal */}
       <Modal
