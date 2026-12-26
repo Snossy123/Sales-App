@@ -193,6 +193,21 @@ const rewardStatusLabels: Record<string, string> = {
   cancelled: 'ملغي',
 }
 
+const vehicleTypeLabels: Record<string, string> = {
+  car: 'سيارة',
+  tuk_tuk: 'توك توك',
+  motorcycle: 'موتوسيكل',
+  other: 'أخرى',
+}
+
+function localizeVehicleInfo(value: string): string {
+  if (!value) return ''
+  return value
+    .split(' ')
+    .map((part) => vehicleTypeLabels[part] ?? part)
+    .join(' ')
+}
+
 function formatMoney(value: number | null | undefined): string {
   return `${Number(value ?? 0).toLocaleString('ar-EG', {
     minimumFractionDigits: 0,
@@ -494,7 +509,7 @@ export function CustomerPublicProfilePage() {
         {/* Compact Sticky Tabs */}
         <nav
           aria-label="أقسام بوابة العميل"
-          className="sticky top-[53px] z-20 -mx-sm flex gap-1.5 overflow-x-auto border-b border-outline-variant bg-surface/95 px-sm py-2 backdrop-blur sm:mx-0 sm:px-0"
+          className="sticky top-[51px] z-20 -mx-sm flex gap-1.5 overflow-x-auto border-b border-outline-variant bg-surface/95 px-sm py-2 backdrop-blur sm:mx-0 sm:px-0"
         >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.key
@@ -533,6 +548,8 @@ export function CustomerPublicProfilePage() {
               <div className="relative min-w-[180px] flex-1">
                 <Icon name="search" size={16} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
                 <input
+                  id="portal-contract-search"
+                  name="portal_contract_search"
                   type="text"
                   value={contractSearch}
                   onChange={(e) => setContractSearch(e.target.value)}
@@ -542,10 +559,12 @@ export function CustomerPublicProfilePage() {
                 />
               </div>
               <select
+                id="portal-contract-filter"
+                name="portal_contract_filter"
                 value={contractFilter}
                 onChange={(e) => setContractFilter(e.target.value as 'all' | 'unpaid' | 'overdue' | 'paid')}
                 aria-label="تصفية حالة العقد"
-                className="rounded-lg border border-outline-variant bg-surface px-sm py-1.5 text-xs"
+                className="rounded-lg border border-outline-variant bg-surface py-1.5 pe-7 ps-3 text-xs"
               >
                 <option value="all">كل العقود</option>
                 <option value="overdue">بها متأخرات</option>
@@ -571,7 +590,7 @@ export function CustomerPublicProfilePage() {
                       type="button"
                       aria-expanded={isExpanded}
                       onClick={() => toggleContract(contract.id)}
-                      className="flex w-full flex-wrap items-center justify-between gap-sm p-sm text-start hover:bg-surface-container/40 sm:p-md"
+                      className="flex w-full flex-wrap items-center justify-between gap-sm p-3.5 text-start hover:bg-surface-container/40 sm:p-4"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -614,7 +633,7 @@ export function CustomerPublicProfilePage() {
                               <div key={line.id} className="rounded-lg border border-outline-variant bg-surface px-2.5 py-1.5 text-xs text-on-surface-variant">
                                 <span className="font-medium text-on-surface">{line.description ?? 'صنف'}</span>
                                 {line.serial_number && <span className="ms-2 font-mono tabular-nums">({line.serial_number})</span>}
-                                {line.vehicle_info && <span className="ms-2">· {line.vehicle_info}</span>}
+                                {line.vehicle_info && <span className="ms-2">· {localizeVehicleInfo(line.vehicle_info)}</span>}
                               </div>
                             ))}
                           </div>
