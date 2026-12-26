@@ -77,6 +77,11 @@ export function HrmPayrollPage() {
         bonus_total: number
         leave_deduction_days: number
         leave_deduction_total: number
+        approved_zero_leave_days: number
+        unused_zero_leave_days: number
+        unused_zero_leave_payout: number
+        unused_zero_leave_requires_decision: boolean
+        unused_zero_leave_note?: string | null
         deductions_total: number
         loan_installment_total: number
         partial_adjustment_total: number
@@ -225,6 +230,12 @@ export function HrmPayrollPage() {
               render: (row) => (
                 <div className="flex flex-col">
                   <span>بدلات: {fmt(row.allowances_total)}</span>
+                  {Number(row.unused_zero_leave_payout ?? 0) > 0 && (
+                    <span className="text-success">راحة غير مستخدمة ({row.unused_zero_leave_days ?? 0} ي): {fmt(row.unused_zero_leave_payout)}</span>
+                  )}
+                  {row.unused_zero_leave_requires_decision && (
+                    <span className="text-amber-700">فترة جزئية: قرار مطلوب</span>
+                  )}
                   <span className="text-success">بونص: {fmt(row.bonus_total)}</span>
                 </div>
               ),
@@ -355,6 +366,15 @@ export function HrmPayrollPage() {
               <p>اليومية: <strong>{fmt(previewQuery.data.daily_rate)}</strong></p>
               <p>البدلات: <strong>{fmt(previewQuery.data.allowances_total)}</strong></p>
               <p className="text-success">البونص: <strong>{fmt(previewQuery.data.bonus_total)}</strong></p>
+              <p className="text-success">
+                بدل راحة غير مستخدمة ({previewQuery.data.unused_zero_leave_days} ي):{' '}
+                <strong>{fmt(previewQuery.data.unused_zero_leave_payout)}</strong>
+              </p>
+              {previewQuery.data.unused_zero_leave_requires_decision && (
+                <p className="col-span-2 rounded bg-amber-500/10 px-2 py-1 text-amber-800 dark:text-amber-200">
+                  {previewQuery.data.unused_zero_leave_note || 'فترة جزئية — يتطلب قرارًا يدويًا لبدل الراحة غير المستخدمة'}
+                </p>
+              )}
               <p className="text-error">خصم الإجازات ({previewQuery.data.leave_deduction_days} ي): <strong>{fmt(previewQuery.data.leave_deduction_total)}</strong></p>
               <p className="text-error">الخصومات: <strong>{fmt(previewQuery.data.deductions_total)}</strong></p>
               <p className="text-error">قسط السلف: <strong>{fmt(previewQuery.data.loan_installment_total)}</strong></p>

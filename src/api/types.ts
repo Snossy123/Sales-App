@@ -2836,6 +2836,10 @@ export interface HrmPayrollRecord {
   leave_days?: number
   leave_deduction_days?: string | number
   leave_deduction_total?: string | number
+  approved_zero_leave_days?: number
+  unused_zero_leave_days?: number
+  unused_zero_leave_payout?: string | number
+  unused_zero_leave_requires_decision?: boolean
   absent_days?: number
   allowances?: Record<string, unknown>[] | null
   allowances_total?: string | number

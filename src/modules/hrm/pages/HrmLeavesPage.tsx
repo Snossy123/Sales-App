@@ -163,6 +163,32 @@ export function HrmLeavesPage() {
   const previewDeductionDays =
     previewMultiplier !== null ? calculateDeductionDays(previewDays, previewMultiplier) : null
 
+  const isZeroMultiplierSelected = previewMultiplier !== null && Math.abs(previewMultiplier) < 0.0001
+  const quotaQuery = useQuery({
+    queryKey: ['hrm', 'zero-multiplier-quota', form.employee_id, form.start_date, form.end_date],
+    enabled: createOpen && Boolean(form.employee_id) && isZeroMultiplierSelected,
+    queryFn: async () => {
+      const params: Record<string, string> = {}
+      if (form.start_date && form.end_date) {
+        params.start_date = form.start_date
+        params.end_date = form.end_date
+      }
+      const { data } = await api.get<{
+        limit: number
+        period_definition: string
+        periods: Array<{
+          period_start: string
+          period_end: string
+          used: number
+          remaining: number
+          requested: number
+          would_exceed: boolean
+        }>
+      }>(`/hrm/employees/${form.employee_id}/zero-multiplier-quota`, { params })
+      return data
+    },
+  })
+
   return (
     <div>
       <PageHeader
@@ -398,6 +424,28 @@ export function HrmLeavesPage() {
                 <p className="text-on-surface-variant">أيام الخصم</p>
                 <p className="mt-0.5 text-sm font-bold tabular-nums text-error">{previewDeductionDays}</p>
               </div>
+            </div>
+          )}
+
+          {isZeroMultiplierSelected && quotaQuery.data && (
+            <div className="space-y-1 rounded-lg border border-outline-variant bg-surface-container-lowest p-sm text-xs">
+              <p className="font-bold text-on-surface">
+                حد إجازات المعامل 0 ({quotaQuery.data.limit} أيام لكل فترة مرتب)
+              </p>
+              {quotaQuery.data.periods.map((p) => (
+                <div
+                  key={`${p.period_start}-${p.period_end}`}
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded px-2 py-1 ${
+                    p.would_exceed ? 'bg-error/10 text-error font-bold' : 'text-on-surface-variant'
+                  }`}
+                >
+                  <span dir="ltr">{p.period_start} → {p.period_end}</span>
+                  <span>
+                    مستخدم/محجوز: {p.used} · متبقي: {p.remaining}
+                    {p.requested > 0 ? ` · مطلوب: ${p.requested}` : ''}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
 

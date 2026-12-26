@@ -56,6 +56,11 @@ interface MonthlySummaryRow {
   leave_days: number
   leave_deduction_days?: number
   leave_deduction_total?: number
+  approved_zero_leave_days?: number
+  unused_zero_leave_days?: number
+  unused_zero_leave_payout?: number
+  unused_zero_leave_requires_decision?: boolean
+  unused_zero_leave_note?: string | null
   absent_days: number
   incomplete_days?: number
   out_of_service_days?: number
@@ -596,6 +601,16 @@ export function HrmReportsPage() {
       render: (row) => (
         <div className="flex flex-col text-xs tabular-nums">
           <span>بدلات: {Number(row.allowances_total ?? 0)} ج.م</span>
+          {Number(row.unused_zero_leave_payout ?? 0) > 0 && (
+            <span className="text-success">
+              بدل راحة ({row.unused_zero_leave_days ?? 0} ي): {Number(row.unused_zero_leave_payout)} ج.م
+            </span>
+          )}
+          {row.unused_zero_leave_requires_decision && (
+            <span className="text-amber-700" title={row.unused_zero_leave_note || ''}>
+              فترة جزئية: قرار مطلوب
+            </span>
+          )}
           <span className="font-bold text-success">بونص: {Number(row.bonus_total ?? row.daily_bonus_total ?? 0)} ج.م</span>
         </div>
       ),
