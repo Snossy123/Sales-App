@@ -162,3 +162,47 @@ export function formatPhoneDisplay(label: string | null | undefined, number: str
   const trimmedLabel = label?.trim()
   return trimmedLabel ? `${trimmedLabel} — ${trimmedNumber}` : trimmedNumber
 }
+
+export interface MissingCustomerField {
+  field: 'name' | 'phone' | 'national_id' | 'address'
+  label: string
+}
+
+const EGYPT_PHONE_RE = /^01[0125][0-9]{8}$/
+const NATIONAL_ID_RE = /^[0-9]{14}$/
+
+export function isReferralCustomer(customer?: {
+  acquisition_source?: string | null
+  referred_by_customer_id?: number | null
+} | null): boolean {
+  if (!customer) return false
+  return (
+    customer.acquisition_source === 'customer_referral' ||
+    customer.referred_by_customer_id != null
+  )
+}
+
+export function getMissingCustomerFields(customer?: {
+  name?: string | null
+  phone?: string | null
+  national_id?: string | null
+  address?: string | null
+} | null): MissingCustomerField[] {
+  if (!customer) return []
+  const missing: MissingCustomerField[] = []
+  if (!String(customer.name ?? '').trim()) {
+    missing.push({ field: 'name', label: 'الاسم الكامل' })
+  }
+  const phone = String(customer.phone ?? '').trim()
+  if (!phone || !EGYPT_PHONE_RE.test(phone)) {
+    missing.push({ field: 'phone', label: 'رقم الهاتف (11 رقم مصري)' })
+  }
+  const nationalId = String(customer.national_id ?? '').trim()
+  if (!nationalId || !NATIONAL_ID_RE.test(nationalId)) {
+    missing.push({ field: 'national_id', label: 'الرقم القومي (14 رقم)' })
+  }
+  if (!String(customer.address ?? '').trim()) {
+    missing.push({ field: 'address', label: 'العنوان' })
+  }
+  return missing
+}

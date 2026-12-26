@@ -17,6 +17,7 @@ import { TextArea } from '../../../../components/ui/TextArea'
 import type { TransactionSource } from '../../../../components/pos/PosContractHeader'
 import { posInputClass } from '../../../../components/pos/posFormStyles'
 import { useDebouncedValue } from '../../../../hooks/useDebouncedValue'
+import { getMissingCustomerFields, isReferralCustomer } from '../../../../lib/customerForm'
 import { distributorLabel } from '../../../../lib/sales'
 import { useAuthStore } from '../../../../stores/authStore'
 import type { PosFlowDraft } from '../posFlowTypes'
@@ -130,6 +131,7 @@ function CustomerColumn({
         <ConfirmedCustomerCard
           customer={draft.selectedCustomer}
           onClear={onClear}
+          onUpdated={onConfirm}
           locked={Boolean(
             draft.action === 'renewal' &&
             (draft.sourceRenewalCandidate?.sales_invoice_id || draft.selectedCustomerDevice?.sales_invoice_id),
@@ -199,12 +201,17 @@ function CustomerColumn({
 function ConfirmedCustomerCard({
   customer,
   onClear,
+  onUpdated,
   locked = false,
 }: {
   customer: Customer
   onClear: () => void
+  onUpdated: (customer: Customer) => void
   locked?: boolean
 }) {
+  const [editOpen, setEditOpen] = useState(false)
+  const missingFields = getMissingCustomerFields(customer)
+  const isReferral = isReferralCustomer(customer)
   const devicesQuery = useQuery({
     queryKey: ['customers', customer.id, 'devices', 'pos-flow-card'],
     queryFn: async () => {
@@ -251,17 +258,53 @@ function ConfirmedCustomerCard({
           <dd className="font-medium">{customer.address || '—'}</dd>
         </div>
       </dl>
-      {locked ? (
-        <p className="mt-md text-sm text-on-surface-variant">عميل التجديد مقفول على مالك الجهاز.</p>
-      ) : (
+      {missingFields.length > 0 && (
+        <div role="alert" className="mt-sm rounded-lg border border-amber-500/50 bg-amber-50 p-2.5 text-xs text-amber-950">
+          <p className="font-bold">
+            {isReferral ? 'بيانات عميل الترشيح ناقصة:' : 'بيانات العميل ناقصة:'}{' '}
+            {missingFields.map((m) => m.label).join('، ')}
+          </p>
+          <button
+            type="button"
+            onClick={() => setEditOpen(true)}
+            className="mt-1.5 inline-flex items-center gap-1 rounded bg-amber-600 px-3 py-1 text-xs font-bold text-white hover:bg-amber-700"
+          >
+            <Icon name="edit" size={14} />
+            إكمال بيانات العميل
+          </button>
+        </div>
+      )}
+      <div className="mt-md flex flex-wrap items-center gap-md">
         <button
           type="button"
-          onClick={onClear}
-          className="mt-md text-sm font-bold text-primary hover:underline"
+          onClick={() => setEditOpen(true)}
+          className="inline-flex items-center gap-1 text-sm font-bold text-secondary hover:underline"
         >
-          تغيير العميل
+          <Icon name="edit" size={15} />
+          {missingFields.length > 0 ? 'إكمال البيانات' : 'تعديل بيانات العميل'}
         </button>
-      )}
+        {locked ? (
+          <p className="text-sm text-on-surface-variant">عميل التجديد مقفول على مالك الجهاز.</p>
+        ) : (
+          <button
+            type="button"
+            onClick={onClear}
+            className="text-sm font-bold text-primary hover:underline"
+          >
+            تغيير العميل
+          </button>
+        )}
+      </div>
+      <CustomerCreateModal
+        mode="edit"
+        open={editOpen}
+        initialCustomer={customer}
+        onClose={() => setEditOpen(false)}
+        onUpdated={(updated) => {
+          onUpdated(updated)
+          setEditOpen(false)
+        }}
+      />
     </div>
   )
 }

@@ -341,6 +341,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   )
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [addCustomerOpen, setAddCustomerOpen] = useState(false)
+  const [editCustomerOpen, setEditCustomerOpen] = useState(false)
   const hydratedRenewalLineRef = useRef<number | null>(null)
   const restoredLineKeys = useRef(new Set(deviceDraft?.deviceLines.map((line) => line.key) ?? []))
   const restoredOwnershipSource = useRef(deviceDraft?.sourceTransferInvoice ?? deviceDraft?.sourceTransferDevice)
@@ -2385,6 +2386,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                 selectedCustomer={selectedCustomer}
                 onCustomerChange={handleCustomerChange}
                 onAddCustomer={isEditMode ? undefined : () => setAddCustomerOpen(true)}
+                onEditCustomer={selectedCustomer ? () => setEditCustomerOpen(true) : undefined}
                 onCustomerSearchChange={setCustomerSearch}
                 customers={customersQuery.data ?? []}
                 customersLoading={customersQuery.isLoading}
@@ -2682,6 +2684,21 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
         onCreated={(customer) => {
           setCustomerSearch(customer.name)
           handleCustomerChange(customer)
+        }}
+      />
+      <CustomerCreateModal
+        mode="edit"
+        open={editCustomerOpen}
+        initialCustomer={selectedCustomer}
+        onClose={() => setEditCustomerOpen(false)}
+        onUpdated={(updated) => {
+          // Preserve full POS draft, device lines, source, and referral link!
+          appliedReferralCustomerId.current = updated.id
+          setSelectedCustomer(updated)
+          setCustomerSearch(updated.name)
+          queryClient.invalidateQueries({ queryKey: ['customers'] })
+          queryClient.invalidateQueries({ queryKey: ['customer', updated.id] })
+          setEditCustomerOpen(false)
         }}
       />
     </SalesPageShell>

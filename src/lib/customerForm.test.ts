@@ -3,7 +3,9 @@ import type { Customer, Distributor } from '../api/types'
 import {
   customerAllPhoneNumbers,
   formatPhoneDisplay,
+  getMissingCustomerFields,
   hasGuarantorData,
+  isReferralCustomer,
   phoneEntriesToPayload,
 } from './customerForm'
 import { resolveCustomerTransactionSource } from './posCustomerSource'
@@ -52,6 +54,30 @@ describe('customerForm', () => {
     expect(formatPhoneDisplay('منزل', '01000000000')).toBe('منزل — 01000000000')
     expect(formatPhoneDisplay(null, '01000000000')).toBe('01000000000')
     expect(formatPhoneDisplay('منزل', '  ')).toBe('—')
+  })
+
+  it('detects missing core fields for incomplete referral customer', () => {
+    const incomplete = {
+      name: 'عميل ترشيح',
+      phone: '01012345678',
+      national_id: null,
+      address: '',
+      acquisition_source: 'customer_referral',
+      referred_by_customer_id: 5,
+    }
+    expect(isReferralCustomer(incomplete)).toBe(true)
+    expect(getMissingCustomerFields(incomplete).map((m) => m.field)).toEqual([
+      'national_id',
+      'address',
+    ])
+
+    const complete = {
+      ...incomplete,
+      national_id: '30001011234567',
+      address: 'الجيزة',
+    }
+    expect(getMissingCustomerFields(complete)).toEqual([])
+    expect(isReferralCustomer({ acquisition_source: 'social', referred_by_customer_id: null })).toBe(false)
   })
 })
 

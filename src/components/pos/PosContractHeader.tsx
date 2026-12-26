@@ -1,6 +1,7 @@
 import { AppDatePicker } from '../AppDatePicker'
 import { cairoTodayYmd } from '../../lib/format'
 import type { Branch, Customer, Distributor, SalesRep } from '../../api/types'
+import { getMissingCustomerFields, isReferralCustomer } from '../../lib/customerForm'
 import { distributorLabel } from '../../lib/sales'
 import { Icon } from '../Icon'
 import { SearchableSelect } from '../SearchableSelect'
@@ -39,6 +40,7 @@ export interface PosContractHeaderProps {
   submitAttempted?: boolean
   customerLocked?: boolean
   onAddCustomer?: () => void
+  onEditCustomer?: () => void
 }
 
 export function PosContractHeader({
@@ -71,7 +73,10 @@ export function PosContractHeader({
   submitAttempted = false,
   customerLocked = false,
   onAddCustomer,
+  onEditCustomer,
 }: PosContractHeaderProps) {
+  const missingFields = selectedCustomer ? getMissingCustomerFields(selectedCustomer) : []
+  const isReferral = isReferralCustomer(selectedCustomer)
   const sourceToggleOptions = [
     { id: 'branch' as const, label: 'فرع' },
     { id: 'sales' as const, label: 'موظف' },
@@ -121,15 +126,48 @@ export function PosContractHeader({
               emptyMessage="لا يوجد عميل مطابق"
               hasError={customerError}
             />
-            {onAddCustomer ? (
-              <button
-                type="button"
-                onClick={onAddCustomer}
-                className="mt-xs text-xs font-bold text-primary hover:underline"
+            <div className="mt-xs flex flex-wrap items-center gap-x-md gap-y-1">
+              {onAddCustomer ? (
+                <button
+                  type="button"
+                  onClick={onAddCustomer}
+                  className="text-xs font-bold text-primary hover:underline"
+                >
+                  إضافة عميل
+                </button>
+              ) : null}
+              {selectedCustomer && onEditCustomer ? (
+                <button
+                  type="button"
+                  onClick={onEditCustomer}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-secondary hover:underline"
+                >
+                  <Icon name="edit" size={13} />
+                  {missingFields.length > 0 ? 'إكمال بيانات العميل' : 'تعديل بيانات العميل'}
+                </button>
+              ) : null}
+            </div>
+            {selectedCustomer && missingFields.length > 0 && (
+              <div
+                role="alert"
+                className="mt-xs rounded-lg border border-amber-500/50 bg-amber-50 p-2 text-xs text-amber-950"
               >
-                إضافة عميل
-              </button>
-            ) : null}
+                <p className="font-bold">
+                  {isReferral ? 'بيانات عميل الترشيح ناقصة:' : 'بيانات العميل غير مكتملة:'}{' '}
+                  {missingFields.map((m) => m.label).join('، ')}
+                </p>
+                {onEditCustomer && (
+                  <button
+                    type="button"
+                    onClick={onEditCustomer}
+                    className="mt-1 inline-flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                  >
+                    <Icon name="edit" size={13} />
+                    إكمال البيانات الآن
+                  </button>
+                )}
+              </div>
+            )}
             {customerError && (
               <p className="mt-xs text-xs text-error">
                 {customerLabel === 'العميل' ? 'يجب اختيار العميل' : `يجب اختيار ${customerLabel}`}
