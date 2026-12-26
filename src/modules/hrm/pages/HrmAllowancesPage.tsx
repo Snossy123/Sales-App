@@ -13,6 +13,8 @@ import { EntityRowActions } from '../../../components/crud/EntityRowActions'
 import { getEntityCrudConfig } from '../../../lib/crud/entityCrudRegistry'
 import { NumericInput } from '../../../components/ui/NumericInput'
 import { TextInput } from '../../../components/ui/TextInput'
+import { EmployeeSearchSelect } from '../components/EmployeeSearchSelect'
+import { filterEmployeesByQuery } from '../lib/employeeSearch'
 
 interface HrmDebt {
   id: number
@@ -89,7 +91,7 @@ export function HrmAllowancesPage() {
     queryKey: ['employees', 'allowances-page'],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<Employee>>('/employees', {
-        params: { per_page: 100, 'filter[status]': 'active' },
+        params: { per_page: 200, 'filter[status]': 'active', include: 'branch' },
       })
       return data.data
     },
@@ -222,11 +224,7 @@ export function HrmAllowancesPage() {
 
   const currentTabConfig = tabsConfig.find((t) => t.id === tab)!
 
-  const filteredEmployees = (employeesQuery.data ?? []).filter(
-    (emp) =>
-      emp.name.toLowerCase().includes(empSearch.toLowerCase()) ||
-      emp.employee_code.toLowerCase().includes(empSearch.toLowerCase())
-  )
+  const filteredEmployees = filterEmployeesByQuery(employeesQuery.data ?? [], empSearch)
 
   const hrmAllowancesData = (allowancesQuery.data ?? []).filter((item) => item.type === tab)
 
@@ -591,22 +589,17 @@ export function HrmAllowancesPage() {
           }}
           className="space-y-sm"
         >
-          <label className="block text-sm">
+          <div className="block text-sm">
             <span className="mb-xs block text-on-surface-variant font-medium">الموظف المقترض</span>
-            <select
+            <EmployeeSearchSelect
+              employees={employeesQuery.data ?? []}
               value={advanceForm.employee_id}
-              onChange={(e) => setAdvanceForm({ ...advanceForm, employee_id: e.target.value ? Number(e.target.value) : '' })}
+              onChange={(id) => setAdvanceForm({ ...advanceForm, employee_id: id })}
+              placeholder="اختر الموظف (بحث بالاسم، الكود، الهاتف، الفرع)"
+              ariaLabel="الموظف المقترض"
               required
-              className={inputClass}
-            >
-              <option value="">اختر الموظف</option>
-              {(employeesQuery.data ?? []).map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.name} ({emp.employee_code})
-                </option>
-              ))}
-            </select>
-          </label>
+            />
+          </div>
 
           <div className="grid grid-cols-2 gap-sm">
             <label className="block text-sm">

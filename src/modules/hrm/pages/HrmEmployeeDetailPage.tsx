@@ -30,7 +30,7 @@ import { salesTargetCommissionLabel, salesTargetEarnedLabel } from '../salesTarg
 import { SalesTargetProgressCard } from '../components/SalesTargetProgressCard'
 import { calculateInclusiveLeaveDays, hrmLeaveStatusLabel, hrmLeaveTypeLabel } from '../lib/labels'
 import { NumericInput } from '../../../components/ui/NumericInput'
-import { formatTime } from '../../../lib/format'
+import { formatCairoTime12AmPm } from '../../../lib/format'
 
 
 import { userCanPerform } from '../../../lib/access'
@@ -466,12 +466,12 @@ export function HrmEmployeeDetailPage() {
                     {
                       key: 'clock_in_time',
                       header: 'دخول',
-                      render: (row) => formatTime(row.clock_in_time ?? row.check_in),
+                      render: (row) => formatCairoTime12AmPm(row.clock_in_time ?? row.check_in),
                     },
                     {
                       key: 'clock_out_time',
                       header: 'خروج',
-                      render: (row) => formatTime(row.clock_out_time ?? row.check_out),
+                      render: (row) => formatCairoTime12AmPm(row.clock_out_time ?? row.check_out),
                     },
                     {
                       key: 'status',

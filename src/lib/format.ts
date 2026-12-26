@@ -135,6 +135,25 @@ export function formatTime24(value: string | Date | null | undefined): string {
   return `${h === '24' ? '00' : h}:${m}`
 }
 
+/** Strict 12-hour English AM/PM display in Africa/Cairo timezone (01:00 PM, 11:00 PM, 12:00 AM, 12:00 PM). */
+export function formatCairoTime12AmPm(value: string | Date | null | undefined): string {
+  if (value == null || value === '') return '—'
+  const d = parseDisplayDate(value)
+  if (Number.isNaN(d.getTime())) return typeof value === 'string' ? value : '—'
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: DISPLAY_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(d)
+  const rawH = parts.find((p) => p.type === 'hour')?.value ?? '00'
+  const m = parts.find((p) => p.type === 'minute')?.value ?? '00'
+  const h24 = rawH === '24' ? 0 : Number(rawH)
+  const period = h24 >= 12 ? 'PM' : 'AM'
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12
+  return `${String(h12).padStart(2, '0')}:${m} ${period}`
+}
+
 const DATE_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/
 const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/
 const HAS_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/

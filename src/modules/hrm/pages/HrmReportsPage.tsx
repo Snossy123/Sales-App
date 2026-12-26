@@ -12,6 +12,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { ToastBanner } from '../../../components/ToastBanner'
 import { userCanPerform } from '../../../lib/access'
 import { getPayrollPeriod, toLocalDateString } from '../lib/payrollPeriod'
+import { formatTime12AmPm } from '../lib/shiftTime'
 import { useAuthStore } from '../../../stores/authStore'
 
 interface DailyLedgerRow {
@@ -490,9 +491,9 @@ export function HrmReportsPage() {
       key: 'check_in',
       header: 'الحضور / الانصراف',
       render: (row) => (
-        <div className="flex flex-col text-xs font-mono text-on-surface-variant">
-          <span>ح: {row.check_in ? row.check_in.substring(0, 5) : '—'}</span>
-          <span>ص: {row.check_out ? row.check_out.substring(0, 5) : '—'}</span>
+        <div className="flex flex-col text-xs font-mono text-on-surface-variant" dir="ltr">
+          <span>IN: {formatTime12AmPm(row.check_in)}</span>
+          <span>OUT: {formatTime12AmPm(row.check_out)}</span>
         </div>
       ),
     },

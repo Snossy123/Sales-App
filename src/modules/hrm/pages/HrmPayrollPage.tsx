@@ -9,12 +9,12 @@ import { FilterBar } from '../../../components/FilterBar'
 import { Icon } from '../../../components/Icon'
 import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
-import { SearchableSelect } from '../../../components/SearchableSelect'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { ToastBanner } from '../../../components/ToastBanner'
 import { getListScopeQueryKey, mergeScopedListParams } from '../../../lib/dataScope'
 import { useAuthStore } from '../../../stores/authStore'
 import { NumericInput } from '../../../components/ui/NumericInput'
+import { EmployeeSearchSelect } from '../components/EmployeeSearchSelect'
 import { getPayrollPeriod } from '../lib/payrollPeriod'
 
 type PayrollRow = HrmPayrollRecord & Record<string, unknown>
@@ -45,7 +45,6 @@ export function HrmPayrollPage() {
   const [panel, setPanel] = useState<Panel>(null)
   const [statusFilter, setStatusFilter] = useState('')
   const [form, setForm] = useState(buildEmptyForm)
-  const [employeeSearch, setEmployeeSearch] = useState('')
   const [successToast, setSuccessToast] = useState('')
 
   const payrollQuery = useQuery({
@@ -104,7 +103,7 @@ export function HrmPayrollPage() {
   const employeesQuery = useQuery({
     queryKey: ['employees', 'payroll', listScopeKey],
     queryFn: async () => {
-      const params = mergeScopedListParams(user, { per_page: 100 })
+      const params = mergeScopedListParams(user, { per_page: 200, include: 'branch' })
       const { data } = await api.get<PaginatedResponse<Employee>>('/employees', { params })
       return data.data
     },
@@ -114,7 +113,6 @@ export function HrmPayrollPage() {
   const closePanel = () => {
     setPanel(null)
     setForm(buildEmptyForm())
-    setEmployeeSearch('')
   }
 
   const createMutation = useMutation({
@@ -299,26 +297,18 @@ export function HrmPayrollPage() {
           className="grid gap-sm sm:grid-cols-2"
         >
           <div className="sm:col-span-2">
-            <SearchableSelect
-              aria-label="الموظف"
-              options={(employeesQuery.data ?? []).filter((emp) =>
-                `${emp.name} ${emp.employee_code ?? ''}`.toLocaleLowerCase()
-                  .includes(employeeSearch.trim().toLocaleLowerCase()),
-              )}
-              value={employeesQuery.data?.find((emp) => emp.id === form.employee_id) ?? null}
-              onChange={(emp) => {
+            <EmployeeSearchSelect
+              employees={employeesQuery.data ?? []}
+              value={form.employee_id}
+              onChange={(id, emp) => {
                 setForm((current) => ({
                   ...current,
-                  employee_id: emp?.id ?? '',
+                  employee_id: id,
                   rate: emp?.salary != null ? String(emp.salary) : current.rate,
                 }))
-                if (emp) setEmployeeSearch('')
               }}
-              onSearchChange={setEmployeeSearch}
-              getOptionValue={(emp) => emp.id}
-              getOptionLabel={(emp) => `${emp.name} (${emp.employee_code})`}
-              placeholder="ابحث باسم الموظف أو الكود..."
-              loading={employeesQuery.isFetching}
+              placeholder="ابحث باسم الموظف أو الكود أو الهاتف أو الفرع..."
+              ariaLabel="الموظف"
               required
             />
           </div>

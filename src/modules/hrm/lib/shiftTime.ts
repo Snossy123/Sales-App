@@ -10,7 +10,7 @@ function normalizeDigits(value: string): string {
 }
 
 /**
- * Safely converts H:i, H:i:s, or 12-hour g:i AM/PM strings into strict 24-hour HH:mm.
+ * Safely converts H:i, H:i:s, or 12-hour g:i AM/PM strings into strict 24-hour HH:mm for API payloads.
  * Returns '' for empty values; returns trimmed invalid strings unchanged so validation catches them.
  */
 export function toTime24(value?: string | null): string {
@@ -47,8 +47,26 @@ export function toTime24(value?: string | null): string {
   return trimmed
 }
 
-export function formatShiftTime(value?: string | null): string {
+/**
+ * Formats any valid time (24h H:i / H:i:s or 12h AM/PM) into strict 12-hour English AM/PM display:
+ *   00:00 -> "12:00 AM"
+ *   09:00 -> "09:00 AM"
+ *   12:00 -> "12:00 PM"
+ *   13:00 -> "01:00 PM"
+ *   23:00 -> "11:00 PM"
+ */
+export function formatTime12AmPm(value?: string | null): string {
   if (!value) return '—'
-  const normalized = toTime24(value)
-  return normalized || '—'
+  const hm = toTime24(value)
+  const match = hm.match(/^(\d{2}):(\d{2})$/)
+  if (!match) return value
+  const h24 = Number(match[1])
+  const min = match[2]
+  const period = h24 >= 12 ? 'PM' : 'AM'
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12
+  return `${String(h12).padStart(2, '0')}:${min} ${period}`
+}
+
+export function formatShiftTime(value?: string | null): string {
+  return formatTime12AmPm(value)
 }

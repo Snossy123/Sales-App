@@ -11,8 +11,10 @@ import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { ToastBanner } from '../../../components/ToastBanner'
-import { formatDate, formatTime24 } from '../../../lib/format'
-import { toTime24 } from '../lib/shiftTime'
+import { formatCairoTime12AmPm, formatDate } from '../../../lib/format'
+import { EmployeeSearchSelect } from '../components/EmployeeSearchSelect'
+import { Time12AmPmInput } from '../components/Time12AmPmInput'
+import { formatTime12AmPm, toTime24 } from '../lib/shiftTime'
 
 type AttendanceRow = HrmAttendance & Record<string, unknown>
 
@@ -132,7 +134,7 @@ export function HrmAttendancePage() {
     queryKey: ['employees', 'hrm-attendance'],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<Employee>>('/employees', {
-        params: { per_page: 100, 'filter[status]': 'active' },
+        params: { per_page: 200, 'filter[status]': 'active', include: 'branch' },
       })
       return data.data
     },
@@ -318,27 +320,22 @@ export function HrmAttendancePage() {
       <div className="mb-md space-y-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-md" dir="rtl">
         <p className="text-sm font-bold text-on-surface">تسجيل حضور / انصراف</p>
 
-        <div className="grid gap-sm md:grid-cols-[1.2fr_1fr_auto_auto] md:items-end">
-          <label className="text-sm">
+        <div className="grid gap-sm lg:grid-cols-[1.2fr_1.3fr_auto_auto] lg:items-end">
+          <div className="text-sm">
             <span className="mb-xs block text-xs font-bold text-on-surface-variant">الموظف</span>
-            <select
+            <EmployeeSearchSelect
+              employees={employees}
               value={selectedEmployeeId}
-              onChange={(e) => void handleEmployeeSelect(e.target.value ? Number(e.target.value) : '')}
-              className={inputClass}
-            >
-              <option value="">اختر موظفًا</option>
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.name} ({emp.employee_code})
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(id) => void handleEmployeeSelect(id)}
+              placeholder="ابحث بالاسم، الكود، الهاتف، أو الفرع..."
+              ariaLabel="اختر موظفًا"
+            />
+          </div>
 
-          {/* Inline visible RTL Date & 24h Time field BEFORE the two buttons! */}
+          {/* Inline visible RTL Date & 12h AM/PM Time field BEFORE the two buttons! */}
           <div className="text-sm">
             <span className="mb-xs flex items-center justify-between text-xs font-bold text-on-surface-variant">
-              <span>التاريخ والوقت (القاهرة 24 ساعة)</span>
+              <span>التاريخ والوقت (القاهرة AM / PM)</span>
               {serverDefaultDateTime && (
                 <button
                   type="button"
@@ -352,33 +349,21 @@ export function HrmAttendancePage() {
                 </button>
               )}
             </span>
-            <div className="grid grid-cols-[1.2fr_0.8fr] gap-2">
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
               <AppDatePicker
                 value={chosenDatePart}
                 onChange={(nextDate) => {
-                  const t = chosenTimePart || '09:00'
+                  const t = chosenTimePart || '13:00'
                   setChosenDateTime(nextDate ? `${nextDate}T${t}` : '')
                 }}
                 className={inputClass}
               />
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label="الوقت (24 ساعة)"
-                placeholder="HH:mm"
-                value={chosenTimePart}
-                onChange={(e) => {
+              <Time12AmPmInput
+                value={chosenTimePart || '13:00'}
+                onChange={(next24) => {
                   const d = chosenDatePart || serverDefaultDateTime.split('T')[0] || ''
-                  setChosenDateTime(d ? `${d}T${e.target.value}` : e.target.value)
+                  setChosenDateTime(d ? `${d}T${next24}` : next24)
                 }}
-                onBlur={() => {
-                  const normalized = toTime24(chosenTimePart)
-                  if (chosenDatePart && normalized) {
-                    setChosenDateTime(`${chosenDatePart}T${normalized}`)
-                  }
-                }}
-                className={`${inputClass} text-center font-mono tabular-nums`}
-                dir="ltr"
               />
             </div>
           </div>
@@ -450,7 +435,7 @@ export function HrmAttendancePage() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-bold text-on-surface">
-                {ctxEmployee?.name} — الفرع: {ctxEmployee?.branch_name || 'غير محدد'}
+                {ctxEmployee?.name} ({ctxEmployee?.employee_code}) — الفرع: {ctxEmployee?.branch_name || 'غير محدد'}
               </span>
               <span className={evaluation.can_clock_in ? 'font-bold text-secondary' : 'font-bold text-error'}>
                 {evaluation.reason}
@@ -461,23 +446,16 @@ export function HrmAttendancePage() {
               <ul className="mt-2 space-y-1 border-t border-outline-variant/50 pt-2 text-on-surface-variant">
                 {evaluation.assigned_shifts.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                    <span className="font-bold text-on-surface">{s.name}</span>
-                    <span>({s.type === 'flexible_shift' ? 'مرنة' : 'ثابتة'})</span>
+                    <span className="font-bold text-on-surface">وردية الشركة: {s.name}</span>
                     <span dir="ltr" className="font-mono tabular-nums">
-                      {s.start_time ?? '—'}–{s.end_time ?? '—'}
+                      {formatTime12AmPm(s.start_time)} – {formatTime12AmPm(s.end_time)}
                     </span>
                     <span>أيام العمل: {workingDaysSummary(s.holidays ?? [])}</span>
-                    <span dir="ltr" className="font-mono tabular-nums">
-                      {s.start_date} → {s.end_date ?? 'مفتوحة'}
-                    </span>
                     {s.is_allowed_auto_clockout && (
                       <span>
-                        انصراف تلقائي: <span dir="ltr" className="font-mono">{s.auto_clockout_time ?? '—'}</span>
+                        انصراف تلقائي: <span dir="ltr" className="font-mono">{formatTime12AmPm(s.auto_clockout_time)}</span>
                       </span>
                     )}
-                    <span className={s.is_active_on_date ? 'font-bold text-secondary' : 'text-error'}>
-                      {s.is_active_on_date ? 'سارية' : 'غير سارية بهذا التاريخ'}
-                    </span>
                   </li>
                 ))}
               </ul>
@@ -487,7 +465,7 @@ export function HrmAttendancePage() {
 
         {selectedOpenSession && (
           <p className="text-xs text-secondary">
-            جلسة حضور مفتوحة منذ <span dir="ltr" className="font-mono">{formatTime24(selectedOpenSession.clock_in_time)}</span>
+            جلسة حضور مفتوحة منذ <span dir="ltr" className="font-mono">{formatCairoTime12AmPm(selectedOpenSession.clock_in_time)}</span>
             {selectedOpenSession.shift_name ? ` — ${selectedOpenSession.shift_name}` : ''}
             {selectedOpenSession.branch_name ? ` (${selectedOpenSession.branch_name})` : ''}
           </p>
@@ -558,10 +536,10 @@ export function HrmAttendancePage() {
             },
             {
               key: 'clock_in_time',
-              header: 'دخول (القاهرة 24س)',
+              header: 'دخول (AM/PM)',
               render: (row) => (
                 <div>
-                  <div dir="ltr" className="font-mono tabular-nums">{formatTime24(row.clock_in_time)}</div>
+                  <div dir="ltr" className="font-mono tabular-nums">{formatCairoTime12AmPm(row.clock_in_time)}</div>
                   {(row.clock_in_branch?.name_ar ?? row.clock_in_branch?.name) && (
                     <div className="text-[11px] text-on-surface-variant">
                       {row.clock_in_branch?.name_ar ?? row.clock_in_branch?.name}
@@ -572,10 +550,10 @@ export function HrmAttendancePage() {
             },
             {
               key: 'clock_out_time',
-              header: 'خروج (القاهرة 24س)',
+              header: 'خروج (AM/PM)',
               render: (row) => (
                 <div>
-                  <div dir="ltr" className="font-mono tabular-nums">{formatTime24(row.clock_out_time)}</div>
+                  <div dir="ltr" className="font-mono tabular-nums">{formatCairoTime12AmPm(row.clock_out_time)}</div>
                   {(row.clock_out_branch?.name_ar ?? row.clock_out_branch?.name) && (
                     <div className="text-[11px] text-on-surface-variant">
                       {row.clock_out_branch?.name_ar ?? row.clock_out_branch?.name}
@@ -661,48 +639,30 @@ export function HrmAttendancePage() {
             </div>
           )}
           <div className="text-sm">
-            <span className="mb-xs block text-xs font-bold text-on-surface-variant">وقت الدخول (القاهرة 24 ساعة)</span>
-            <div className="grid grid-cols-[1.2fr_0.8fr] gap-2">
+            <span className="mb-xs block text-xs font-bold text-on-surface-variant">وقت الدخول (القاهرة AM / PM)</span>
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
               <AppDatePicker
                 value={editForm.clock_in_time.split('T')[0] ?? ''}
-                onChange={(d) => setEditForm({ ...editForm, clock_in_time: d ? `${d}T${editForm.clock_in_time.split('T')[1] || '09:00'}` : '' })}
+                onChange={(d) => setEditForm({ ...editForm, clock_in_time: d ? `${d}T${editForm.clock_in_time.split('T')[1] || '13:00'}` : '' })}
                 className={inputClass}
               />
-              <input
-                type="text"
-                inputMode="numeric"
-                value={editForm.clock_in_time.split('T')[1] ?? ''}
-                onChange={(e) => setEditForm({ ...editForm, clock_in_time: `${editForm.clock_in_time.split('T')[0] || ''}T${e.target.value}` })}
-                onBlur={() => {
-                  const [d, t] = editForm.clock_in_time.split('T')
-                  if (d && t) setEditForm({ ...editForm, clock_in_time: `${d}T${toTime24(t)}` })
-                }}
-                placeholder="HH:mm"
-                className={`${inputClass} text-center font-mono tabular-nums`}
-                dir="ltr"
+              <Time12AmPmInput
+                value={editForm.clock_in_time.split('T')[1] || '13:00'}
+                onChange={(next24) => setEditForm({ ...editForm, clock_in_time: `${editForm.clock_in_time.split('T')[0] || ''}T${next24}` })}
               />
             </div>
           </div>
           <div className="text-sm">
-            <span className="mb-xs block text-xs font-bold text-on-surface-variant">وقت الخروج (القاهرة 24 ساعة)</span>
-            <div className="grid grid-cols-[1.2fr_0.8fr] gap-2">
+            <span className="mb-xs block text-xs font-bold text-on-surface-variant">وقت الخروج (القاهرة AM / PM)</span>
+            <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
               <AppDatePicker
                 value={editForm.clock_out_time.split('T')[0] ?? ''}
-                onChange={(d) => setEditForm({ ...editForm, clock_out_time: d ? `${d}T${editForm.clock_out_time.split('T')[1] || '17:00'}` : '' })}
+                onChange={(d) => setEditForm({ ...editForm, clock_out_time: d ? `${d}T${editForm.clock_out_time.split('T')[1] || '23:00'}` : '' })}
                 className={inputClass}
               />
-              <input
-                type="text"
-                inputMode="numeric"
-                value={editForm.clock_out_time.split('T')[1] ?? ''}
-                onChange={(e) => setEditForm({ ...editForm, clock_out_time: `${editForm.clock_out_time.split('T')[0] || ''}T${e.target.value}` })}
-                onBlur={() => {
-                  const [d, t] = editForm.clock_out_time.split('T')
-                  if (d && t) setEditForm({ ...editForm, clock_out_time: `${d}T${toTime24(t)}` })
-                }}
-                placeholder="HH:mm"
-                className={`${inputClass} text-center font-mono tabular-nums`}
-                dir="ltr"
+              <Time12AmPmInput
+                value={editForm.clock_out_time.split('T')[1] || '23:00'}
+                onChange={(next24) => setEditForm({ ...editForm, clock_out_time: `${editForm.clock_out_time.split('T')[0] || ''}T${next24}` })}
               />
             </div>
           </div>

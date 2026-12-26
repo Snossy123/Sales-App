@@ -12,6 +12,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { ToastBanner } from '../../../components/ToastBanner'
 import { TextArea } from '../../../components/ui/TextArea'
+import { EmployeeSearchSelect } from '../components/EmployeeSearchSelect'
 import {
   calculateDeductionDays,
   calculateInclusiveLeaveDays,
@@ -83,7 +84,7 @@ export function HrmLeavesPage() {
   const employeesQuery = useQuery({
     queryKey: ['employees', 'leaves'],
     queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<Employee>>('/employees', { params: { per_page: 100 } })
+      const { data } = await api.get<PaginatedResponse<Employee>>('/employees', { params: { per_page: 200, include: 'branch' } })
       return data.data
     },
     enabled: createOpen,
@@ -374,15 +375,14 @@ export function HrmLeavesPage() {
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="طلب إجازة جديد">
         <form onSubmit={(e) => { e.preventDefault(); createMutation.mutate() }} className="space-y-sm">
-          <select
+          <EmployeeSearchSelect
+            employees={employeesQuery.data ?? []}
             value={form.employee_id}
-            onChange={(e) => setForm({ ...form, employee_id: Number(e.target.value) })}
+            onChange={(id) => setForm({ ...form, employee_id: id })}
+            placeholder="اختر الموظف (بحث بالاسم، الكود، الهاتف، الفرع)"
+            ariaLabel="الموظف"
             required
-            className={inputClass}
-          >
-            <option value="">الموظف</option>
-            {(employeesQuery.data ?? []).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </select>
+          />
           <select
             value={form.hrm_leave_type_id}
             onChange={(e) => setForm({ ...form, hrm_leave_type_id: Number(e.target.value) })}
