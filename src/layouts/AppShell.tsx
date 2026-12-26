@@ -79,6 +79,7 @@ export function AppShell() {
   const navigate = useNavigate()
   const location = useLocation()
   const chatLayout = /^\/messages\/?$/.test(location.pathname)
+  const fixedTableLayout = /^\/problems\/?$/.test(location.pathname)
   const shellRef = useRef<HTMLDivElement>(null)
   const showStockTicker = shouldShowStockTicker(location.pathname)
   const enabledModules = organization?.enabled_modules ?? user?.organization?.enabled_modules
@@ -425,7 +426,7 @@ export function AppShell() {
       </aside>
 
       <main
-        className={`flex h-full min-w-0 flex-grow flex-col scroll-pt-24 bg-background print:h-auto print:overflow-visible lg:transition-[margin] lg:duration-300 ${chatLayout ? 'overflow-hidden' : 'overflow-y-auto'} ${
+        className={`flex h-full min-w-0 flex-grow flex-col scroll-pt-24 bg-background print:h-auto print:overflow-visible lg:transition-[margin] lg:duration-300 ${chatLayout || fixedTableLayout ? 'overflow-hidden' : 'overflow-y-auto'} ${
           printLayout ? '' : sidebarPinned ? 'lg:mr-64' : 'lg:mr-[4.5rem]'
         }`}
       >
@@ -577,7 +578,7 @@ export function AppShell() {
         {showStockTicker ? <BranchStockTickerBar /> : null}
         </div>
 
-        <div className={`relative p-margin print:p-0 ${chatLayout ? 'min-h-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-4' : 'flex-grow pb-24 md:pb-8'} ${printLayout ? 'p-0' : ''}`}>
+        <div className={`relative p-margin print:p-0 ${chatLayout ? 'min-h-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-4' : fixedTableLayout ? 'flex min-h-0 flex-1 flex-col overflow-hidden pb-3 md:pb-4' : 'flex-grow pb-24 md:pb-8'} ${printLayout ? 'p-0' : ''}`}>
           <Outlet />
           <ContentLoader />
         </div>

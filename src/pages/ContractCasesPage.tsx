@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
-import type { CrmCallLog, PaginatedResponse, SalesInvoice } from '../api/types'
+import type { CrmCallLog, SalesInvoice } from '../api/types'
+import { mergeUniqueCaseRows, type ContractCasesCursorPage } from '../lib/contractCasesPagination'
 import {
   contractCaseStatusLabels,
   contractCaseTypeLabels,
@@ -32,8 +33,6 @@ import { formatDatetime12hDisplay } from '../lib/datetime12h'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import {
   formatRelativeAgeAr,
-  hoursSince,
-  isSameLocalDay,
   localizeAuditNoteLine,
 } from '../lib/relativeTimeAr'
 
@@ -97,10 +96,6 @@ const SUB_REASON_OPTIONS = [
 ]
 
 const REVERTIBLE = new Set(['open', 'in_progress', 'completed'])
-
-function isOpenStatus(status: string): boolean {
-  return status === 'open' || status === 'in_progress'
-}
 
 function CasesTableSkeleton() {
   return (
@@ -215,10 +210,10 @@ export function ContractCasesPage() {
     enabled: Boolean(callsCase),
   })
 
-  const query = useQuery({
+  const query = useInfiniteQuery({
     queryKey: [
       'contract-cases',
-      'list',
+      'infinite',
       debouncedSearch,
       typeFilter,
       statusFilter,
@@ -226,11 +221,19 @@ export function ContractCasesPage() {
       subReasonFilter,
       dateFrom,
       dateTo,
+      quickFilter,
+      sortOrder,
     ],
-    queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<ContractCaseRow>>('/contract-cases', {
+    initialPageParam: null as string | null,
+    queryFn: async ({ pageParam, signal }) => {
+      const { data } = await api.get<ContractCasesCursorPage<ContractCaseRow>>('/contract-cases', {
+        signal,
         params: {
-          per_page: 100,
+          pagination: 'cursor',
+          per_page: 20,
+          sort: sortOrder,
+          ...(quickFilter !== 'all' ? { quick_filter: quickFilter } : {}),
+          ...(pageParam ? { cursor: pageParam } : {}),
           ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
           ...(typeFilter ? { case_type: typeFilter } : {}),
           ...(statusFilter ? { status: statusFilter } : {}),
@@ -240,49 +243,47 @@ export function ContractCasesPage() {
           ...(dateTo ? { date_to: dateTo } : {}),
         },
       })
-      return data.data ?? []
+      return data
     },
+    getNextPageParam: (lastPage) => (lastPage.has_more && lastPage.next_cursor ? lastPage.next_cursor : undefined),
   })
 
-  const allRows = query.data ?? []
+  const filteredAndSortedRows = useMemo(
+    () => mergeUniqueCaseRows(query.data?.pages),
+    [query.data?.pages],
+  )
+  const totalCount = query.data?.pages?.[0]?.total ?? 0
+  const counts = query.data?.pages?.[0]?.counts ?? { open: 0, preliminary: 0, sla: 0, today: 0 }
 
-  const counts = useMemo(() => {
-    let open = 0
-    let preliminary = 0
-    let sla = 0
-    let today = 0
-    for (const r of allRows) {
-      if (isOpenStatus(r.status)) open++
-      if (r.execution_stage === 'preliminary' && isOpenStatus(r.status)) {
-        preliminary++
-        if (hoursSince(r.created_at) >= 48) sla++
-      } else if (isOpenStatus(r.status) && hoursSince(r.created_at) >= 48) {
-        sla++
-      }
-      if (isSameLocalDay(r.created_at)) today++
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const sentinelRef = useRef<HTMLDivElement>(null)
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query
+
+  // Reset table scroll to top whenever filters/search/sort change
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0
     }
-    return { open, preliminary, sla, today }
-  }, [allRows])
+  }, [debouncedSearch, typeFilter, statusFilter, stageFilter, subReasonFilter, dateFrom, dateTo, quickFilter, sortOrder])
 
-  const filteredAndSortedRows = useMemo(() => {
-    let list = allRows
-    if (quickFilter === 'open') list = list.filter((r) => isOpenStatus(r.status))
-    if (quickFilter === 'preliminary') list = list.filter((r) => r.execution_stage === 'preliminary' && isOpenStatus(r.status))
-    if (quickFilter === 'sla') list = list.filter((r) => isOpenStatus(r.status) && hoursSince(r.created_at) >= 48)
-    if (quickFilter === 'today') list = list.filter((r) => isSameLocalDay(r.created_at))
-
-    return [...list].sort((a, b) => {
-      const aTime = a.created_at ? new Date(a.created_at).getTime() : 0
-      const bTime = b.created_at ? new Date(b.created_at).getTime() : 0
-      if (sortOrder === 'oldest') return aTime - bTime
-      if (sortOrder === 'newest') return bTime - aTime
-      // Default: open/in_progress first, then oldest first (SLA priority)
-      const aOpen = isOpenStatus(a.status) ? 0 : 1
-      const bOpen = isOpenStatus(b.status) ? 0 : 1
-      if (aOpen !== bOpen) return aOpen - bOpen
-      return aOpen === 0 ? aTime - bTime : bTime - aTime
-    })
-  }, [allRows, quickFilter, sortOrder])
+  // Load next cursor batch automatically before reaching the end of the table scroll container
+  useEffect(() => {
+    const sentinel = sentinelRef.current
+    const root = scrollContainerRef.current
+    if (!sentinel || !root || !hasNextPage || isFetchingNextPage || isFetchNextPageError) {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void fetchNextPage()
+        }
+      },
+      { root, rootMargin: '200px', threshold: 0 },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, filteredAndSortedRows.length])
 
   const hasActiveFilters = Boolean(
     searchInput.trim() ||
@@ -307,21 +308,21 @@ export function ContractCasesPage() {
   }
 
   return (
-    <div className="space-y-md">
-      <header className="flex flex-wrap items-center justify-between gap-sm">
+    <div className="flex h-full min-h-0 flex-col gap-sm overflow-hidden">
+      <header className="shrink-0 flex flex-wrap items-center justify-between gap-xs">
         <div className="flex flex-wrap items-center gap-sm">
           <h1 className="text-xl font-bold text-on-surface sm:text-2xl">قسم المشاكل</h1>
           <span className="inline-flex items-center rounded-full bg-surface-container-high px-2.5 py-0.5 text-sm font-semibold tabular-nums text-on-surface">
-            {filteredAndSortedRows.length} نتيجة
+            {totalCount} نتيجة
           </span>
         </div>
-        <p className="w-full text-sm text-on-surface-variant">
+        <p className="w-full text-[13px] text-on-surface-variant">
           حالات الدعم والاسترجاع والاستبدال وإلغاء التعاقد — مرتبة افتراضيًا بالمفتوحة ثم الأقدم
         </p>
       </header>
 
       {/* Quick KPI / sort strip */}
-      <div className="grid grid-cols-2 gap-sm sm:grid-cols-4">
+      <div className="shrink-0 grid grid-cols-2 gap-xs sm:grid-cols-4">
         <button
           type="button"
           onClick={() => setQuickFilter((p) => (p === 'open' ? 'all' : 'open'))}
@@ -376,7 +377,7 @@ export function ContractCasesPage() {
       </div>
 
       {/* Compact single-row filters on wide screens; clean 2-row wrap on medium/narrow screens with zero overflow */}
-      <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-2">
+      <div className="shrink-0 rounded-xl border border-outline-variant bg-surface-container-lowest p-2">
         <div className="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">
           <div className="relative min-w-[140px] flex-1 basis-[180px] xl:basis-auto">
             <Icon name="search" size={15} className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-on-surface-variant" />
@@ -499,33 +500,42 @@ export function ContractCasesPage() {
           ) : null}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface-container-lowest">
-          <table className="w-full min-w-[960px] text-sm">
-            <thead className="border-b border-outline-variant bg-surface-container-low text-xs font-bold text-on-surface">
-              <tr>
-                <th className="whitespace-nowrap px-sm py-3 text-start">العميل / العقد</th>
-                <th className="whitespace-nowrap px-sm py-3 text-start">النوع / المرحلة</th>
-                <th className="whitespace-nowrap px-sm py-3 text-start">الحالة</th>
-                <th className="px-sm py-3 text-start">السبب والملاحظة</th>
-                <th className="whitespace-nowrap px-sm py-3 text-start">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSortOrder((p) => (p === 'default' ? 'oldest' : p === 'oldest' ? 'newest' : 'default'))
-                    }
-                    className="inline-flex items-center gap-1 font-bold hover:text-primary"
-                    title="تبديل ترتيب العمر"
-                  >
-                    <span>المنشئ / العمر</span>
-                    <Icon name={sortOrder === 'newest' ? 'arrow_downward' : 'arrow_upward'} size={13} />
-                  </button>
-                </th>
-                <th className="sticky end-0 z-10 whitespace-nowrap border-s border-outline-variant/60 bg-surface-container-low px-sm py-3 text-start">
-                  إجراءات
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant/40">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
+          <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-auto">
+            <table className="w-full min-w-[1000px] table-fixed border-separate border-spacing-0 text-sm">
+              <colgroup>
+                <col className="w-[22%]" />
+                <col className="w-[14%]" />
+                <col className="w-[11%]" />
+                <col className="w-[25%]" />
+                <col className="w-[13%]" />
+                <col className="w-[15%]" />
+              </colgroup>
+              <thead className="sticky top-0 z-20 bg-surface-container-low text-xs font-bold text-on-surface shadow-[0_1px_0_0_var(--color-outline-variant)]">
+                <tr>
+                  <th className="whitespace-nowrap border-b border-outline-variant bg-surface-container-low px-sm py-3 text-start">العميل / العقد</th>
+                  <th className="whitespace-nowrap border-b border-outline-variant bg-surface-container-low px-sm py-3 text-start">النوع / المرحلة</th>
+                  <th className="whitespace-nowrap border-b border-outline-variant bg-surface-container-low px-sm py-3 text-start">الحالة</th>
+                  <th className="border-b border-outline-variant bg-surface-container-low px-sm py-3 text-start">السبب والملاحظة</th>
+                  <th className="whitespace-nowrap border-b border-outline-variant bg-surface-container-low px-sm py-3 text-start">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSortOrder((p) => (p === 'default' ? 'oldest' : p === 'oldest' ? 'newest' : 'default'))
+                      }
+                      className="inline-flex items-center gap-1 font-bold hover:text-primary"
+                      title="تبديل ترتيب العمر"
+                    >
+                      <span>المنشئ / العمر</span>
+                      <Icon name={sortOrder === 'newest' ? 'arrow_downward' : 'arrow_upward'} size={13} />
+                    </button>
+                  </th>
+                  <th className="sticky end-0 top-0 z-30 whitespace-nowrap border-b border-s border-outline-variant bg-surface-container-low px-sm py-3 text-start">
+                    إجراءات
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/40">
               {filteredAndSortedRows.map((row) => {
                 const isPreliminaryOpen =
                   row.execution_stage === 'preliminary' &&
@@ -747,8 +757,49 @@ export function ContractCasesPage() {
                   </tr>
                 )
               })}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+            {/* IntersectionObserver sentinel for infinite scroll */}
+            <div ref={sentinelRef} className="h-4 w-full" aria-hidden="true" />
+          </div>
+
+          {/* Sticky table footer with progress, loading, end state, and retry */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-sm border-t border-outline-variant bg-surface-container-low/60 px-md py-2 text-xs text-on-surface-variant">
+            <span className="tabular-nums">
+              عرض <strong className="text-on-surface">{filteredAndSortedRows.length}</strong> من أصل{' '}
+              <strong className="text-on-surface">{totalCount}</strong>
+            </span>
+
+            {isFetchingNextPage ? (
+              <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
+                جاري تحميل دفعة إضافية…
+              </span>
+            ) : isFetchNextPageError ? (
+              <div className="flex items-center gap-sm text-error">
+                <span>تعذر تحميل الدفعة التالية (الصفوف المحملة محفوظة).</span>
+                <button
+                  type="button"
+                  onClick={() => void fetchNextPage()}
+                  className="rounded-md border border-error/40 bg-surface-container-lowest px-2.5 py-1 text-xs font-semibold text-error hover:bg-error/5"
+                >
+                  إعادة المحاولة
+                </button>
+              </div>
+            ) : hasNextPage ? (
+              <button
+                type="button"
+                onClick={() => void fetchNextPage()}
+                className="rounded-md border border-outline-variant bg-surface-container-lowest px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-container"
+              >
+                تحميل المزيد
+              </button>
+            ) : (
+              <span className="font-medium text-on-surface-variant">
+                تم عرض جميع النتائج
+              </span>
+            )}
+          </div>
         </div>
       )}
 
