@@ -37,7 +37,7 @@ export function UpcomingLeavesList({ leaves }: UpcomingLeavesListProps) {
             <p className="truncate font-medium text-on-surface">{leave.employee?.name ?? '—'}</p>
             <p className="flex items-center gap-xs text-xs text-on-surface-variant">
               <Icon name="category" size={14} />
-              {hrmLeaveTypeLabel(leave.leaveType)}
+              {hrmLeaveTypeLabel(leave.leaveType, leave.leave_type_name_snapshot)}
             </p>
           </div>
           <div className="hidden shrink-0 items-center gap-xs text-xs text-on-surface-variant sm:flex">

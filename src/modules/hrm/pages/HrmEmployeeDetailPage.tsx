@@ -28,7 +28,7 @@ import { EmployeeAttachmentsSection } from '../components/EmployeeAttachmentsSec
 import { SalesTargetFormModal } from '../components/SalesTargetFormModal'
 import { salesTargetCommissionLabel, salesTargetEarnedLabel } from '../salesTargetCommission'
 import { SalesTargetProgressCard } from '../components/SalesTargetProgressCard'
-import { hrmLeaveTypeLabel } from '../lib/labels'
+import { calculateInclusiveLeaveDays, hrmLeaveStatusLabel, hrmLeaveTypeLabel } from '../lib/labels'
 import { NumericInput } from '../../../components/ui/NumericInput'
 import { formatTime } from '../../../lib/format'
 
@@ -78,17 +78,13 @@ const emptyForm = {
   status: 'active',
 }
 
-function leaveDays(start: string, end: string): number {
-  const s = new Date(start)
-  const e = new Date(end)
-  return Math.round((e.getTime() - s.getTime()) / 86400000) + 1
-}
-
 export function HrmEmployeeDetailPage() {
   const { id } = useParams<{ id: string }>()
   const employeeId = Number(id)
   const queryClient = useQueryClient()
   const user = useAuthStore((state) => state.user)
+  const canApproveLeave = userCanPerform(user, 'hrm.leave.approve')
+  const canCancelLeave = userCanPerform(user, 'hrm.leave.cancel')
   const visibleTabs = tabs.filter(({ permission }) => userCanPerform(user, permission))
   const [selectedTab, setActiveTab] = useState<TabId>('attendance')
   const activeTab = visibleTabs.find(({ id }) => id === selectedTab)?.id ?? visibleTabs[0]?.id
@@ -227,7 +223,7 @@ export function HrmEmployeeDetailPage() {
   })
 
   const leaveActionMutation = useMutation({
-    mutationFn: async ({ leaveId, action }: { leaveId: number; action: 'approve' | 'reject' }) => {
+    mutationFn: async ({ leaveId, action }: { leaveId: number; action: 'approve' | 'reject' | 'cancel' }) => {
       await api.post(`/hrm/leaves/${leaveId}/${action}`)
     },
     onSuccess: () => {
@@ -489,13 +485,19 @@ export function HrmEmployeeDetailPage() {
                   emptyMessage="لا طلبات إجازة"
                   columns={[
                     { key: 'ref_no', header: 'المرجع', render: (row) => row.ref_no || `#${row.id}` },
-                    { key: 'leaveType', header: 'النوع', render: (row) => hrmLeaveTypeLabel(row.leaveType) },
-                    { key: 'start_date', header: 'من' },
-                    { key: 'end_date', header: 'إلى' },
+                    { key: 'leaveType', header: 'النوع', render: (row) => hrmLeaveTypeLabel(row.leaveType, row.leave_type_name_snapshot) },
+                    { key: 'start_date', header: 'من', render: (row) => String(row.start_date).slice(0, 10) },
+                    { key: 'end_date', header: 'إلى', render: (row) => String(row.end_date).slice(0, 10) },
                     {
                       key: 'days',
                       header: 'الأيام',
-                      render: (row) => leaveDays(String(row.start_date), String(row.end_date)),
+                      render: (row) => row.leave_days ?? calculateInclusiveLeaveDays(String(row.start_date), String(row.end_date)),
+                    },
+                    {
+                      key: 'deduction_days',
+                      header: 'أيام الخصم',
+                      className: 'tabular-nums',
+                      render: (row) => row.status === 'approved' ? Number(row.deduction_days ?? 0) : 0,
                     },
                     {
                       key: 'status',
@@ -503,42 +505,62 @@ export function HrmEmployeeDetailPage() {
                       render: (row) => (
                         <StatusBadge
                           status={String(row.status)}
-                          label={
-                            row.status === 'approved'
-                              ? 'معتمدة'
-                              : row.status === 'rejected'
-                                ? 'مرفوضة'
-                                : 'معلقة'
-                          }
+                          label={hrmLeaveStatusLabel(String(row.status))}
                         />
                       ),
                     },
                     {
                       key: 'actions',
                       header: 'إجراءات',
-                      render: (row) =>
-                        row.status === 'pending' ? (
-                          <div className="flex gap-2">
+                      render: (row) => {
+                        const isOwnRequest =
+                          employeeQuery.data?.user_id !== undefined &&
+                          employeeQuery.data?.user_id !== null &&
+                          user?.id !== undefined &&
+                          Number(employeeQuery.data.user_id) === Number(user.id)
+
+                        if (row.status === 'pending') {
+                          if (!canApproveLeave) return '—'
+                          if (isOwnRequest) {
+                            return <span className="text-xs text-on-surface-variant">طلبك (يتطلب اعتماد آخر)</span>
+                          }
+                          return (
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                disabled={leaveActionMutation.isPending}
+                                onClick={() => leaveActionMutation.mutate({ leaveId: row.id, action: 'approve' })}
+                                className="text-sm text-secondary hover:underline disabled:opacity-50"
+                              >
+                                اعتماد
+                              </button>
+                              <button
+                                type="button"
+                                disabled={leaveActionMutation.isPending}
+                                onClick={() => leaveActionMutation.mutate({ leaveId: row.id, action: 'reject' })}
+                                className="text-sm text-error hover:underline disabled:opacity-50"
+                              >
+                                رفض
+                              </button>
+                            </div>
+                          )
+                        }
+
+                        if (row.status === 'approved' && canCancelLeave) {
+                          return (
                             <button
                               type="button"
                               disabled={leaveActionMutation.isPending}
-                              onClick={() => leaveActionMutation.mutate({ leaveId: row.id, action: 'approve' })}
-                              className="text-sm text-secondary hover:underline disabled:opacity-50"
-                            >
-                              اعتماد
-                            </button>
-                            <button
-                              type="button"
-                              disabled={leaveActionMutation.isPending}
-                              onClick={() => leaveActionMutation.mutate({ leaveId: row.id, action: 'reject' })}
+                              onClick={() => leaveActionMutation.mutate({ leaveId: row.id, action: 'cancel' })}
                               className="text-sm text-error hover:underline disabled:opacity-50"
                             >
-                              رفض
+                              إلغاء
                             </button>
-                          </div>
-                        ) : (
-                          '—'
-                        ),
+                          )
+                        }
+
+                        return '—'
+                      },
                     },
                   ]}
                 />

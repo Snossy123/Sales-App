@@ -12,28 +12,53 @@ import { PageHeader } from '../../../components/PageHeader'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { ToastBanner } from '../../../components/ToastBanner'
 import { TextArea } from '../../../components/ui/TextArea'
-import { hrmLeaveTypeLabel } from '../lib/labels'
+import {
+  calculateDeductionDays,
+  calculateInclusiveLeaveDays,
+  hrmLeaveStatusLabel,
+  hrmLeaveTypeLabel,
+} from '../lib/labels'
 import { userCanPerform } from '../../../lib/access'
 import { useAuthStore } from '../../../stores/authStore'
 
 type LeaveRow = HrmLeave & Record<string, unknown>
 
-function leaveDays(start: string, end: string): number {
-  const s = new Date(start)
-  const e = new Date(end)
-  return Math.round((e.getTime() - s.getTime()) / 86400000) + 1
+const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 text-sm'
+
+function resolveUserSummary(
+  relation?: { id: number; name: string } | null,
+  field?: number | { id: number; name: string } | null,
+): { id: number; name: string } | null {
+  if (relation && typeof relation === 'object' && relation.name) return relation
+  if (field && typeof field === 'object' && field.name) return field
+  return null
 }
 
-const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 text-sm'
+function formatAuditTime(value?: string | null): string {
+  if (!value) return ''
+  try {
+    return new Intl.DateTimeFormat('ar-EG', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    }).format(new Date(value))
+  } catch {
+    return value
+  }
+}
 
 export function HrmLeavesPage() {
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const canApproveLeave = userCanPerform(user, 'hrm.leave.approve')
+  const canCancelLeave = userCanPerform(user, 'hrm.leave.cancel')
   const [statusFilter, setStatusFilter] = useState('pending')
   const [successToast, setSuccessToast] = useState('')
   const [actionError, setActionError] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [rejectTarget, setRejectTarget] = useState<HrmLeave | null>(null)
+  const [rejectNote, setRejectNote] = useState('')
+  const [cancelTarget, setCancelTarget] = useState<HrmLeave | null>(null)
+  const [cancelReason, setCancelReason] = useState('')
   const [form, setForm] = useState({
     employee_id: '' as number | '',
     hrm_leave_type_id: '' as number | '',
@@ -47,7 +72,7 @@ export function HrmLeavesPage() {
     queryFn: async () => {
       const params: Record<string, string | number> = {
         per_page: 50,
-        include: 'employee,leaveType',
+        include: 'employee,leaveType,changedBy,cancelledBy,creator',
       }
       if (statusFilter) params['filter[status]'] = statusFilter
       const { data } = await api.get<PaginatedResponse<HrmLeave>>('/hrm/leaves', { params })
@@ -65,23 +90,46 @@ export function HrmLeavesPage() {
   })
 
   const leaveTypesQuery = useQuery({
-    queryKey: ['hrm', 'leave-types', 'leaves-form'],
+    queryKey: ['hrm', 'leave-types', 'leaves-form-active'],
     queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<HrmLeaveType>>('/hrm/leave-types', { params: { per_page: 50 } })
-      return data.data
+      const { data } = await api.get<PaginatedResponse<HrmLeaveType>>('/hrm/leave-types', {
+        params: { per_page: 50, 'filter[is_active]': 1 },
+      })
+      return data.data.filter((t) => t.is_active !== false)
     },
     enabled: createOpen,
   })
 
   const actionMutation = useMutation({
-    mutationFn: async ({ id, action }: { id: number; action: 'approve' | 'reject' }) => {
-      const { data } = await api.post<HrmLeave>(`/hrm/leaves/${id}/${action}`)
+    mutationFn: async ({
+      id,
+      action,
+      note,
+    }: {
+      id: number
+      action: 'approve' | 'reject' | 'cancel'
+      note?: string
+    }) => {
+      const payload = action === 'cancel'
+        ? { cancellation_reason: note || undefined }
+        : { status_note: note || undefined }
+      const { data } = await api.post<HrmLeave>(`/hrm/leaves/${id}/${action}`, payload)
       return data
     },
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ['hrm'] })
       setActionError('')
-      setSuccessToast(vars.action === 'approve' ? 'تم اعتماد الإجازة' : 'تم رفض الإجازة')
+      setRejectTarget(null)
+      setRejectNote('')
+      setCancelTarget(null)
+      setCancelReason('')
+      setSuccessToast(
+        vars.action === 'approve'
+          ? 'تم اعتماد الإجازة وتطبيق أيام الخصم'
+          : vars.action === 'reject'
+            ? 'تم رفض طلب الإجازة'
+            : 'تم إلغاء الإجازة المعتمدة وعكس الخصم',
+      )
     },
     onError: (err) => setActionError(getErrorMessage(err)),
   })
@@ -100,26 +148,20 @@ export function HrmLeavesPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['hrm'] })
       setCreateOpen(false)
+      setActionError('')
       setForm({ employee_id: '', hrm_leave_type_id: '', start_date: '', end_date: '', reason: '' })
-      setSuccessToast('تم تقديم طلب الإجازة')
+      setSuccessToast('تم تقديم طلب الإجازة بانتظار الموافقة')
     },
     onError: (err) => setActionError(getErrorMessage(err)),
   })
 
   const rows = query.data ?? []
 
-  const selectedEmployee = (employeesQuery.data ?? []).find((e) => e.id === Number(form.employee_id))
-  const overlappingLeaves = (query.data ?? []).filter((leave) => {
-    if (!selectedEmployee?.section_id || !form.start_date || !form.end_date) return false
-    if (leave.employee_id === selectedEmployee.id) return false
-    if (leave.status === 'rejected') return false
-    const emp = leave.employee as Employee | undefined
-    if (!emp || emp.section_id !== selectedEmployee.section_id) return false
-
-    const lStart = String(leave.start_date).slice(0, 10)
-    const lEnd = String(leave.end_date).slice(0, 10)
-    return form.start_date <= lEnd && form.end_date >= lStart
-  })
+  const selectedType = (leaveTypesQuery.data ?? []).find((t) => t.id === Number(form.hrm_leave_type_id))
+  const previewDays = calculateInclusiveLeaveDays(form.start_date, form.end_date)
+  const previewMultiplier = selectedType ? Number(selectedType.deduction_multiplier ?? 0) : null
+  const previewDeductionDays =
+    previewMultiplier !== null ? calculateDeductionDays(previewDays, previewMultiplier) : null
 
   return (
     <div>
@@ -127,7 +169,11 @@ export function HrmLeavesPage() {
         title="الإجازات"
         subtitle="مراجعة طلبات الإجازة واعتمادها أو رفضها"
         actions={
-          <button type="button" onClick={() => setCreateOpen(true)} className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary">
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary"
+          >
             <Icon name="add" size={18} /> طلب إجازة
           </button>
         }
@@ -145,9 +191,10 @@ export function HrmLeavesPage() {
             onChange: setStatusFilter,
             options: [
               { value: '', label: 'الكل' },
-              { value: 'pending', label: 'معلقة' },
+              { value: 'pending', label: 'بانتظار الموافقة' },
               { value: 'approved', label: 'معتمدة' },
               { value: 'rejected', label: 'مرفوضة' },
+              { value: 'cancelled', label: 'ملغاة' },
             ],
           },
         ]}
@@ -166,59 +213,134 @@ export function HrmLeavesPage() {
             {
               key: 'employee',
               header: 'الموظف',
+              render: (row) => (row.employee as Employee | undefined)?.name ?? '—',
+            },
+            {
+              key: 'leaveType',
+              header: 'النوع',
+              render: (row) => hrmLeaveTypeLabel(row.leaveType, row.leave_type_name_snapshot),
+            },
+            { key: 'start_date', header: 'من', render: (row) => String(row.start_date).slice(0, 10) },
+            { key: 'end_date', header: 'إلى', render: (row) => String(row.end_date).slice(0, 10) },
+            {
+              key: 'days',
+              header: 'الأيام',
+              className: 'tabular-nums',
+              render: (row) => row.leave_days ?? calculateInclusiveLeaveDays(row.start_date, row.end_date),
+            },
+            {
+              key: 'multiplier',
+              header: 'المعامل',
+              className: 'tabular-nums',
               render: (row) => {
-                const emp = row.employee as Employee | undefined
-                const rStart = String(row.start_date).slice(0, 10)
-                const rEnd = String(row.end_date).slice(0, 10)
-                const hasDeptOverlap = rows.some((other) => {
-                  if (other.id === row.id || other.status === 'rejected') return false
-                  const otherEmp = other.employee as Employee | undefined
-                  if (!emp?.section_id || otherEmp?.section_id !== emp.section_id) return false
-                  const oStart = String(other.start_date).slice(0, 10)
-                  const oEnd = String(other.end_date).slice(0, 10)
-                  return rStart <= oEnd && rEnd >= oStart
-                })
-
+                const m = row.deduction_multiplier_snapshot ?? row.leaveType?.deduction_multiplier
+                return m !== undefined && m !== null ? `${Number(m)}` : '—'
+              },
+            },
+            {
+              key: 'deduction_days',
+              header: 'أيام الخصم',
+              className: 'tabular-nums',
+              render: (row) => {
+                if (row.status === 'approved') {
+                  return <span className="font-bold text-error">{Number(row.deduction_days ?? 0)}</span>
+                }
+                if (row.status === 'pending') {
+                  const expected = row.expected_deduction_days ?? calculateDeductionDays(
+                    row.leave_days ?? calculateInclusiveLeaveDays(row.start_date, row.end_date),
+                    Number(row.deduction_multiplier_snapshot ?? row.leaveType?.deduction_multiplier ?? 0),
+                  )
+                  return (
+                    <span className="text-xs text-on-surface-variant" title="يُطبق بعد الاعتماد فقط">
+                      0 (عند الاعتماد: {Number(expected)})
+                    </span>
+                  )
+                }
+                return <span className="text-xs text-on-surface-variant">0</span>
+              },
+            },
+            {
+              key: 'status',
+              header: 'الحالة',
+              render: (row) => {
+                const actor = resolveUserSummary(row.changedBy, row.changed_by)
+                const canceller = resolveUserSummary(row.cancelledBy, row.cancelled_by)
                 return (
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span>{emp?.name ?? '—'}</span>
-                    {hasDeptOverlap && (
-                      <span
-                        className="inline-flex items-center gap-0.5 rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400"
-                        title="يوجد أكثر من موظف في نفس القسم في إجازة في نفس اليوم"
-                      >
-                        <Icon name="warning" size={13} />
-                        تزامن بالقسم
+                  <div className="flex flex-col gap-0.5">
+                    <StatusBadge
+                      status={String(row.status)}
+                      label={hrmLeaveStatusLabel(String(row.status))}
+                    />
+                    {row.status === 'approved' && actor && (
+                      <span className="text-[11px] text-on-surface-variant">
+                        {actor.name}{row.changed_at ? ` · ${formatAuditTime(row.changed_at)}` : ''}
+                      </span>
+                    )}
+                    {row.status === 'rejected' && actor && (
+                      <span className="text-[11px] text-on-surface-variant">
+                        {actor.name}{row.changed_at ? ` · ${formatAuditTime(row.changed_at)}` : ''}
+                        {row.status_note ? ` — ${row.status_note}` : ''}
+                      </span>
+                    )}
+                    {row.status === 'cancelled' && canceller && (
+                      <span className="text-[11px] text-on-surface-variant">
+                        {canceller.name}{row.cancelled_at ? ` · ${formatAuditTime(row.cancelled_at)}` : ''}
+                        {row.cancellation_reason ? ` — ${row.cancellation_reason}` : ''}
                       </span>
                     )}
                   </div>
                 )
               },
             },
-            { key: 'leaveType', header: 'النوع', render: (row) => hrmLeaveTypeLabel(row.leaveType) },
-            { key: 'start_date', header: 'من' },
-            { key: 'end_date', header: 'إلى' },
-            { key: 'days', header: 'الأيام', render: (row) => leaveDays(String(row.start_date), String(row.end_date)) },
-            {
-              key: 'status',
-              header: 'الحالة',
-              render: (row) => (
-                <StatusBadge
-                  status={String(row.status)}
-                  label={row.status === 'approved' ? 'معتمدة' : row.status === 'rejected' ? 'مرفوضة' : 'معلقة'}
-                />
-              ),
-            },
             {
               key: 'actions',
               header: 'إجراءات',
-              render: (row) =>
-                row.status === 'pending' && canApproveLeave ? (
-                  <div className="flex gap-2">
-                    <button type="button" disabled={actionMutation.isPending} onClick={() => actionMutation.mutate({ id: row.id, action: 'approve' })} className="text-sm text-secondary hover:underline disabled:opacity-50">اعتماد</button>
-                    <button type="button" disabled={actionMutation.isPending} onClick={() => actionMutation.mutate({ id: row.id, action: 'reject' })} className="text-sm text-error hover:underline disabled:opacity-50">رفض</button>
-                  </div>
-                ) : '—',
+              render: (row) => {
+                const emp = row.employee as Employee | undefined
+                const isOwnRequest = emp?.user_id !== undefined && emp?.user_id !== null && user?.id !== undefined && Number(emp.user_id) === Number(user.id)
+
+                if (row.status === 'pending') {
+                  if (!canApproveLeave) return '—'
+                  if (isOwnRequest) {
+                    return <span className="text-xs text-on-surface-variant">طلبك (يتطلب اعتماد آخر)</span>
+                  }
+                  return (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        disabled={actionMutation.isPending}
+                        onClick={() => actionMutation.mutate({ id: row.id, action: 'approve' })}
+                        className="text-sm font-medium text-secondary hover:underline disabled:opacity-50"
+                      >
+                        اعتماد
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionMutation.isPending}
+                        onClick={() => { setRejectTarget(row); setRejectNote('') }}
+                        className="text-sm font-medium text-error hover:underline disabled:opacity-50"
+                      >
+                        رفض
+                      </button>
+                    </div>
+                  )
+                }
+
+                if (row.status === 'approved' && canCancelLeave) {
+                  return (
+                    <button
+                      type="button"
+                      disabled={actionMutation.isPending}
+                      onClick={() => { setCancelTarget(row); setCancelReason('') }}
+                      className="text-sm font-medium text-error hover:underline disabled:opacity-50"
+                    >
+                      إلغاء
+                    </button>
+                  )
+                }
+
+                return '—'
+              },
             },
           ]}
         />
@@ -226,35 +348,150 @@ export function HrmLeavesPage() {
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="طلب إجازة جديد">
         <form onSubmit={(e) => { e.preventDefault(); createMutation.mutate() }} className="space-y-sm">
-          <select value={form.employee_id} onChange={(e) => setForm({ ...form, employee_id: Number(e.target.value) })} required className={inputClass}>
+          <select
+            value={form.employee_id}
+            onChange={(e) => setForm({ ...form, employee_id: Number(e.target.value) })}
+            required
+            className={inputClass}
+          >
             <option value="">الموظف</option>
             {(employeesQuery.data ?? []).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
-          <select value={form.hrm_leave_type_id} onChange={(e) => setForm({ ...form, hrm_leave_type_id: Number(e.target.value) })} required className={inputClass}>
+          <select
+            value={form.hrm_leave_type_id}
+            onChange={(e) => setForm({ ...form, hrm_leave_type_id: Number(e.target.value) })}
+            required
+            className={inputClass}
+          >
             <option value="">نوع الإجازة</option>
-            {(leaveTypesQuery.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.leave_type}</option>)}
+            {(leaveTypesQuery.data ?? []).map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.leave_type} (معامل {t.deduction_multiplier})
+              </option>
+            ))}
           </select>
-          <AppDatePicker value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e })} required className={inputClass} />
-          <AppDatePicker min={form.start_date || undefined} value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e })} required className={inputClass} />
+          <AppDatePicker
+            value={form.start_date}
+            onChange={(e) => setForm({ ...form, start_date: e, end_date: form.end_date || e })}
+            required
+            className={inputClass}
+          />
+          <AppDatePicker
+            min={form.start_date || undefined}
+            value={form.end_date}
+            onChange={(e) => setForm({ ...form, end_date: e })}
+            required
+            className={inputClass}
+          />
 
-          {overlappingLeaves.length > 0 && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-sm text-xs text-amber-800 dark:text-amber-200">
-              <Icon name="warning" size={18} className="shrink-0 text-amber-600 dark:text-amber-400" />
+          {previewDays > 0 && previewMultiplier !== null && previewDeductionDays !== null && (
+            <div className="grid grid-cols-3 gap-2 rounded-lg border border-outline-variant bg-surface-container-low p-sm text-center text-xs">
               <div>
-                <p className="font-bold">تنبيه: يوجد موظف آخر في نفس القسم في إجازة بنفس اليوم / الفترة:</p>
-                <ul className="mt-1 list-disc pe-4">
-                  {overlappingLeaves.map((l) => (
-                    <li key={l.id}>
-                      {l.employee?.name} (من {l.start_date} إلى {l.end_date})
-                    </li>
-                  ))}
-                </ul>
+                <p className="text-on-surface-variant">عدد الأيام</p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-on-surface">{previewDays}</p>
+              </div>
+              <div>
+                <p className="text-on-surface-variant">المعامل</p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-on-surface">{previewMultiplier}</p>
+              </div>
+              <div>
+                <p className="text-on-surface-variant">أيام الخصم</p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-error">{previewDeductionDays}</p>
               </div>
             </div>
           )}
 
-          <TextArea mode="arabic" placeholder="السبب" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} className={inputClass} rows={2} />
-          <button type="submit" disabled={createMutation.isPending} className="rounded-lg bg-secondary px-md py-2 text-sm font-bold text-on-secondary">تقديم</button>
+          <TextArea
+            mode="arabic"
+            placeholder="السبب"
+            value={form.reason}
+            onChange={(e) => setForm({ ...form, reason: e.target.value })}
+            className={inputClass}
+            rows={2}
+          />
+          <button
+            type="submit"
+            disabled={createMutation.isPending}
+            className="rounded-lg bg-secondary px-md py-2 text-sm font-bold text-on-secondary disabled:opacity-50"
+          >
+            تقديم
+          </button>
+        </form>
+      </Modal>
+
+      <Modal open={rejectTarget !== null} onClose={() => setRejectTarget(null)} title="رفض طلب الإجازة">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (rejectTarget) actionMutation.mutate({ id: rejectTarget.id, action: 'reject', note: rejectNote })
+          }}
+          className="space-y-sm"
+        >
+          <p className="text-sm text-on-surface-variant">
+            لن يُطبق أي خصم عند رفض هذا الطلب.
+          </p>
+          <TextArea
+            mode="arabic"
+            placeholder="سبب الرفض (اختياري)"
+            value={rejectNote}
+            onChange={(e) => setRejectNote(e.target.value)}
+            className={inputClass}
+            rows={2}
+          />
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={actionMutation.isPending}
+              className="rounded-lg bg-error px-md py-2 text-sm font-bold text-on-error disabled:opacity-50"
+            >
+              تأكيد الرفض
+            </button>
+            <button
+              type="button"
+              onClick={() => setRejectTarget(null)}
+              className="rounded-lg border border-outline-variant px-md py-2 text-sm font-medium"
+            >
+              رجوع
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={cancelTarget !== null} onClose={() => setCancelTarget(null)} title="إلغاء طلب إجازة معتمد">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (cancelTarget) actionMutation.mutate({ id: cancelTarget.id, action: 'cancel', note: cancelReason })
+          }}
+          className="space-y-sm"
+        >
+          <p className="text-sm text-on-surface-variant">
+            سيتم إلغاء الطلب وعكس أيام الخصم المطبقة ({Number(cancelTarget?.deduction_days ?? 0)} يوم) في سجل التدقيق.
+          </p>
+          <TextArea
+            mode="arabic"
+            placeholder="سبب الإلغاء (اختياري)"
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            className={inputClass}
+            rows={2}
+          />
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={actionMutation.isPending}
+              className="rounded-lg bg-error px-md py-2 text-sm font-bold text-on-error disabled:opacity-50"
+            >
+              تأكيد الإلغاء
+            </button>
+            <button
+              type="button"
+              onClick={() => setCancelTarget(null)}
+              className="rounded-lg border border-outline-variant px-md py-2 text-sm font-medium"
+            >
+              رجوع
+            </button>
+          </div>
         </form>
       </Modal>
     </div>

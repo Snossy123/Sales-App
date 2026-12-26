@@ -30,6 +30,10 @@ interface DailyLedgerRow {
   daily_deduction: number
   deduction_reason: string | null
   notes: string | null
+  leave_id?: number | null
+  leave_type_name?: string | null
+  leave_deduction_multiplier?: number | null
+  leave_deduction_days?: number
 }
 
 interface MonthlySummaryRow {
@@ -41,6 +45,8 @@ interface MonthlySummaryRow {
   daily_rate: number
   working_days: number
   leave_days: number
+  leave_deduction_days?: number
+  leave_deduction_total?: number
   absent_days: number
   daily_loan_total: number
   daily_bonus_total: number
@@ -402,18 +408,30 @@ export function HrmReportsPage() {
           present: 'حاضر',
           absent: 'غائب',
           leave: 'إجازة',
+          on_leave: 'إجازة معتمدة',
           late: 'متأخر',
         }
         const classes: Record<string, string> = {
           present: 'bg-success-container text-on-success-container',
           absent: 'bg-error-container text-on-error-container',
           leave: 'bg-primary-container text-on-primary-container',
+          on_leave: 'bg-primary-container text-on-primary-container',
           late: 'bg-warning-container text-on-warning-container',
         }
         return (
-          <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${classes[row.status] || 'bg-surface-container text-on-surface'}`}>
-            {labels[row.status] || row.status}
-          </span>
+          <div className="flex flex-col items-start gap-0.5">
+            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${classes[row.status] || 'bg-surface-container text-on-surface'}`}>
+              {labels[row.status] || row.status}
+            </span>
+            {row.leave_type_name && (
+              <span className="text-[11px] text-on-surface-variant">
+                {row.leave_type_name}
+                {row.leave_deduction_multiplier !== undefined && row.leave_deduction_multiplier !== null
+                  ? ` (×${row.leave_deduction_multiplier})`
+                  : ''}
+              </span>
+            )}
+          </div>
         )
       },
     },
@@ -539,6 +557,9 @@ export function HrmReportsPage() {
         <div className="flex flex-col text-xs font-medium text-center">
           <span className="text-success">عمل: {row.working_days}</span>
           <span className="text-primary">إجازة: {row.leave_days}</span>
+          {Number(row.leave_deduction_days ?? 0) > 0 && (
+            <span className="text-error">خصم إجازة: {row.leave_deduction_days} ي ({row.leave_deduction_total ?? 0} ج.م)</span>
+          )}
           <span className="text-error">غياب: {row.absent_days}</span>
         </div>
       ),

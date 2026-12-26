@@ -2701,6 +2701,8 @@ export interface HrmDashboard {
 export interface HrmLeaveType {
   id: number
   leave_type: string
+  deduction_multiplier: number
+  is_active: boolean
   max_leave_count?: number | null
   leave_count_interval?: 'year' | 'month' | string | null
 }
@@ -2716,17 +2718,30 @@ export interface HrmJob {
 export interface HrmLeave {
   id: number
   hrm_leave_type_id: number
+  leave_type_name_snapshot?: string | null
+  deduction_multiplier_snapshot?: number | null
   employee_id: number
   start_date: string
   end_date: string
+  leave_days?: number | null
+  deduction_days?: number | null
+  expected_deduction_days?: number | null
+  deduction_applied_at?: string | null
   ref_no?: string | null
   status: string
+  created_by?: number | null
   reason?: string | null
   status_note?: string | null
-  changed_by?: number | null
+  changed_by?: number | { id: number; name: string } | null
+  changed_at?: string | null
+  cancelled_by?: number | { id: number; name: string } | null
+  cancelled_at?: string | null
+  cancellation_reason?: string | null
   leaveType?: HrmLeaveType
   employee?: Employee
+  creator?: { id: number; name: string }
   changedBy?: { id: number; name: string }
+  cancelledBy?: { id: number; name: string }
 }
 
 export interface HrmAttendance {
