@@ -1570,16 +1570,30 @@ export interface InstallationCreditRedemptionItem {
   can_reverse?: boolean
 }
 
+export interface InstallationCreditEligiblePreview {
+  installment_item_id: number
+  sales_invoice_id: number
+  invoice_number?: string | null
+  installment_number?: number | null
+  due_date?: string | null
+  remaining_before: number
+}
+
 export interface InstallationCreditWallet {
   available_count: number
   redeemed_count?: number
   expired_count?: number
   cancelled_count?: number
+  expiring_soon_count?: number
+  expiring_soon_value?: number
   cashable_count: number
   total_cash_value: number
   total_earned_value?: number
   total_applied_to_installments?: number
   total_surplus_balance?: number
+  eligible_installments_total?: number
+  eligible_installments_preview?: InstallationCreditEligiblePreview[]
+  redeem_disabled_reason?: string | null
   has_active_installments: boolean
   can_redeem_cash: boolean
   can_redeem_offers: boolean

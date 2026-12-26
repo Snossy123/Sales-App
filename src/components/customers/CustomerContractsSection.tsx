@@ -137,45 +137,32 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                     )}
                   </div>
 
-                  <div className="rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm text-sm">
-                    <span className="font-medium text-on-surface">ملخص السداد: </span>
-                    <span className="tabular-nums text-on-surface">
-                      مدفوع {formatContractMoney(summary.paidAmount)}
-                    </span>
-                    <span className="mx-2 text-on-surface-variant">·</span>
-                    <span className="tabular-nums text-on-surface">
-                      متبقي {formatContractMoney(summary.remaining)}
-                    </span>
-                  </div>
-
-                  {(invoice.payment_term === 'installment' || installmentItems.length > 0) && (
-                    <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="flex flex-wrap items-center justify-between gap-sm rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm text-sm">
+                    <dl className="flex flex-wrap items-center gap-x-md gap-y-1">
+                      {(invoice.payment_term === 'installment' || installmentItems.length > 0) && (
+                        <>
+                          <div>
+                            <dt className="inline text-on-surface-variant">المقدم: </dt>
+                            <dd className="inline tabular-nums font-medium">{formatContractMoney(summary.downPayment)}</dd>
+                          </div>
+                          <div>
+                            <dt className="inline text-on-surface-variant">الأقساط: </dt>
+                            <dd className="inline tabular-nums font-medium">{summary.installmentCount}</dd>
+                          </div>
+                        </>
+                      )}
                       <div>
-                        <dt className="text-on-surface-variant">المقدم</dt>
-                        <dd className="tabular-nums font-medium">
-                          {formatContractMoney(summary.downPayment)}
-                        </dd>
+                        <dt className="inline text-on-surface-variant">المدفوع: </dt>
+                        <dd className="inline tabular-nums font-semibold text-emerald-700">{formatContractMoney(summary.paidAmount)}</dd>
                       </div>
                       <div>
-                        <dt className="text-on-surface-variant">عدد الأقساط</dt>
-                        <dd className="tabular-nums font-medium">{summary.installmentCount}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-on-surface-variant">مدفوع</dt>
-                        <dd className="tabular-nums font-medium">
-                          {formatContractMoney(summary.paidAmount)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-on-surface-variant">متبقي</dt>
-                        <dd className="tabular-nums font-medium">
-                          {formatContractMoney(summary.remaining)}
-                        </dd>
+                        <dt className="inline text-on-surface-variant">المتبقي: </dt>
+                        <dd className="inline tabular-nums font-semibold text-primary">{formatContractMoney(summary.remaining)}</dd>
                       </div>
                     </dl>
-                  )}
+                  </div>
 
-                  <div className="flex flex-wrap gap-sm">
+                  <div className="flex flex-wrap items-center gap-sm">
                     <Link
                       to={`/contracts/${invoice.id}`}
                       className="inline-flex items-center gap-1 rounded-lg border border-primary bg-primary/5 px-md py-sm text-sm font-medium text-primary hover:bg-primary/10"
@@ -194,84 +181,99 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                       </button>
                     )}
                     {canOperate && (
-                    <ContractPrintActions
-                      invoice={invoice}
-                      className="inline-flex items-center gap-1 rounded-lg border border-outline-variant px-md py-sm text-sm font-medium text-on-surface hover:bg-surface-container-low"
-                    />
+                      <ContractPrintActions
+                        invoice={invoice}
+                        className="inline-flex items-center gap-1 rounded-lg border border-outline-variant px-md py-sm text-sm font-medium text-on-surface hover:bg-surface-container-low"
+                      />
                     )}
-                    {canRejectContract(user, invoice) && (
-                      <Link
-                        to={`/invoices/review/${invoice.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-error px-md py-sm text-sm font-medium text-error hover:bg-error/5"
-                      >
-                        <Icon name="cancel" size={18} />
-                        رفض
-                      </Link>
-                    )}
-                    {canSupportContract(user, invoice) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProblemInvoice(invoice)
-                          setProblemCaseType('support')
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-error px-md py-sm text-sm font-medium text-on-error hover:bg-error/90"
-                      >
-                        <Icon name="support_agent" size={18} />
-                        دعم فني
-                      </button>
-                    )}
-                    {canExchangeContract(user, invoice) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProblemInvoice(invoice)
-                          setProblemCaseType('exchange')
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-error px-md py-sm text-sm font-medium text-on-error hover:bg-error/90"
-                      >
-                        <Icon name="swap_horiz" size={18} />
-                        استبدال
-                      </button>
-                    )}
-                    {canReturnContract(user, invoice) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProblemInvoice(invoice)
-                          setProblemCaseType('return')
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-error px-md py-sm text-sm font-medium text-on-error hover:bg-error/90"
-                      >
-                        <Icon name="assignment_return" size={18} />
-                        استرجاع
-                      </button>
-                    )}
-                    {canCancelContract(user, invoice) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProblemInvoice(invoice)
-                          setProblemCaseType('cancel')
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-error px-md py-sm text-sm font-medium text-error hover:bg-error/5"
-                      >
-                        <Icon name="cancel" size={18} />
-                        إلغاء التعاقد
-                      </button>
-                    )}
-                    {canConvertContractToProblems(user, invoice) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProblemInvoice(invoice)
-                        setProblemCaseType(null)
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-error px-md py-sm text-sm font-medium text-on-error hover:bg-error/90"
-                    >
-                      <Icon name="report_problem" size={18} />
-                      تحويل للمشاكل
-                    </button>
+                    {(canRejectContract(user, invoice) ||
+                      canSupportContract(user, invoice) ||
+                      canExchangeContract(user, invoice) ||
+                      canReturnContract(user, invoice) ||
+                      canCancelContract(user, invoice) ||
+                      canConvertContractToProblems(user, invoice)) && (
+                      <details className="relative">
+                        <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg border border-outline-variant px-md py-sm text-sm font-medium text-on-surface hover:bg-surface-container-low">
+                          <Icon name="more_horiz" size={18} />
+                          إجراءات إضافية
+                        </summary>
+                        <div className="absolute start-0 z-20 mt-1 min-w-[180px] rounded-xl border border-outline-variant bg-surface-container-lowest p-1 shadow-lg">
+                          {canRejectContract(user, invoice) && (
+                            <Link
+                              to={`/invoices/review/${invoice.id}`}
+                              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-error hover:bg-error/5"
+                            >
+                              <Icon name="cancel" size={15} />
+                              رفض
+                            </Link>
+                          )}
+                          {canSupportContract(user, invoice) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProblemInvoice(invoice)
+                                setProblemCaseType('support')
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-medium text-on-surface hover:bg-surface-container-low"
+                            >
+                              <Icon name="support_agent" size={15} />
+                              دعم فني
+                            </button>
+                          )}
+                          {canExchangeContract(user, invoice) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProblemInvoice(invoice)
+                                setProblemCaseType('exchange')
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-medium text-on-surface hover:bg-surface-container-low"
+                            >
+                              <Icon name="swap_horiz" size={15} />
+                              استبدال
+                            </button>
+                          )}
+                          {canReturnContract(user, invoice) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProblemInvoice(invoice)
+                                setProblemCaseType('return')
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-medium text-error hover:bg-error/5"
+                            >
+                              <Icon name="assignment_return" size={15} />
+                              استرجاع
+                            </button>
+                          )}
+                          {canCancelContract(user, invoice) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProblemInvoice(invoice)
+                                setProblemCaseType('cancel')
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-medium text-error hover:bg-error/5"
+                            >
+                              <Icon name="cancel" size={15} />
+                              إلغاء التعاقد
+                            </button>
+                          )}
+                          {canConvertContractToProblems(user, invoice) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProblemInvoice(invoice)
+                                setProblemCaseType(null)
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-medium text-error hover:bg-error/5"
+                            >
+                              <Icon name="report_problem" size={15} />
+                              تحويل للمشاكل
+                            </button>
+                          )}
+                        </div>
+                      </details>
                     )}
                   </div>
 

@@ -22,15 +22,13 @@ import { Icon } from '../components/Icon'
 import { ProfilePhotoUploader } from '../components/ProfilePhotoUploader'
 import { StatusBadge } from '../components/StatusBadge'
 import { DeleteConfirmDialog } from '../components/crud/DeleteConfirmDialog'
+import { useCustomerReferralRewards } from '../hooks/useCustomerReferralRewards'
+import { formatDatetime12hDisplay } from '../lib/datetime12h'
+import { formatAccountingMoney } from '../lib/format'
 import { getEntityCrudConfig } from '../lib/crud/entityCrudRegistry'
 import { useSoftDelete } from '../lib/crud/useSoftDelete'
 import { userCanCrud, userCanPerform } from '../lib/access'
 import { getUserRole } from '../lib/permissions'
-import {
-  distributorLabel,
-  distributorTypeLabel,
-  formatDistributorAgreedAmount,
-} from '../lib/sales'
 import { useAuthStore } from '../stores/authStore'
 import { customerToPhoneEntries } from '../lib/customerForm'
 import { canViewFullPii, displayAddress, displayNationalId, displayPhone } from '../lib/pii'
@@ -50,9 +48,19 @@ interface PaymentRow {
   amount: string | number
   refunded_amount?: string | number
   status: string
+  payment_method?: string
   payment_source?: string
   paid_at?: string
   sales_invoice?: { id?: number; invoice_number?: string }
+}
+
+const paymentMethodLabels: Record<string, string> = {
+  cash: 'نقدي',
+  wallet: 'محفظة',
+  instapay: 'إنستاباي',
+  bank_transfer: 'تحويل بنكي',
+  card: 'بطاقة',
+  distributor_balance: 'رصيد موزع',
 }
 
 const sourceLabels: Record<string, string> = {
@@ -131,6 +139,7 @@ export function CustomerDetailPage() {
   const canDelete = userCanCrud(user, 'customers', 'delete')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false)
   const [revealedPii, setRevealedPii] = useState<{
     phone?: string | null
     national_id?: string | null
@@ -191,6 +200,8 @@ export function CustomerDetailPage() {
     queryFn: () => listCustomerEvaluations(Number(id)),
     enabled: Boolean(id),
   })
+
+  const rewardsBadgeQuery = useCustomerReferralRewards(id ? Number(id) : null)
 
   const profileLinkQuery = useQuery({
     queryKey: ['customer', id, 'public-profile-link'],
@@ -278,44 +289,22 @@ export function CustomerDetailPage() {
         العودة للعملاء
       </Link>
 
+      {query.isLoading ? (
+        <div className="space-y-md" aria-busy="true" aria-label="جاري تحميل ملف العميل">
+          <div className="h-32 animate-pulse rounded-xl border border-outline-variant bg-surface-container/60" />
+          <div className="h-11 animate-pulse rounded-lg bg-surface-container/60" />
+          <div className="h-48 animate-pulse rounded-xl border border-outline-variant bg-surface-container/60" />
+        </div>
+      ) : (
       <AsyncState
-        isLoading={query.isLoading}
+        isLoading={false}
         isError={query.isError}
         error={query.error}
       >
         {customer && (
           <>
-            {distributorProfile && (
-              <div className="mb-md flex flex-wrap items-center justify-between gap-sm rounded-lg border border-primary/30 bg-primary/5 p-md">
-                <div className="flex items-start gap-sm">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                    <Icon name="local_shipping" size={22} />
-                  </span>
-                  <div>
-                    <p className="font-semibold text-on-surface">هذا العميل مسجّل كموزّع</p>
-                    <p className="mt-xs text-sm text-on-surface-variant">
-                      {distributorProfile.code} — {distributorLabel(distributorProfile)}
-                      {' · '}
-                      {distributorTypeLabel(distributorProfile.type)}
-                      {' · '}
-                      {formatDistributorAgreedAmount(distributorProfile.agreed_amount)}
-                      {' · رصيد: '}
-                      {formatDistributorAgreedAmount(distributorProfile.commission_balance)}
-                    </p>
-                  </div>
-                </div>
-                <Link
-                  to={`/distributors/${distributorProfile.id}`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-surface-container-lowest px-md py-sm text-sm font-medium text-primary hover:bg-surface-container"
-                >
-                  <Icon name="visibility" size={18} />
-                  عرض ملف الموزع
-                </Link>
-              </div>
-            )}
-
-            <section className="mb-md overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
-              <div className="flex flex-col gap-md p-md sm:flex-row sm:items-start">
+            <section className="mb-md rounded-xl border border-outline-variant bg-surface-container-lowest">
+              <div className="flex flex-col gap-md p-md sm:flex-row sm:items-center">
                 <ProfilePhotoUploader
                   entityType="customer"
                   entityId={customer.id}
@@ -329,114 +318,149 @@ export function CustomerDetailPage() {
 
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-start justify-between gap-sm">
-                    <div className="flex min-w-0 flex-wrap items-center gap-sm">
-                      <h1 className="text-2xl font-bold text-on-surface">{customer.name}</h1>
-                      <StatusBadge status={customer.status} />
-                    </div>
-                    <div className="flex max-w-full flex-col items-stretch gap-xs sm:items-end">
-                      {profileLinkQuery.isError ? (
-                        <p className="text-xs text-error">{getErrorMessage(profileLinkQuery.error)}</p>
-                      ) : profileLinkQuery.data?.url ? (
-                        <div className="flex max-w-full flex-wrap items-center justify-end gap-xs">
-                          <a
-                            href={profileLinkQuery.data.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg border border-primary px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/5"
-                          >
-                            <Icon name="open_in_new" size={16} />
-                            عرض ما يراه العميل
-                          </a>
-                          <span dir="ltr" className="max-w-64 truncate text-xs text-on-surface-variant">
-                            {profileLinkQuery.data.url}
-                          </span>
-                        </div>
-                      ) : profileLinkQuery.isLoading ? (
-                        <p className="text-xs text-on-surface-variant">جارٍ تحميل رابط العميل...</p>
-                      ) : null}
-                      <div className="flex flex-wrap items-center justify-end gap-md">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyProfileLink()}
-                        disabled={!profileLinkQuery.data?.url}
-                        className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface px-2.5 py-1 text-xs font-medium text-on-surface hover:bg-surface-container disabled:opacity-50"
-                      >
-                        <Icon name={copiedProfileLink ? 'check' : 'link'} size={16} />
-                        {copiedProfileLink ? 'تم نسخ الرابط' : 'نسخ رابط البروفايل'}
-                      </button>
-                      {canManage && (
-                        <>
-                          {!distributorProfile && canCreateDistributor && (
-                            <button
-                              type="button"
-                              onClick={() => enableDistributorMutation.mutate()}
-                              disabled={enableDistributorMutation.isPending}
-                              className="inline-flex items-center gap-1 text-sm text-primary hover:underline disabled:opacity-60"
-                            >
-                              <Icon name="local_shipping" size={16} />
-                              {enableDistributorMutation.isPending ? 'جاري التفعيل...' : 'تفعيل كموزّع'}
-                            </button>
-                          )}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-xs">
+                        <h1 className="text-xl font-bold text-on-surface sm:text-2xl">{customer.name}</h1>
+                        <StatusBadge status={customer.status} />
+                        {distributorProfile && (
                           <Link
-                            to={`/customers/${customer.id}/edit`}
-                            className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                            to={`/distributors/${distributorProfile.id}`}
+                            className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary hover:bg-primary/15"
                           >
-                            <Icon name="edit" size={18} />
-                            تعديل
-                        </Link>
-                        {canDelete && (
-                          <button
-                            type="button"
-                            onClick={() => setDeleteOpen(true)}
-                            className="inline-flex items-center gap-1 text-sm text-error hover:underline"
-                          >
-                            <Icon name="delete" size={18} />
-                            حذف
-                          </button>
+                            <Icon name="local_shipping" size={13} />
+                            موزّع · {distributorProfile.code}
+                          </Link>
                         )}
-                        </>
-                      )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-md gap-y-1 text-xs text-on-surface-variant">
+                        {referrer && (
+                          <span>
+                            رشّحه:{' '}
+                            <Link to={`/customers/${referrer.id}`} className="font-medium text-primary hover:underline">
+                              {referrer.name}
+                            </Link>
+                          </span>
+                        )}
+                        {customer.acquisition_source && (
+                          <span>
+                            المصدر:{' '}
+                            <span className="font-medium text-on-surface">
+                              {acquisitionLabels[customer.acquisition_source] ?? customer.acquisition_source}
+                            </span>
+                          </span>
+                        )}
+                        {customer.credit_score != null && (
+                          <span>
+                            الائتمان:{' '}
+                            <span className="font-medium tabular-nums text-on-surface">{customer.credit_score}/100</span>
+                          </span>
+                        )}
+                        {avgRating != null && (
+                          <span>
+                            التقييم:{' '}
+                            <span className="font-medium tabular-nums text-on-surface">{avgRating.toFixed(1)}/5</span>
+                          </span>
+                        )}
                       </div>
                     </div>
-                  </div>
 
-                  <div className="mt-sm flex flex-wrap gap-x-md gap-y-1 text-sm text-on-surface-variant">
-                    {referrer && (
-                      <span>
-                        رشّحه:{' '}
-                        <Link
-                          to={`/customers/${referrer.id}`}
-                          className="font-medium text-primary hover:underline"
+                    {/* Primary action + Overflow Menu */}
+                    <div className="flex shrink-0 items-center gap-xs">
+                      {profileLinkQuery.data?.url && (
+                        <a
+                          href={profileLinkQuery.data.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-primary px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/5"
                         >
-                          {referrer.name}
+                          <Icon name="open_in_new" size={15} />
+                          <span className="hidden sm:inline">بوابة العميل</span>
+                        </a>
+                      )}
+                      {canManage && (
+                        <Link
+                          to={`/customers/${customer.id}/edit`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-on-primary"
+                        >
+                          <Icon name="edit" size={15} />
+                          تعديل
                         </Link>
-                      </span>
-                    )}
-                    {customer.acquisition_source && (
-                      <span>
-                        المصدر:{' '}
-                        <span className="font-medium text-on-surface">
-                          {acquisitionLabels[customer.acquisition_source] ??
-                            customer.acquisition_source}
-                        </span>
-                      </span>
-                    )}
-                    {customer.credit_score != null && (
-                      <span>
-                        الائتمان:{' '}
-                        <span className="font-medium tabular-nums text-on-surface">
-                          {customer.credit_score}/100
-                        </span>
-                      </span>
-                    )}
-                    {avgRating != null && (
-                      <span>
-                        التقييم:{' '}
-                        <span className="font-medium tabular-nums text-on-surface">
-                          {avgRating.toFixed(1)}/5
-                        </span>
-                      </span>
-                    )}
+                      )}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          aria-label="إجراءات إضافية"
+                          aria-expanded={actionsMenuOpen}
+                          onClick={() => setActionsMenuOpen((open) => !open)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-outline-variant bg-surface text-on-surface hover:bg-surface-container"
+                        >
+                          <Icon name="more_vert" size={18} />
+                        </button>
+                        {actionsMenuOpen && (
+                          <div
+                            role="menu"
+                            className="absolute end-0 z-30 mt-1 min-w-[210px] rounded-xl border border-outline-variant bg-surface-container-lowest p-1 shadow-xl"
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={!profileLinkQuery.data?.url}
+                              onClick={() => {
+                                void handleCopyProfileLink()
+                                setActionsMenuOpen(false)
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-medium text-on-surface hover:bg-surface-container-low disabled:opacity-50"
+                            >
+                              <Icon name={copiedProfileLink ? 'check' : 'link'} size={15} />
+                              {copiedProfileLink ? 'تم نسخ رابط البروفايل' : 'نسخ رابط بوابة العميل'}
+                            </button>
+                            {distributorProfile && (
+                              <Link
+                                role="menuitem"
+                                to={`/distributors/${distributorProfile.id}`}
+                                onClick={() => setActionsMenuOpen(false)}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-medium text-on-surface hover:bg-surface-container-low"
+                              >
+                                <Icon name="visibility" size={15} />
+                                عرض ملف الموزع
+                              </Link>
+                            )}
+                            {canManage && !distributorProfile && canCreateDistributor && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                disabled={enableDistributorMutation.isPending}
+                                onClick={() => {
+                                  enableDistributorMutation.mutate()
+                                  setActionsMenuOpen(false)
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-medium text-primary hover:bg-primary/5 disabled:opacity-50"
+                              >
+                                <Icon name="local_shipping" size={15} />
+                                {enableDistributorMutation.isPending ? 'جاري التفعيل...' : 'تفعيل كموزّع'}
+                              </button>
+                            )}
+                            {canManage && canDelete && (
+                              <>
+                                <div className="my-1 border-t border-outline-variant/60" />
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setActionsMenuOpen(false)
+                                    setDeleteOpen(true)
+                                  }}
+                                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-xs font-medium text-error hover:bg-error/5"
+                                >
+                                  <Icon name="delete" size={15} />
+                                  حذف العميل
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
                   {deleteError && <p className="mt-xs text-xs text-error">{deleteError}</p>}
                   {distributorEnableError && <p className="mt-xs text-xs text-error">{distributorEnableError}</p>}
@@ -444,24 +468,50 @@ export function CustomerDetailPage() {
               </div>
             </section>
 
-            <div className="mb-md overflow-x-auto border-b border-outline-variant">
+            {/* Sticky Tabs with Counts */}
+            <div className="sticky top-0 z-20 mb-md overflow-x-auto border-b border-outline-variant bg-surface/95 backdrop-blur">
               <div className="flex min-w-max gap-xs" role="tablist" aria-label="أقسام صفحة العميل">
-                {PROFILE_TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`border-b-2 px-md py-sm text-sm font-medium transition-colors ${
-                      activeTab === tab.id
-                        ? 'border-primary text-primary'
-                        : 'border-transparent text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+                {PROFILE_TABS.map((tab) => {
+                  const badgeCount =
+                    tab.id === 'contracts'
+                      ? invoices.length
+                      : tab.id === 'rewards'
+                        ? (rewardsBadgeQuery.data?.installation_wallet?.available_count ?? 0) +
+                          (rewardsBadgeQuery.data?.coupons?.length ?? 0) +
+                          (rewardsBadgeQuery.data?.gifts?.length ?? 0)
+                        : tab.id === 'referrals'
+                          ? (customer.referral_leads?.length ?? customer.referred_customers?.length ?? 0)
+                          : tab.id === 'evaluations'
+                            ? (evaluationsQuery.data?.length ?? 0)
+                            : undefined
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`inline-flex items-center gap-1.5 border-b-2 px-md py-sm text-sm font-medium transition-colors ${
+                        activeTab === tab.id
+                          ? 'border-primary text-primary'
+                          : 'border-transparent text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {typeof badgeCount === 'number' && badgeCount > 0 && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                            activeTab === tab.id
+                              ? 'bg-primary/15 text-primary'
+                              : 'bg-surface-container-high text-on-surface-variant'
+                          }`}
+                        >
+                          {badgeCount}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
               </div>
             </div>
 
@@ -578,14 +628,26 @@ export function CustomerDetailPage() {
                   </section>
                 )}
 
-                <div className="mb-md flex flex-wrap items-center justify-between gap-sm rounded-xl border border-primary/25 bg-primary/5 px-md py-sm text-sm">
-                  <span className="font-medium text-on-surface">
-                    لإدارة أرصدة التركيبات والصرف وخصومات الأقساط وسلسلة الترشيح الكاملة:
-                  </span>
+                <div className="mb-md flex flex-wrap items-center justify-between gap-sm rounded-xl border border-primary/25 bg-primary/5 px-md py-sm text-xs">
+                  <div className="flex flex-wrap items-center gap-x-md gap-y-1 text-on-surface">
+                    <span className="inline-flex items-center gap-1.5 font-bold">
+                      <Icon name="card_giftcard" size={16} className="text-primary" />
+                      ملخص المكافآت:
+                    </span>
+                    <span className="tabular-nums">
+                      متاح: <strong>{rewardsBadgeQuery.data?.installation_wallet?.available_count ?? 0}</strong> ({formatAccountingMoney(rewardsBadgeQuery.data?.installation_wallet?.total_cash_value ?? 0)})
+                    </span>
+                    <span className="tabular-nums">
+                      رصيد نقدي: <strong>{formatAccountingMoney(rewardsBadgeQuery.data?.available_balance ?? 0)}</strong>
+                    </span>
+                    <span className="tabular-nums">
+                      مخصوم أقساط: <strong>{formatAccountingMoney(rewardsBadgeQuery.data?.installation_wallet?.total_applied_to_installments ?? 0)}</strong>
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setActiveTab('rewards')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-primary px-sm py-1 text-xs font-semibold text-on-primary"
+                    className="inline-flex items-center gap-1 rounded-lg bg-primary px-sm py-1.5 text-xs font-semibold text-on-primary"
                   >
                     فتح تبويب المكافآت
                   </button>
@@ -607,51 +669,101 @@ export function CustomerDetailPage() {
 
             {activeTab === 'contracts' && <CustomerContractsSection invoices={invoices} />}
 
-            {activeTab === 'payments' && (
-              <section className="mb-md">
-                <h2 className="mb-sm text-lg font-semibold">سجل المدفوعات</h2>
-                <AsyncState
-                  isLoading={paymentsQuery.isLoading}
-                  isError={paymentsQuery.isError}
-                  error={paymentsQuery.error}
-                >
-                  <DataTable<PaymentRow>
-                    data={paymentsQuery.data ?? []}
-                    keyExtractor={(r) => r.id}
-                    pageSize={10}
-                    emptyMessage="لا توجد مدفوعات"
-                    columns={[
-                      { key: 'transaction_number', header: 'رقم العملية' },
-                      {
-                        key: 'invoice',
-                        header: 'فاتورة',
-                        render: (r) => (
-                          <PaymentOriginLink invoiceId={r.sales_invoice?.id}>
-                            {r.sales_invoice?.invoice_number ?? '—'}
-                          </PaymentOriginLink>
-                        ),
-                      },
-                      {
-                        key: 'source',
-                        header: 'المصدر',
-                        render: (r) => (
-                          <PaymentOriginLink invoiceId={r.sales_invoice?.id}>
-                            {sourceLabels[r.payment_source ?? ''] ?? r.payment_source ?? '—'}
-                          </PaymentOriginLink>
-                        ),
-                      },
-                      {
-                        key: 'amount',
-                        header: 'المبلغ',
-                        render: (r) =>
-                          Number(r.amount).toLocaleString('ar-EG', { numberingSystem: 'latn' }),
-                      },
-                      { key: 'status', header: 'الحالة' },
-                    ]}
-                  />
-                </AsyncState>
-              </section>
-            )}
+            {activeTab === 'payments' && (() => {
+              const rows = paymentsQuery.data ?? []
+              const totalCash = rows
+                .filter((r) => r.status === 'active' && r.payment_method !== 'distributor_balance')
+                .reduce((s, r) => s + Number(r.amount ?? 0), 0)
+              const totalRefunded = rows.reduce((s, r) => s + Number(r.refunded_amount ?? 0), 0)
+              const totalNonCashDiscounts = invoices.reduce((s, inv) => s + Number(inv.installment_discount_total ?? 0), 0)
+
+              return (
+                <section className="mb-md space-y-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-sm">
+                    <h2 className="text-lg font-semibold">سجل المدفوعات</h2>
+                  </div>
+                  <div className="grid grid-cols-2 gap-sm sm:grid-cols-4">
+                    <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-sm">
+                      <p className="text-xs text-on-surface-variant">عدد العمليات</p>
+                      <p className="mt-1 text-base font-bold tabular-nums">{rows.length}</p>
+                    </div>
+                    <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-sm">
+                      <p className="text-xs text-on-surface-variant">تحصيل نقدي/إلكتروني نشط</p>
+                      <p className="mt-1 text-base font-bold tabular-nums text-emerald-700">{formatAccountingMoney(totalCash)}</p>
+                    </div>
+                    <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-sm">
+                      <p className="text-xs text-on-surface-variant">خصومات ومكافآت (غير نقدي)</p>
+                      <p className="mt-1 text-base font-bold tabular-nums text-amber-800">{formatAccountingMoney(totalNonCashDiscounts)}</p>
+                    </div>
+                    <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-sm">
+                      <p className="text-xs text-on-surface-variant">مسترد</p>
+                      <p className="mt-1 text-base font-bold tabular-nums text-rose-700">{formatAccountingMoney(totalRefunded)}</p>
+                    </div>
+                  </div>
+                  <AsyncState
+                    isLoading={paymentsQuery.isLoading}
+                    isError={paymentsQuery.isError}
+                    error={paymentsQuery.error}
+                  >
+                    <DataTable<PaymentRow>
+                      data={rows}
+                      keyExtractor={(r) => r.id}
+                      pageSize={10}
+                      emptyMessage="لا توجد مدفوعات"
+                      columns={[
+                        {
+                          key: 'paid_at',
+                          header: 'التاريخ والوقت',
+                          render: (r) => (
+                            <span className="whitespace-nowrap text-xs tabular-nums">
+                              {r.paid_at ? formatDatetime12hDisplay(r.paid_at) : '—'}
+                            </span>
+                          ),
+                        },
+                        { key: 'transaction_number', header: 'رقم العملية' },
+                        {
+                          key: 'invoice',
+                          header: 'العقد',
+                          render: (r) => (
+                            <PaymentOriginLink invoiceId={r.sales_invoice?.id}>
+                              {r.sales_invoice?.invoice_number ?? '—'}
+                            </PaymentOriginLink>
+                          ),
+                        },
+                        {
+                          key: 'payment_method',
+                          header: 'الطريقة',
+                          render: (r) => paymentMethodLabels[r.payment_method ?? ''] ?? r.payment_method ?? '—',
+                        },
+                        {
+                          key: 'source',
+                          header: 'المصدر',
+                          render: (r) => (
+                            <PaymentOriginLink invoiceId={r.sales_invoice?.id}>
+                              {sourceLabels[r.payment_source ?? ''] ?? r.payment_source ?? '—'}
+                            </PaymentOriginLink>
+                          ),
+                        },
+                        {
+                          key: 'amount',
+                          header: 'المبلغ',
+                          render: (r) => (
+                            <span className="whitespace-nowrap font-semibold tabular-nums">
+                              {formatAccountingMoney(r.amount)}
+                            </span>
+                          ),
+                        },
+                        {
+                          key: 'status',
+                          header: 'الحالة',
+                          render: (r) => <StatusBadge status={r.status} />,
+                        },
+                      ]}
+                    />
+                  </AsyncState>
+                </section>
+              )
+            })()}
 
             {activeTab === 'installations' && (
               <CustomerInstallationsSection customerId={customer.id} />
@@ -686,6 +798,7 @@ export function CustomerDetailPage() {
           </>
         )}
       </AsyncState>
+      )}
 
       {customer && (
         <DeleteConfirmDialog
