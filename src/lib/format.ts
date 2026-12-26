@@ -119,6 +119,22 @@ export function formatTime(
   )
 }
 
+/** Strict 24-hour HH:mm display in Africa/Cairo timezone (zero double conversion). */
+export function formatTime24(value: string | Date | null | undefined): string {
+  if (value == null || value === '') return '—'
+  const d = parseDisplayDate(value)
+  if (Number.isNaN(d.getTime())) return typeof value === 'string' ? value : '—'
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: DISPLAY_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(d)
+  const h = parts.find((p) => p.type === 'hour')?.value ?? '00'
+  const m = parts.find((p) => p.type === 'minute')?.value ?? '00'
+  return `${h === '24' ? '00' : h}:${m}`
+}
+
 const DATE_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/
 const WALL_CLOCK = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/
 const HAS_ZONE = /(?:Z|[+-]\d{2}:?\d{2})$/

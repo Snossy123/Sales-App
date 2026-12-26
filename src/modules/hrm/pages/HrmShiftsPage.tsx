@@ -17,17 +17,36 @@ import { formatShiftTime, toTime24 } from '../lib/shiftTime'
 type ShiftRow = HrmShift & Record<string, unknown>
 type Panel = 'create' | 'edit' | 'assign' | null
 
+const WEEKDAYS = [
+  { key: 'saturday', label: 'السبت' },
+  { key: 'sunday', label: 'الأحد' },
+  { key: 'monday', label: 'الاثنين' },
+  { key: 'tuesday', label: 'الثلاثاء' },
+  { key: 'wednesday', label: 'الأربعاء' },
+  { key: 'thursday', label: 'الخميس' },
+  { key: 'friday', label: 'الجمعة' },
+]
+
 const emptyForm = {
   name: '',
   type: 'fixed_shift' as 'fixed_shift' | 'flexible_shift',
   start_time: '',
   end_time: '',
+  holidays: [] as string[],
   is_allowed_auto_clockout: false,
   auto_clockout_time: '',
 }
 
 const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 text-sm'
 const labelClass = 'mb-1 block text-xs font-bold text-on-surface-variant text-right'
+
+function workingDaysLabel(holidays?: string[] | null): string {
+  const list = Array.isArray(holidays) ? holidays : []
+  const work = WEEKDAYS.filter((d) => !list.includes(d.key))
+  if (work.length === 7) return 'كل الأيام'
+  if (work.length === 0) return 'لا توجد أيام عمل'
+  return work.map((d) => d.label).join('، ')
+}
 
 export function HrmShiftsPage() {
   const queryClient = useQueryClient()
@@ -43,7 +62,7 @@ export function HrmShiftsPage() {
     queryKey: ['hrm', 'shifts'],
     queryFn: async () => {
       const { data } = await api.get<PaginatedResponse<HrmShift>>('/hrm/shifts', {
-        params: { per_page: 50 },
+        params: { per_page: 50, include: 'userShifts.employee' },
       })
       return data.data
     },
@@ -91,6 +110,7 @@ export function HrmShiftsPage() {
         type: form.type,
         start_time: toTime24(form.start_time) || null,
         end_time: toTime24(form.end_time) || null,
+        holidays: form.holidays,
         is_allowed_auto_clockout: form.is_allowed_auto_clockout,
         auto_clockout_time: form.is_allowed_auto_clockout
           ? toTime24(form.auto_clockout_time) || null
@@ -117,19 +137,33 @@ export function HrmShiftsPage() {
       type: (shift.type as 'fixed_shift' | 'flexible_shift') || 'fixed_shift',
       start_time: toTime24(shift.start_time),
       end_time: toTime24(shift.end_time),
+      holidays: Array.isArray((shift as { holidays?: string[] }).holidays)
+        ? (shift as { holidays: string[] }).holidays
+        : [],
       is_allowed_auto_clockout: shift.is_allowed_auto_clockout ?? false,
       auto_clockout_time: toTime24(shift.auto_clockout_time),
     })
     setPanel('edit')
   }
 
+  const toggleHoliday = (dayKey: string) => {
+    setForm((prev) => ({
+      ...prev,
+      holidays: prev.holidays.includes(dayKey)
+        ? prev.holidays.filter((k) => k !== dayKey)
+        : [...prev.holidays, dayKey],
+    }))
+  }
+
   const rows = query.data ?? []
+  const assignShift = rows.find((r) => r.id === assignShiftId)
+  const currentAssignments = ((assignShift as unknown as { user_shifts?: Array<{ id: number; start_date: string; end_date?: string | null; employee?: Employee }> })?.user_shifts ?? [])
 
   return (
     <div>
       <PageHeader
         title="الورديات"
-        subtitle="إدارة جداول العمل ومواعيد الورديات"
+        subtitle="إدارة جداول العمل ومواعيد الورديات بنظام 24 ساعة موحد (توقيت القاهرة)"
         actions={
           <button
             type="button"
@@ -165,15 +199,24 @@ export function HrmShiftsPage() {
             },
             {
               key: 'start_time',
-              header: 'وقت البداية',
+              header: 'وقت البداية (24س)',
               className: 'tabular-nums',
-              render: (row) => <span dir="ltr">{formatShiftTime(row.start_time)}</span>,
+              render: (row) => <span dir="ltr" className="font-mono">{formatShiftTime(row.start_time)}</span>,
             },
             {
               key: 'end_time',
-              header: 'وقت النهاية',
+              header: 'وقت النهاية (24س)',
               className: 'tabular-nums',
-              render: (row) => <span dir="ltr">{formatShiftTime(row.end_time)}</span>,
+              render: (row) => <span dir="ltr" className="font-mono">{formatShiftTime(row.end_time)}</span>,
+            },
+            {
+              key: 'working_days',
+              header: 'أيام العمل',
+              render: (row) => (
+                <span className="text-xs text-on-surface-variant">
+                  {workingDaysLabel((row as { holidays?: string[] }).holidays)}
+                </span>
+              ),
             },
             {
               key: 'auto',
@@ -181,7 +224,7 @@ export function HrmShiftsPage() {
               render: (row) =>
                 row.is_allowed_auto_clockout ? (
                   <span className="tabular-nums">
-                    نعم {row.auto_clockout_time ? <span dir="ltr">({formatShiftTime(row.auto_clockout_time)})</span> : ''}
+                    نعم {row.auto_clockout_time ? <span dir="ltr" className="font-mono">({formatShiftTime(row.auto_clockout_time)})</span> : ''}
                   </span>
                 ) : (
                   'لا'
@@ -252,28 +295,51 @@ export function HrmShiftsPage() {
             </select>
           </div>
 
+          {/* Unified 24-hour HH:mm text inputs — avoids browser 12h AM/PM rendering mismatch! */}
           <div>
-            <label htmlFor="shift-start-time" className={labelClass}>وقت البداية</label>
+            <label htmlFor="shift-start-time" className={labelClass}>وقت البداية (24 ساعة)</label>
             <input
               id="shift-start-time"
-              type="time"
+              type="text"
+              inputMode="numeric"
+              placeholder="09:00"
               value={form.start_time}
               onChange={(e) => setForm({ ...form, start_time: e.target.value })}
-              className={inputClass}
+              onBlur={() => setForm((f) => ({ ...f, start_time: toTime24(f.start_time) }))}
+              className={`${inputClass} text-center font-mono tabular-nums`}
               dir="ltr"
             />
           </div>
 
           <div>
-            <label htmlFor="shift-end-time" className={labelClass}>وقت النهاية</label>
+            <label htmlFor="shift-end-time" className={labelClass}>وقت النهاية (24 ساعة)</label>
             <input
               id="shift-end-time"
-              type="time"
+              type="text"
+              inputMode="numeric"
+              placeholder="23:00"
               value={form.end_time}
               onChange={(e) => setForm({ ...form, end_time: e.target.value })}
-              className={inputClass}
+              onBlur={() => setForm((f) => ({ ...f, end_time: toTime24(f.end_time) }))}
+              className={`${inputClass} text-center font-mono tabular-nums`}
               dir="ltr"
             />
+          </div>
+
+          <div className="sm:col-span-2">
+            <span className={labelClass}>أيام الإجازة الأسبوعية (المحددة لا يُسجّل فيها حضور)</span>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {WEEKDAYS.map((day) => (
+                <label key={day.key} className="flex cursor-pointer items-center gap-1 rounded border border-outline-variant px-2 py-1 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={form.holidays.includes(day.key)}
+                    onChange={() => toggleHoliday(day.key)}
+                  />
+                  {day.label}
+                </label>
+              ))}
+            </div>
           </div>
 
           <label className="flex items-center gap-xs pt-1 text-sm font-medium sm:col-span-2">
@@ -293,13 +359,16 @@ export function HrmShiftsPage() {
 
           {form.is_allowed_auto_clockout && (
             <div className="sm:col-span-2">
-              <label htmlFor="shift-auto-clockout-time" className={labelClass}>وقت الانصراف التلقائي</label>
+              <label htmlFor="shift-auto-clockout-time" className={labelClass}>وقت الانصراف التلقائي (24 ساعة)</label>
               <input
                 id="shift-auto-clockout-time"
-                type="time"
+                type="text"
+                inputMode="numeric"
+                placeholder="23:00"
                 value={form.auto_clockout_time}
                 onChange={(e) => setForm({ ...form, auto_clockout_time: e.target.value })}
-                className={inputClass}
+                onBlur={() => setForm((f) => ({ ...f, auto_clockout_time: toTime24(f.auto_clockout_time) }))}
+                className={`${inputClass} text-center font-mono tabular-nums`}
                 dir="ltr"
               />
             </div>
@@ -323,8 +392,23 @@ export function HrmShiftsPage() {
         </form>
       </Modal>
 
-      <Modal open={panel === 'assign'} onClose={closePanel} title="تعيين موظفين للوردية">
+      <Modal open={panel === 'assign'} onClose={closePanel} title={`تعيين موظفين للوردية — ${assignShift?.name ?? ''}`}>
         <form onSubmit={(e) => { e.preventDefault(); assignMutation.mutate() }} className="space-y-sm" dir="rtl">
+          {currentAssignments.length > 0 && (
+            <div className="rounded-lg border border-outline-variant bg-surface-container-low p-sm text-xs">
+              <p className="mb-1 font-bold">التعيينات الحالية ({currentAssignments.length})</p>
+              <ul className="max-h-28 space-y-0.5 overflow-y-auto text-on-surface-variant">
+                {currentAssignments.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-2">
+                    <span>{a.employee?.name ?? `#${a.id}`}</span>
+                    <span dir="ltr" className="font-mono tabular-nums">
+                      {String(a.start_date).slice(0, 10)} → {a.end_date ? String(a.end_date).slice(0, 10) : 'مفتوحة'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div>
             <label className={labelClass}>تاريخ البدء</label>
             <AppDatePicker value={assignForm.start_date} onChange={(e) => setAssignForm({ ...assignForm, start_date: e })} required className={inputClass} />

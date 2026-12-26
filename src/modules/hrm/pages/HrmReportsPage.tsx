@@ -65,6 +65,7 @@ interface MonthlySummaryRow {
   incomplete_days?: number
   out_of_service_days?: number
   allowances_total?: number
+  base_allowances_total?: number
   bonus_total?: number
   deductions_total?: number
   loan_installment_total?: number
@@ -267,26 +268,48 @@ export function HrmReportsPage() {
     return { present, absent, leave, totalLoans, totalBonuses, totalDeductions }
   }, [dailyLedgerQuery.data])
 
-  // Monthly Totals Summary
+  // Monthly Totals Summary (single-source fields — matches row sum exactly, zero double-counting!)
   const monthlyTotals = useMemo(() => {
     const list = monthlySummaryQuery.data ?? []
     let totalBasic = 0
-    let totalEarned = 0
-    let totalDailyLoans = 0
-    let totalDailyBonuses = 0
-    let totalDailyDeductions = 0
+    let totalBaseAllowances = 0
+    let totalUnusedRest = 0
+    let totalBonuses = 0
+    let totalDeductions = 0
+    let totalLeaveDeductions = 0
+    let totalLoans = 0
+    let totalPartialAdjustments = 0
     let totalNet = 0
 
     list.forEach((row) => {
+      const restPayout = Number(row.unused_zero_leave_payout || 0)
+      const baseAllow = row.base_allowances_total !== undefined
+        ? Number(row.base_allowances_total)
+        : Math.max(0, Number(row.allowances_total || 0) - restPayout)
+
       totalBasic += Number(row.basic_salary || 0)
-      totalEarned += Number(row.earned_salary || 0)
-      totalDailyLoans += Number(row.daily_loan_total || 0)
-      totalDailyBonuses += Number(row.daily_bonus_total || 0)
-      totalDailyDeductions += Number(row.daily_deduction_total || 0)
+      totalBaseAllowances += baseAllow
+      totalUnusedRest += restPayout
+      totalBonuses += Number(row.bonus_total ?? row.daily_bonus_total ?? 0)
+      totalDeductions += Number(row.deductions_total ?? row.daily_deduction_total ?? 0)
+      totalLeaveDeductions += Number(row.leave_deduction_total || 0)
+      totalLoans += Number(row.loan_installment_total ?? row.daily_loan_total ?? 0)
+      totalPartialAdjustments += Number(row.partial_adjustment_total || 0)
       totalNet += Number(row.final_total || 0)
     })
 
-    return { totalBasic, totalEarned, totalDailyLoans, totalDailyBonuses, totalDailyDeductions, totalNet }
+    return {
+      totalBasic: Math.round(totalBasic * 100) / 100,
+      totalBaseAllowances: Math.round(totalBaseAllowances * 100) / 100,
+      totalUnusedRest: Math.round(totalUnusedRest * 100) / 100,
+      totalBonuses: Math.round(totalBonuses * 100) / 100,
+      totalDeductions: Math.round((totalDeductions + totalLeaveDeductions) * 100) / 100,
+      totalLeaveDeductions: Math.round(totalLeaveDeductions * 100) / 100,
+      totalFixedDeductions: Math.round(totalDeductions * 100) / 100,
+      totalLoans: Math.round(totalLoans * 100) / 100,
+      totalPartialAdjustments: Math.round(totalPartialAdjustments * 100) / 100,
+      totalNet: Math.round(totalNet * 100) / 100,
+    }
   }, [monthlySummaryQuery.data])
 
   // Export to CSV Function
@@ -584,9 +607,9 @@ export function HrmReportsPage() {
       render: (row) => (
         <div className="flex flex-col text-xs font-medium text-center">
           <span className="text-success">عمل: {row.working_days}</span>
-          <span className="text-primary">إجازة: {row.leave_days}</span>
+          <span className="text-primary">إجازة فعلية: {row.leave_days}</span>
           {Number(row.leave_deduction_days ?? 0) > 0 && (
-            <span className="text-error">خصم إجازة: {row.leave_deduction_days} ي ({row.leave_deduction_total ?? 0} ج.م)</span>
+            <span className="text-error">خصم بالمعامل: {row.leave_deduction_days} ي ({row.leave_deduction_total ?? 0} ج.م)</span>
           )}
           <span className="text-error">غياب: {row.absent_days}</span>
           {Number(row.incomplete_days ?? 0) > 0 && (
@@ -597,23 +620,32 @@ export function HrmReportsPage() {
     },
     {
       key: 'earned_salary',
-      header: 'البدلات / البونص',
-      render: (row) => (
-        <div className="flex flex-col text-xs tabular-nums">
-          <span>بدلات: {Number(row.allowances_total ?? 0)} ج.م</span>
-          {Number(row.unused_zero_leave_payout ?? 0) > 0 && (
-            <span className="text-success">
-              بدل راحة ({row.unused_zero_leave_days ?? 0} ي): {Number(row.unused_zero_leave_payout)} ج.م
-            </span>
-          )}
-          {row.unused_zero_leave_requires_decision && (
-            <span className="text-amber-700" title={row.unused_zero_leave_note || ''}>
-              فترة جزئية: قرار مطلوب
-            </span>
-          )}
-          <span className="font-bold text-success">بونص: {Number(row.bonus_total ?? row.daily_bonus_total ?? 0)} ج.م</span>
-        </div>
-      ),
+      header: 'البدلات / بدل الراحة / البونص',
+      render: (row) => {
+        const restPayout = Number(row.unused_zero_leave_payout ?? 0)
+        const baseAllow = row.base_allowances_total !== undefined
+          ? Number(row.base_allowances_total)
+          : Math.max(0, Number(row.allowances_total ?? 0) - restPayout)
+        return (
+          <div className="flex flex-col gap-0.5 text-xs tabular-nums">
+            <span>بدلات: {baseAllow} ج.م</span>
+            {restPayout > 0 && (
+              <span className="text-success font-medium">
+                بدل أيام راحة مدفوعة غير مستخدمة: {restPayout} ج.م
+                <span className="block text-[10px] text-on-surface-variant">
+                  استحقاق 4 · مستخدم {row.approved_zero_leave_days ?? 0} · متبقي {row.unused_zero_leave_days ?? 0} × {row.daily_rate}
+                </span>
+              </span>
+            )}
+            {row.unused_zero_leave_requires_decision && (
+              <span className="text-amber-700" title={row.unused_zero_leave_note || ''}>
+                فترة جزئية: قرار مطلوب
+              </span>
+            )}
+            <span className="font-bold text-success">بونص: {Number(row.bonus_total ?? row.daily_bonus_total ?? 0)} ج.م</span>
+          </div>
+        )
+      },
     },
     {
       key: 'daily_loan_total',
@@ -875,31 +907,39 @@ export function HrmReportsPage() {
             </p>
           </div>
 
-          {/* Monthly Summary Stats Card */}
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+          {/* Monthly Summary Stats Card — matches rows exactly, zero legacy zeroed sums */}
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
             <div className="bg-surface-container p-3 rounded-xl flex flex-col justify-center text-right">
               <span className="text-xs text-on-surface-variant font-medium">الرواتب الأساسية</span>
-              <span className="text-lg font-bold text-on-surface mt-1">{monthlyTotals.totalBasic.toLocaleString()} ج.م</span>
+              <span className="text-base font-bold text-on-surface mt-1 tabular-nums">{monthlyTotals.totalBasic.toLocaleString()} ج.م</span>
             </div>
             <div className="bg-surface-container p-3 rounded-xl flex flex-col justify-center text-right">
-              <span className="text-xs text-on-surface-variant font-medium">المستحق الفعلي</span>
-              <span className="text-lg font-bold text-primary mt-1">{monthlyTotals.totalEarned.toLocaleString()} ج.م</span>
+              <span className="text-xs text-on-surface-variant font-medium">إجمالي البدلات</span>
+              <span className="text-base font-bold text-primary mt-1 tabular-nums">{monthlyTotals.totalBaseAllowances.toLocaleString()} ج.م</span>
             </div>
             <div className="bg-surface-container p-3 rounded-xl flex flex-col justify-center text-right">
-              <span className="text-xs text-on-surface-variant font-medium">إجمالي السلف</span>
-              <span className="text-lg font-bold text-error mt-1">{monthlyTotals.totalDailyLoans.toLocaleString()} ج.م</span>
+              <span className="text-xs text-on-surface-variant font-medium">بدل راحة غير مستخدمة</span>
+              <span className="text-base font-bold text-success mt-1 tabular-nums">{monthlyTotals.totalUnusedRest.toLocaleString()} ج.م</span>
             </div>
             <div className="bg-surface-container p-3 rounded-xl flex flex-col justify-center text-right">
               <span className="text-xs text-on-surface-variant font-medium">إجمالي البونص</span>
-              <span className="text-lg font-bold text-success mt-1">{monthlyTotals.totalDailyBonuses.toLocaleString()} ج.م</span>
+              <span className="text-base font-bold text-success mt-1 tabular-nums">{monthlyTotals.totalBonuses.toLocaleString()} ج.م</span>
             </div>
             <div className="bg-surface-container p-3 rounded-xl flex flex-col justify-center text-right">
               <span className="text-xs text-on-surface-variant font-medium">إجمالي الخصومات</span>
-              <span className="text-lg font-bold text-error mt-1">{monthlyTotals.totalDailyDeductions.toLocaleString()} ج.م</span>
+              <span className="text-base font-bold text-error mt-1 tabular-nums">{monthlyTotals.totalDeductions.toLocaleString()} ج.م</span>
+            </div>
+            <div className="bg-surface-container p-3 rounded-xl flex flex-col justify-center text-right">
+              <span className="text-xs text-on-surface-variant font-medium">إجمالي السلف</span>
+              <span className="text-base font-bold text-error mt-1 tabular-nums">{monthlyTotals.totalLoans.toLocaleString()} ج.م</span>
+            </div>
+            <div className="bg-surface-container p-3 rounded-xl flex flex-col justify-center text-right">
+              <span className="text-xs text-on-surface-variant font-medium">التسوية الجزئية</span>
+              <span className="text-base font-bold text-on-surface mt-1 tabular-nums">{monthlyTotals.totalPartialAdjustments.toLocaleString()} ج.م</span>
             </div>
             <div className="bg-surface-container p-3 rounded-xl flex flex-col justify-center text-right border-2 border-primary">
               <span className="text-xs text-primary font-bold">صافي المستحق للمسير</span>
-              <span className="text-xl font-black text-primary mt-1">{monthlyTotals.totalNet.toLocaleString()} ج.م</span>
+              <span className="text-lg font-black text-primary mt-1 tabular-nums">{monthlyTotals.totalNet.toLocaleString()} ج.م</span>
             </div>
           </div>
 

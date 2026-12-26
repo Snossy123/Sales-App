@@ -1,4 +1,4 @@
-import { AppDateTimePicker } from '../../../components/AppDateTimePicker'
+import { AppDatePicker } from '../../../components/AppDatePicker'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../../api/client'
@@ -11,12 +11,74 @@ import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
 import { StatusBadge } from '../../../components/StatusBadge'
 import { ToastBanner } from '../../../components/ToastBanner'
-import { formatDate } from '../../../lib/accounting'
-import { formatTime } from '../../../lib/format'
+import { formatDate, formatTime24 } from '../../../lib/format'
+import { toTime24 } from '../lib/shiftTime'
 
 type AttendanceRow = HrmAttendance & Record<string, unknown>
 
-const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 text-sm'
+interface AttendanceContextResponse {
+  timezone: string
+  server_now_utc: string
+  server_now_local: string // YYYY-MM-DDTHH:mm in Africa/Cairo
+  employee: {
+    id: number
+    name: string
+    employee_code: string
+    branch_id: number | null
+    branch_name: string | null
+  } | null
+  evaluation: {
+    can_clock_in: boolean
+    valid_shift_id: number | null
+    valid_shift_name: string | null
+    reason: string
+    local_time: string
+    date: string
+    timezone: string
+    assigned_shifts: Array<{
+      id: number
+      shift_id: number
+      name: string
+      type: string
+      start_time: string | null
+      end_time: string | null
+      holidays: string[]
+      is_allowed_auto_clockout: boolean
+      auto_clockout_time: string | null
+      start_date: string
+      end_date: string | null
+      is_active_on_date: boolean
+    }>
+  } | null
+  open_session: {
+    id: number
+    date: string | null
+    clock_in_time: string | null
+    clock_in_local: string | null
+    shift_name: string | null
+    branch_name: string | null
+  } | null
+}
+
+const WEEKDAY_LABELS: Record<string, string> = {
+  saturday: 'السبت',
+  sunday: 'الأحد',
+  monday: 'الاثنين',
+  tuesday: 'الثلاثاء',
+  wednesday: 'الأربعاء',
+  thursday: 'الخميس',
+  friday: 'الجمعة',
+}
+
+const ALL_WEEKDAYS = ['saturday', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday']
+
+function workingDaysSummary(holidays: string[]): string {
+  const work = ALL_WEEKDAYS.filter((d) => !holidays.includes(d))
+  if (work.length === 7) return 'كل الأيام'
+  return work.map((d) => WEEKDAY_LABELS[d] ?? d).join('، ')
+}
+
+const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 text-sm bg-surface-container-lowest'
 
 function attendanceSource(row: HrmAttendance): string {
   const note = row.clock_in_note ?? ''
@@ -24,19 +86,32 @@ function attendanceSource(row: HrmAttendance): string {
   return 'يدوي'
 }
 
-function toDatetimeLocal(value?: string | null): string {
+/** Convert ISO UTC timestamp to Africa/Cairo wall-clock YYYY-MM-DDTHH:mm (zero double shift). */
+function utcIsoToCairoLocalInput(value?: string | null): string {
   if (!value) return ''
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return ''
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(d)
+  const get = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? '00'
+  const hour = get('hour') === '24' ? '00' : get('hour')
+  return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}`
 }
 
-function fromDatetimeLocal(value: string): string | undefined {
+/** Format wall-clock YYYY-MM-DDTHH:mm as "YYYY-MM-DD HH:mm" (sent naive so backend interprets as Cairo ONCE). */
+function toCairoWallClockPayload(value: string): string | undefined {
   if (!value) return undefined
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return undefined
-  return d.toISOString()
+  const [datePart = '', timePart = ''] = value.split('T')
+  const normalizedTime = toTime24(timePart)
+  if (!datePart || !normalizedTime || !/^\d{2}:\d{2}$/.test(normalizedTime)) return undefined
+  return `${datePart} ${normalizedTime}`
 }
 
 export function HrmAttendancePage() {
@@ -44,6 +119,9 @@ export function HrmAttendancePage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [employeeFilter, setEmployeeFilter] = useState('')
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | ''>('')
+  const [chosenDateTime, setChosenDateTime] = useState('') // YYYY-MM-DDTHH:mm (Africa/Cairo)
+  const [serverDefaultDateTime, setServerDefaultDateTime] = useState('')
+  const [overrideReason, setOverrideReason] = useState('')
   const [successToast, setSuccessToast] = useState('')
   const [actionError, setActionError] = useState('')
   const [editRow, setEditRow] = useState<HrmAttendance | null>(null)
@@ -58,6 +136,25 @@ export function HrmAttendancePage() {
       })
       return data.data
     },
+  })
+
+  // Fresh server Africa/Cairo time & live shift evaluation preview
+  const contextQuery = useQuery({
+    queryKey: ['hrm', 'attendance', 'context', selectedEmployeeId, chosenDateTime],
+    queryFn: async () => {
+      const params: Record<string, string | number> = {}
+      if (selectedEmployeeId) params.employee_id = selectedEmployeeId
+      const wallAt = toCairoWallClockPayload(chosenDateTime)
+      if (wallAt) params.at = wallAt
+      const { data } = await api.get<AttendanceContextResponse>('/hrm/attendance/context', { params })
+      // Initialize default time from fresh server Cairo time only when empty
+      if (!chosenDateTime && data.server_now_local) {
+        setChosenDateTime(data.server_now_local)
+        setServerDefaultDateTime(data.server_now_local)
+      }
+      return data
+    },
+    staleTime: 0,
   })
 
   const query = useQuery({
@@ -75,15 +172,45 @@ export function HrmAttendancePage() {
     },
   })
 
+  const handleEmployeeSelect = async (nextId: number | '') => {
+    setSelectedEmployeeId(nextId)
+    setActionError('')
+    setOverrideReason('')
+    // Always fetch fresh server Africa/Cairo time when choosing an employee!
+    try {
+      const params: Record<string, string | number> = {}
+      if (nextId) params.employee_id = nextId
+      const { data } = await api.get<AttendanceContextResponse>('/hrm/attendance/context', { params })
+      setChosenDateTime(data.server_now_local)
+      setServerDefaultDateTime(data.server_now_local)
+    } catch {
+      // Keep existing value if context refresh fails
+    }
+  }
+
+  const chosenDatePart = chosenDateTime.split('T')[0] ?? ''
+  const chosenTimePart = chosenDateTime.split('T')[1] ?? ''
+  const isTimeOverridden = Boolean(
+    serverDefaultDateTime && chosenDateTime && chosenDateTime !== serverDefaultDateTime,
+  )
+
   const selectedOpenSession = useMemo(() => {
+    if (contextQuery.data?.open_session) return contextQuery.data.open_session
     if (!selectedEmployeeId) return null
-    return (query.data ?? []).find(
-      (row) =>
-        row.employee_id === selectedEmployeeId &&
-        row.clock_in_time &&
-        !row.clock_out_time,
+    const row = (query.data ?? []).find(
+      (r) => r.employee_id === selectedEmployeeId && r.clock_in_time && !r.clock_out_time,
     )
-  }, [query.data, selectedEmployeeId])
+    return row
+      ? {
+          id: row.id,
+          date: row.date,
+          clock_in_time: row.clock_in_time ?? null,
+          clock_in_local: utcIsoToCairoLocalInput(row.clock_in_time),
+          shift_name: row.shift?.name ?? null,
+          branch_name: row.clock_in_branch?.name_ar ?? row.clock_in_branch?.name ?? null,
+        }
+      : null
+  }, [contextQuery.data?.open_session, query.data, selectedEmployeeId])
 
   const clockMutation = useMutation({
     mutationFn: async ({
@@ -93,16 +220,27 @@ export function HrmAttendancePage() {
       type: 'clock_in' | 'clock_out'
       employeeId: number
     }) => {
-      const { data } = await api.post<HrmAttendance>('/hrm/clock-in-out', {
+      const wallTime = toCairoWallClockPayload(chosenDateTime)
+      if (!wallTime) {
+        throw new Error('الرجاء إدخال تاريخ ووقت صالحين بصيغة 24 ساعة (مثل 19:45).')
+      }
+      const payload: Record<string, unknown> = {
         type,
         employee_id: employeeId,
-      })
+        manual_time_override: isTimeOverridden,
+        manual_correction_reason: isTimeOverridden ? (overrideReason || 'تعديل يدوي لوقت التسجيل') : undefined,
+      }
+      if (type === 'clock_in') payload.clock_in_time = wallTime
+      else payload.clock_out_time = wallTime
+
+      const { data } = await api.post<HrmAttendance>('/hrm/clock-in-out', payload)
       return data
     },
     onSuccess: (_, { type }) => {
       queryClient.invalidateQueries({ queryKey: ['hrm'] })
       setActionError('')
-      setSuccessToast(type === 'clock_in' ? 'تم تسجيل الحضور' : 'تم تسجيل الانصراف')
+      setOverrideReason('')
+      setSuccessToast(type === 'clock_in' ? 'تم تسجيل الحضور بتوقيت القاهرة بنجاح' : 'تم تسجيل الانصراف بتوقيت القاهرة بنجاح')
     },
     onError: (err) => setActionError(getErrorMessage(err)),
   })
@@ -127,9 +265,9 @@ export function HrmAttendancePage() {
     mutationFn: async () => {
       if (!editRow) throw new Error('No row selected')
       const { data } = await api.put<HrmAttendance>(`/hrm/attendance/${editRow.id}`, {
-        clock_in_time: fromDatetimeLocal(editForm.clock_in_time) ?? null,
+        clock_in_time: toCairoWallClockPayload(editForm.clock_in_time) ?? null,
         clock_out_time: editForm.clock_out_time
-          ? fromDatetimeLocal(editForm.clock_out_time)
+          ? (toCairoWallClockPayload(editForm.clock_out_time) ?? null)
           : null,
         manual_correction_reason: editForm.manual_correction_reason || undefined,
       })
@@ -149,20 +287,22 @@ export function HrmAttendancePage() {
     setEditRow(row)
     setEditError('')
     setEditForm({
-      clock_in_time: toDatetimeLocal(row.clock_in_time),
-      clock_out_time: toDatetimeLocal(row.clock_out_time),
+      clock_in_time: utcIsoToCairoLocalInput(row.clock_in_time),
+      clock_out_time: utcIsoToCairoLocalInput(row.clock_out_time),
       manual_correction_reason: row.manual_correction_reason ?? '',
     })
   }
 
   const rows = query.data ?? []
   const employees = employeesQuery.data ?? []
+  const evaluation = contextQuery.data?.evaluation
+  const ctxEmployee = contextQuery.data?.employee
 
   return (
     <div>
       <PageHeader
         title="الحضور والانصراف"
-        subtitle="تسجيل حضور/انصراف الموظفين أو تعديل السجلات يدوياً"
+        subtitle="تسجيل حضور/انصراف الموظفين بتوقيت القاهرة (Africa/Cairo) أو تعديل السجلات يدويًا"
       />
 
       {successToast && (
@@ -172,27 +312,21 @@ export function HrmAttendancePage() {
       {actionError && (
         <div className="mb-md rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm text-error">
           {actionError}
-          {actionError.includes('الوردية') && (
-            <span className="mt-xs block text-on-surface-variant">
-              يمكنك استخدام «تعديل» من الجدول لتعيين وقت الخروج يدوياً.
-            </span>
-          )}
         </div>
       )}
 
-      <div className="mb-md rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
-        <p className="mb-sm text-sm font-medium text-on-surface">تسجيل حضور / انصراف</p>
-        <div className="flex flex-wrap items-end gap-sm">
-          <label className="min-w-[200px] flex-1 text-sm">
-            <span className="mb-xs block text-on-surface-variant">الموظف</span>
+      <div className="mb-md space-y-sm rounded-lg border border-outline-variant bg-surface-container-lowest p-md" dir="rtl">
+        <p className="text-sm font-bold text-on-surface">تسجيل حضور / انصراف</p>
+
+        <div className="grid gap-sm md:grid-cols-[1.2fr_1fr_auto_auto] md:items-end">
+          <label className="text-sm">
+            <span className="mb-xs block text-xs font-bold text-on-surface-variant">الموظف</span>
             <select
               value={selectedEmployeeId}
-              onChange={(e) =>
-                setSelectedEmployeeId(e.target.value ? Number(e.target.value) : '')
-              }
+              onChange={(e) => void handleEmployeeSelect(e.target.value ? Number(e.target.value) : '')}
               className={inputClass}
             >
-              <option value="">اختر موظفاً</option>
+              <option value="">اختر موظفًا</option>
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.name} ({emp.employee_code})
@@ -200,6 +334,55 @@ export function HrmAttendancePage() {
               ))}
             </select>
           </label>
+
+          {/* Inline visible RTL Date & 24h Time field BEFORE the two buttons! */}
+          <div className="text-sm">
+            <span className="mb-xs flex items-center justify-between text-xs font-bold text-on-surface-variant">
+              <span>التاريخ والوقت (القاهرة 24 ساعة)</span>
+              {serverDefaultDateTime && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChosenDateTime(serverDefaultDateTime)
+                    setOverrideReason('')
+                  }}
+                  className="text-[11px] font-medium text-primary hover:underline"
+                >
+                  الآن
+                </button>
+              )}
+            </span>
+            <div className="grid grid-cols-[1.2fr_0.8fr] gap-2">
+              <AppDatePicker
+                value={chosenDatePart}
+                onChange={(nextDate) => {
+                  const t = chosenTimePart || '09:00'
+                  setChosenDateTime(nextDate ? `${nextDate}T${t}` : '')
+                }}
+                className={inputClass}
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="الوقت (24 ساعة)"
+                placeholder="HH:mm"
+                value={chosenTimePart}
+                onChange={(e) => {
+                  const d = chosenDatePart || serverDefaultDateTime.split('T')[0] || ''
+                  setChosenDateTime(d ? `${d}T${e.target.value}` : e.target.value)
+                }}
+                onBlur={() => {
+                  const normalized = toTime24(chosenTimePart)
+                  if (chosenDatePart && normalized) {
+                    setChosenDateTime(`${chosenDatePart}T${normalized}`)
+                  }
+                }}
+                className={`${inputClass} text-center font-mono tabular-nums`}
+                dir="ltr"
+              />
+            </div>
+          </div>
+
           <button
             type="button"
             disabled={
@@ -213,11 +396,12 @@ export function HrmAttendancePage() {
                 employeeId: Number(selectedEmployeeId),
               })
             }
-            className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary disabled:opacity-50"
+            className="flex h-[38px] items-center justify-center gap-xs rounded-lg bg-primary px-md text-sm font-bold text-on-primary disabled:opacity-50"
           >
             <Icon name="login" size={18} />
             تسجيل حضور
           </button>
+
           <button
             type="button"
             disabled={
@@ -231,22 +415,83 @@ export function HrmAttendancePage() {
                 employeeId: Number(selectedEmployeeId),
               })
             }
-            className="flex items-center gap-xs rounded-lg bg-secondary px-md py-sm text-sm font-bold text-on-secondary disabled:opacity-50"
+            className="flex h-[38px] items-center justify-center gap-xs rounded-lg bg-secondary px-md text-sm font-bold text-on-secondary disabled:opacity-50"
           >
             <Icon name="logout" size={18} />
             تسجيل انصراف
           </button>
         </div>
+
+        {isTimeOverridden && (
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-sm">
+            <label className="block text-xs">
+              <span className="mb-1 block font-bold text-amber-800 dark:text-amber-200">
+                سبب تعديل الوقت يدويًا (سيُسجّل في سجل التدقيق)
+              </span>
+              <input
+                type="text"
+                value={overrideReason}
+                onChange={(e) => setOverrideReason(e.target.value)}
+                placeholder="مثال: تصحيح وقت بصمة متأخرة أو نسيان تسجيل الدخول"
+                className={inputClass}
+              />
+            </label>
+          </div>
+        )}
+
+        {/* Live Shift / Branch / Validity Preview */}
+        {selectedEmployeeId && evaluation && (
+          <div
+            className={`rounded-lg border p-sm text-xs ${
+              evaluation.can_clock_in
+                ? 'border-secondary/40 bg-secondary/5'
+                : 'border-error/30 bg-error/5'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-on-surface">
+                {ctxEmployee?.name} — الفرع: {ctxEmployee?.branch_name || 'غير محدد'}
+              </span>
+              <span className={evaluation.can_clock_in ? 'font-bold text-secondary' : 'font-bold text-error'}>
+                {evaluation.reason}
+              </span>
+            </div>
+
+            {evaluation.assigned_shifts.length > 0 && (
+              <ul className="mt-2 space-y-1 border-t border-outline-variant/50 pt-2 text-on-surface-variant">
+                {evaluation.assigned_shifts.map((s) => (
+                  <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                    <span className="font-bold text-on-surface">{s.name}</span>
+                    <span>({s.type === 'flexible_shift' ? 'مرنة' : 'ثابتة'})</span>
+                    <span dir="ltr" className="font-mono tabular-nums">
+                      {s.start_time ?? '—'}–{s.end_time ?? '—'}
+                    </span>
+                    <span>أيام العمل: {workingDaysSummary(s.holidays ?? [])}</span>
+                    <span dir="ltr" className="font-mono tabular-nums">
+                      {s.start_date} → {s.end_date ?? 'مفتوحة'}
+                    </span>
+                    {s.is_allowed_auto_clockout && (
+                      <span>
+                        انصراف تلقائي: <span dir="ltr" className="font-mono">{s.auto_clockout_time ?? '—'}</span>
+                      </span>
+                    )}
+                    <span className={s.is_active_on_date ? 'font-bold text-secondary' : 'text-error'}>
+                      {s.is_active_on_date ? 'سارية' : 'غير سارية بهذا التاريخ'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
         {selectedOpenSession && (
-          <p className="mt-sm text-xs text-secondary">
-            {selectedOpenSession.employee?.name ?? 'الموظف'} — جلسة مفتوحة منذ{' '}
-            {formatTime(selectedOpenSession.clock_in_time)}
+          <p className="text-xs text-secondary">
+            جلسة حضور مفتوحة منذ <span dir="ltr" className="font-mono">{formatTime24(selectedOpenSession.clock_in_time)}</span>
+            {selectedOpenSession.shift_name ? ` — ${selectedOpenSession.shift_name}` : ''}
+            {selectedOpenSession.branch_name ? ` (${selectedOpenSession.branch_name})` : ''}
           </p>
         )}
-        <p className="mt-sm text-xs text-on-surface-variant">
-          مع أجهزة البصمة ZK: البصمة الثانية في اليوم تُسجَّل كانصراف تلقائياً بعد المزامنة من{' '}
-          <strong>أجهزة البصمة</strong>.
-        </p>
       </div>
 
       <FilterBar
@@ -313,10 +558,10 @@ export function HrmAttendancePage() {
             },
             {
               key: 'clock_in_time',
-              header: 'دخول',
+              header: 'دخول (القاهرة 24س)',
               render: (row) => (
                 <div>
-                  <div>{formatTime(row.clock_in_time)}</div>
+                  <div dir="ltr" className="font-mono tabular-nums">{formatTime24(row.clock_in_time)}</div>
                   {(row.clock_in_branch?.name_ar ?? row.clock_in_branch?.name) && (
                     <div className="text-[11px] text-on-surface-variant">
                       {row.clock_in_branch?.name_ar ?? row.clock_in_branch?.name}
@@ -327,10 +572,10 @@ export function HrmAttendancePage() {
             },
             {
               key: 'clock_out_time',
-              header: 'خروج',
+              header: 'خروج (القاهرة 24س)',
               render: (row) => (
                 <div>
-                  <div>{formatTime(row.clock_out_time)}</div>
+                  <div dir="ltr" className="font-mono tabular-nums">{formatTime24(row.clock_out_time)}</div>
                   {(row.clock_out_branch?.name_ar ?? row.clock_out_branch?.name) && (
                     <div className="text-[11px] text-on-surface-variant">
                       {row.clock_out_branch?.name_ar ?? row.clock_out_branch?.name}
@@ -402,6 +647,7 @@ export function HrmAttendancePage() {
         title={`تعديل حضور — ${editRow?.employee?.name ?? ''}`}
       >
         <form
+          dir="rtl"
           onSubmit={(e) => {
             e.preventDefault()
             setEditError('')
@@ -414,24 +660,54 @@ export function HrmAttendancePage() {
               {editError}
             </div>
           )}
+          <div className="text-sm">
+            <span className="mb-xs block text-xs font-bold text-on-surface-variant">وقت الدخول (القاهرة 24 ساعة)</span>
+            <div className="grid grid-cols-[1.2fr_0.8fr] gap-2">
+              <AppDatePicker
+                value={editForm.clock_in_time.split('T')[0] ?? ''}
+                onChange={(d) => setEditForm({ ...editForm, clock_in_time: d ? `${d}T${editForm.clock_in_time.split('T')[1] || '09:00'}` : '' })}
+                className={inputClass}
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                value={editForm.clock_in_time.split('T')[1] ?? ''}
+                onChange={(e) => setEditForm({ ...editForm, clock_in_time: `${editForm.clock_in_time.split('T')[0] || ''}T${e.target.value}` })}
+                onBlur={() => {
+                  const [d, t] = editForm.clock_in_time.split('T')
+                  if (d && t) setEditForm({ ...editForm, clock_in_time: `${d}T${toTime24(t)}` })
+                }}
+                placeholder="HH:mm"
+                className={`${inputClass} text-center font-mono tabular-nums`}
+                dir="ltr"
+              />
+            </div>
+          </div>
+          <div className="text-sm">
+            <span className="mb-xs block text-xs font-bold text-on-surface-variant">وقت الخروج (القاهرة 24 ساعة)</span>
+            <div className="grid grid-cols-[1.2fr_0.8fr] gap-2">
+              <AppDatePicker
+                value={editForm.clock_out_time.split('T')[0] ?? ''}
+                onChange={(d) => setEditForm({ ...editForm, clock_out_time: d ? `${d}T${editForm.clock_out_time.split('T')[1] || '17:00'}` : '' })}
+                className={inputClass}
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                value={editForm.clock_out_time.split('T')[1] ?? ''}
+                onChange={(e) => setEditForm({ ...editForm, clock_out_time: `${editForm.clock_out_time.split('T')[0] || ''}T${e.target.value}` })}
+                onBlur={() => {
+                  const [d, t] = editForm.clock_out_time.split('T')
+                  if (d && t) setEditForm({ ...editForm, clock_out_time: `${d}T${toTime24(t)}` })
+                }}
+                placeholder="HH:mm"
+                className={`${inputClass} text-center font-mono tabular-nums`}
+                dir="ltr"
+              />
+            </div>
+          </div>
           <label className="text-sm">
-            <span className="mb-xs block text-on-surface-variant">وقت الدخول</span>
-            <AppDateTimePicker
-              value={editForm.clock_in_time}
-              onChange={(e) => setEditForm({ ...editForm, clock_in_time: e })}
-              className={inputClass}
-            />
-          </label>
-          <label className="text-sm">
-            <span className="mb-xs block text-on-surface-variant">وقت الخروج</span>
-            <AppDateTimePicker
-              value={editForm.clock_out_time}
-              onChange={(e) => setEditForm({ ...editForm, clock_out_time: e })}
-              className={inputClass}
-            />
-          </label>
-          <label className="text-sm">
-            <span className="mb-xs block text-on-surface-variant">سبب التصحيح اليدوي</span>
+            <span className="mb-xs block text-xs font-bold text-on-surface-variant">سبب التصحيح اليدوي</span>
             <input
               type="text"
               value={editForm.manual_correction_reason}
@@ -440,9 +716,6 @@ export function HrmAttendancePage() {
               className={inputClass}
             />
           </label>
-          <p className="text-xs text-on-surface-variant">
-            التعديل اليدوي يتجاوز قيد «انتهاء الوردية» ويُستخدم لإغلاق السجلات المفتوحة.
-          </p>
           <button
             type="submit"
             disabled={updateMutation.isPending}
