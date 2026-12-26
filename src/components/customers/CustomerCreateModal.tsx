@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../api/client'
@@ -50,10 +50,51 @@ const emptyForm = { name: '', national_id: '', address: '', distinctive_mark: ''
 
 export function CustomerCreateModal(props: CustomerCreateModalProps) {
   if (!props.open) return null
-  const key = props.mode === 'edit' && props.initialCustomer?.id
-    ? `edit-${props.initialCustomer.id}`
-    : 'create'
-  return <CustomerCreateForm key={key} {...props} />
+  if (props.mode === 'edit' && props.initialCustomer?.id) {
+    return <CustomerEditPrefillLoader {...props} />
+  }
+  return <CustomerCreateForm key="create" {...props} />
+}
+
+function CustomerEditPrefillLoader(props: CustomerCreateModalProps) {
+  const customerId = props.initialCustomer!.id
+  const detailQuery = useQuery({
+    queryKey: ['customer', customerId, 'modal-prefill'],
+    enabled: props.open,
+    queryFn: async () => {
+      const { data } = await api.get<Customer>(`/customers/${customerId}`, {
+        params: { include: 'guarantors,branch,distributor,distributorProfile,salesUser,referredByCustomer' },
+      })
+      return data
+    },
+  })
+
+  if (detailQuery.isLoading) {
+    return createPortal(
+      <Modal
+        open={props.open}
+        onClose={props.onClose}
+        title={`إكمال / تعديل بيانات العميل: ${props.initialCustomer?.name ?? ''}`}
+        size="lg"
+      >
+        <div className="space-y-sm py-md" aria-busy="true" aria-label="جاري تحميل بيانات العميل">
+          <div className="h-10 animate-pulse rounded bg-surface-container/60" />
+          <div className="h-10 animate-pulse rounded bg-surface-container/60" />
+          <div className="h-20 animate-pulse rounded bg-surface-container/60" />
+        </div>
+      </Modal>,
+      document.body,
+    )
+  }
+
+  const prefill = detailQuery.data ?? props.initialCustomer!
+  return (
+    <CustomerCreateForm
+      key={`edit-${prefill.id}-${detailQuery.dataUpdatedAt}`}
+      {...props}
+      initialCustomer={prefill}
+    />
+  )
 }
 
 function CustomerCreateForm({
@@ -69,17 +110,6 @@ function CustomerCreateForm({
   const queryClient = useQueryClient()
   const branchId = useAuthStore((s) => s.branchId)
   const onEnterToNextField = useEnterToNextField()
-
-  const detailQuery = useQuery({
-    queryKey: ['customer', initialCustomer?.id, 'modal-prefill'],
-    enabled: open && isEdit,
-    queryFn: async () => {
-      const { data } = await api.get<Customer>(`/customers/${initialCustomer!.id}`, {
-        params: { include: 'guarantors,branch,distributor,distributorProfile,salesUser,referredByCustomer' },
-      })
-      return data
-    },
-  })
 
   const [phones, setPhones] = useState<CustomerPhoneEntry[]>(() =>
     isEdit && initialCustomer ? customerToPhoneEntries(initialCustomer) : defaultPhoneEntries(),
@@ -102,31 +132,12 @@ function CustomerCreateForm({
       ? guarantorToForm(initialCustomer.guarantors[0])
       : emptyGuarantorForm,
   )
-  const [hydratedId, setHydratedId] = useState<number | null>(null)
   const [pendingFiles, setPendingFiles] = useState<PendingAttachment[]>([])
   const [isLegacyCustomer, setIsLegacyCustomer] = useState(!isEdit && startWithDevices)
   const [legacyDevices, setLegacyDevices] = useState<LegacyDeviceDraft[]>([emptyLegacyDeviceDraft()])
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [savedCustomer, setSavedCustomer] = useState<Customer | null>(null)
   const [deviceError, setDeviceError] = useState<string | null>(null)
-
-  // Hydrate once fresh customer details arrive in edit mode (preserves user typing afterwards)
-  useEffect(() => {
-    const fresh = detailQuery.data
-    if (!isEdit || !fresh || hydratedId === fresh.id) return
-    setHydratedId(fresh.id)
-    setForm({
-      name: fresh.name ?? '',
-      national_id: fresh.national_id ?? '',
-      address: fresh.address ?? '',
-      distinctive_mark: fresh.distinctive_mark ?? '',
-    })
-    setPhones(customerToPhoneEntries(fresh))
-    if (fresh.guarantors?.length) {
-      setWithGuarantor(true)
-      setGuarantor(guarantorToForm(fresh.guarantors[0]))
-    }
-  }, [detailQuery.data, hydratedId, isEdit])
 
   const liveMissing = useMemo(() => {
     const primaryPhone = phones[0]?.number ?? ''
@@ -139,7 +150,7 @@ function CustomerCreateForm({
   }, [form.address, form.name, form.national_id, phones])
 
   const missingSet = useMemo(() => new Set(liveMissing.map((m) => m.field)), [liveMissing])
-  const referralFlag = isEdit && isReferralCustomer(detailQuery.data ?? initialCustomer)
+  const referralFlag = isEdit && isReferralCustomer(initialCustomer)
 
   const handleGuarantorModeChange = (next: boolean) => {
     setWithGuarantor(next)
@@ -227,12 +238,6 @@ function CustomerCreateForm({
         onKeyDown={onEnterToNextField}
         className="max-h-[min(70vh,640px)] space-y-md overflow-y-auto pe-xs"
       >
-        {isEdit && detailQuery.isLoading && (
-          <div className="rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
-            جاري تحميل أحدث بيانات العميل...
-          </div>
-        )}
-
         {isEdit && referralFlag && (
           <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-on-surface">
             هذا العميل مرتبط بترشيح — سيتم الاحتفاظ بمصدر العميل ورابط الترشيح والمسودة والجهاز تلقائيًا بعد الحفظ.
