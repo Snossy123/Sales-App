@@ -47,7 +47,7 @@ export function HrmAttendancePage() {
   const [successToast, setSuccessToast] = useState('')
   const [actionError, setActionError] = useState('')
   const [editRow, setEditRow] = useState<HrmAttendance | null>(null)
-  const [editForm, setEditForm] = useState({ clock_in_time: '', clock_out_time: '' })
+  const [editForm, setEditForm] = useState({ clock_in_time: '', clock_out_time: '', manual_correction_reason: '' })
   const [editError, setEditError] = useState('')
 
   const employeesQuery = useQuery({
@@ -131,6 +131,7 @@ export function HrmAttendancePage() {
         clock_out_time: editForm.clock_out_time
           ? fromDatetimeLocal(editForm.clock_out_time)
           : null,
+        manual_correction_reason: editForm.manual_correction_reason || undefined,
       })
       return data
     },
@@ -150,6 +151,7 @@ export function HrmAttendancePage() {
     setEditForm({
       clock_in_time: toDatetimeLocal(row.clock_in_time),
       clock_out_time: toDatetimeLocal(row.clock_out_time),
+      manual_correction_reason: row.manual_correction_reason ?? '',
     })
   }
 
@@ -340,20 +342,27 @@ export function HrmAttendancePage() {
             {
               key: 'status',
               header: 'الحالة',
-              render: (row) => (
-                <StatusBadge
-                  status={String(row.status ?? 'default')}
-                  label={
-                    row.status === 'present'
-                      ? 'حاضر'
-                      : row.status === 'absent'
-                        ? 'غائب'
-                        : row.status === 'late'
-                          ? 'متأخر'
-                          : String(row.status ?? '—')
-                  }
-                />
-              ),
+              render: (row) => {
+                const isIncomplete = Boolean(row.is_incomplete) || (Boolean(row.clock_in_time) && !row.clock_out_time)
+                return (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <StatusBadge
+                      status={isIncomplete ? 'pending' : String(row.status ?? 'default')}
+                      label={
+                        isIncomplete
+                          ? 'سجل ناقص'
+                          : row.status === 'present'
+                            ? 'حاضر'
+                            : row.status === 'absent'
+                              ? 'غائب'
+                              : row.status === 'late'
+                                ? 'متأخر'
+                                : String(row.status ?? '—')
+                      }
+                    />
+                  </div>
+                )
+              },
             },
             {
               key: 'actions',
@@ -418,6 +427,16 @@ export function HrmAttendancePage() {
             <AppDateTimePicker
               value={editForm.clock_out_time}
               onChange={(e) => setEditForm({ ...editForm, clock_out_time: e })}
+              className={inputClass}
+            />
+          </label>
+          <label className="text-sm">
+            <span className="mb-xs block text-on-surface-variant">سبب التصحيح اليدوي</span>
+            <input
+              type="text"
+              value={editForm.manual_correction_reason}
+              onChange={(e) => setEditForm({ ...editForm, manual_correction_reason: e.target.value })}
+              placeholder="مثال: نسيان بصمة الانصراف"
               className={inputClass}
             />
           </label>

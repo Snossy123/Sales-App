@@ -11,6 +11,7 @@ import { Modal } from '../../../components/Modal'
 import { PageHeader } from '../../../components/PageHeader'
 import { ToastBanner } from '../../../components/ToastBanner'
 import { userCanPerform } from '../../../lib/access'
+import { getPayrollPeriod, toLocalDateString } from '../lib/payrollPeriod'
 import { useAuthStore } from '../../../stores/authStore'
 
 interface DailyLedgerRow {
@@ -19,16 +20,22 @@ interface DailyLedgerRow {
   employee_code: string | null
   job_title: string | null
   payout_method: string
+  payout_method_label?: string
   payout_detail: string | null
+  payout_transfer_number?: string | null
+  payout_whatsapp_number?: string | null
   attendance_id: number | null
   date: string
   status: string
+  is_incomplete?: boolean
+  out_of_service?: boolean
   check_in: string | null
   check_out: string | null
   daily_loan: number
   daily_bonus: number
   daily_deduction: number
   deduction_reason: string | null
+  manual_correction_reason?: string | null
   notes: string | null
   leave_id?: number | null
   leave_type_name?: string | null
@@ -41,6 +48,8 @@ interface MonthlySummaryRow {
   employee_name: string
   employee_code: string | null
   job_title: string | null
+  payroll_record_id?: number | null
+  payroll_ref_no?: string | null
   basic_salary: number
   daily_rate: number
   working_days: number
@@ -48,15 +57,28 @@ interface MonthlySummaryRow {
   leave_deduction_days?: number
   leave_deduction_total?: number
   absent_days: number
+  incomplete_days?: number
+  out_of_service_days?: number
+  allowances_total?: number
+  bonus_total?: number
+  deductions_total?: number
+  loan_installment_total?: number
+  partial_adjustment_total?: number
   daily_loan_total: number
   daily_bonus_total: number
   daily_deduction_total: number
   earned_salary: number
   allowances: Array<{ description: string; calculated_amount: number }>
+  bonuses?: Array<{ description: string; calculated_amount: number }>
   deductions: Array<{ description: string; calculated_amount: number }>
+  loan_installments?: Array<{ description: string; calculated_amount: number }>
+  partial_adjustments?: Array<{ description: string; amount: number }>
   final_total: number
   payout_method: string
+  payout_method_label?: string
   payout_detail: string | null
+  payout_transfer_number?: string | null
+  payout_whatsapp_number?: string | null
 }
 
 const inputClass = 'w-full rounded-lg border border-outline-variant px-3 py-2 text-sm focus:outline-none focus:border-primary bg-surface-container-lowest text-right'
@@ -75,23 +97,11 @@ export function HrmReportsPage() {
   const [searchQuery, setSearchQuery] = useState<string>('')
 
   // Tab 1: Daily Ledger States
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    const today = new Date()
-    return today.toISOString().split('T')[0]
-  })
+  const [selectedDate, setSelectedDate] = useState<string>(() => toLocalDateString(new Date()))
 
-  // Tab 2: Monthly Summary States
-  const [startDate, setStartDate] = useState<string>(() => {
-    const today = new Date()
-    // Default to previous month 21st to current month 20th
-    const prev = new Date(today.getFullYear(), today.getMonth() - 1, 21)
-    return prev.toISOString().split('T')[0]
-  })
-  const [endDate, setEndDate] = useState<string>(() => {
-    const today = new Date()
-    const curr = new Date(today.getFullYear(), today.getMonth(), 20)
-    return curr.toISOString().split('T')[0]
-  })
+  // Tab 2: Monthly Summary States (local timezone 21 -> 20, NO UTC .toISOString shift!)
+  const [startDate, setStartDate] = useState<string>(() => getPayrollPeriod(21).start)
+  const [endDate, setEndDate] = useState<string>(() => getPayrollPeriod(21).end)
 
   // Modals
   const [editLedgerOpen, setEditLedgerOpen] = useState(false)
@@ -291,9 +301,13 @@ export function HrmReportsPage() {
       'أيام الإجازة',
       'أيام الغياب',
       'الراتب المستحق الفعلي',
-      'إجمالي السلف اليومية',
-      'إجمالي البونص اليومي',
-      'إجمالي الخصومات اليومية',
+      'البدلات',
+      'البونص',
+      'أيام خصم الإجازة',
+      'قيمة خصم الإجازة',
+      'الخصومات',
+      'قسط السلف',
+      'التسوية الجزئية',
       'الصافي المستحق',
     ]
 
@@ -301,13 +315,14 @@ export function HrmReportsPage() {
       '\uFEFF' + headers.join(','), // Include UTF-8 BOM
       ...list.map((row) => {
         const payoutMethodLabel =
-          row.payout_method === 'wallet'
-            ? 'محفظة إلكترونية'
-            : row.payout_method === 'bank'
-            ? 'تحويل بنكي'
-            : row.payout_method === 'cash'
-            ? 'كاش'
-            : row.payout_method
+          row.payout_method_label ||
+          (row.payout_method === 'wallet' || row.payout_method === 'whatsapp'
+            ? 'واتساب / محفظة'
+            : row.payout_method === 'bank' || row.payout_method === 'bank_transfer' || row.payout_method === 'transfer'
+              ? 'تحويل'
+              : row.payout_method === 'cash'
+                ? 'نقدي'
+                : 'غير محدد')
 
         return [
           `"${row.employee_code || ''}"`,
@@ -321,9 +336,13 @@ export function HrmReportsPage() {
           row.leave_days,
           row.absent_days,
           row.earned_salary,
-          row.daily_loan_total,
-          row.daily_bonus_total,
-          row.daily_deduction_total,
+          Number(row.allowances_total ?? 0),
+          Number(row.bonus_total ?? row.daily_bonus_total ?? 0),
+          Number(row.leave_deduction_days ?? 0),
+          Number(row.leave_deduction_total ?? 0),
+          Number(row.deductions_total ?? row.daily_deduction_total ?? 0),
+          Number(row.loan_installment_total ?? row.daily_loan_total ?? 0),
+          Number(row.partial_adjustment_total ?? 0),
           row.final_total,
         ].join(',')
       }),
@@ -409,6 +428,8 @@ export function HrmReportsPage() {
           absent: 'غائب',
           leave: 'إجازة',
           on_leave: 'إجازة معتمدة',
+          incomplete: 'سجل ناقص',
+          out_of_service: 'خارج الخدمة',
           late: 'متأخر',
         }
         const classes: Record<string, string> = {
@@ -416,6 +437,8 @@ export function HrmReportsPage() {
           absent: 'bg-error-container text-on-error-container',
           leave: 'bg-primary-container text-on-primary-container',
           on_leave: 'bg-primary-container text-on-primary-container',
+          incomplete: 'bg-warning-container text-on-warning-container',
+          out_of_service: 'bg-surface-container text-on-surface-variant',
           late: 'bg-warning-container text-on-warning-container',
         }
         return (
@@ -526,16 +549,16 @@ export function HrmReportsPage() {
       render: (row) => (
         <div className="flex flex-col text-xs text-right">
           <span className="font-medium text-primary">
-            {row.payout_method === 'wallet'
-              ? 'محفظة إلكترونية'
-              : row.payout_method === 'bank'
-              ? 'تحويل بنكي'
-              : row.payout_method === 'cash'
-              ? 'كاش'
-              : 'أخرى'}
+            {row.payout_method_label || (row.payout_method === 'wallet' || row.payout_method === 'whatsapp'
+              ? 'واتساب / محفظة'
+              : row.payout_method === 'bank' || row.payout_method === 'bank_transfer' || row.payout_method === 'transfer'
+                ? 'تحويل'
+                : row.payout_method === 'cash'
+                  ? 'نقدي'
+                  : 'غير محدد')}
           </span>
           {row.payout_detail && (
-            <span className="text-on-surface-variant font-mono text-[11px]">{row.payout_detail}</span>
+            <span className="text-on-surface-variant font-mono text-[11px]" dir="ltr">{row.payout_detail}</span>
           )}
         </div>
       ),
@@ -561,43 +584,63 @@ export function HrmReportsPage() {
             <span className="text-error">خصم إجازة: {row.leave_deduction_days} ي ({row.leave_deduction_total ?? 0} ج.م)</span>
           )}
           <span className="text-error">غياب: {row.absent_days}</span>
+          {Number(row.incomplete_days ?? 0) > 0 && (
+            <span className="text-amber-700">ناقص: {row.incomplete_days}</span>
+          )}
         </div>
       ),
     },
     {
       key: 'earned_salary',
-      header: 'المستحق الفعلي',
-      render: (row) => <span className="font-bold text-sm text-primary">{row.earned_salary} ج.م</span>,
+      header: 'البدلات / البونص',
+      render: (row) => (
+        <div className="flex flex-col text-xs tabular-nums">
+          <span>بدلات: {Number(row.allowances_total ?? 0)} ج.م</span>
+          <span className="font-bold text-success">بونص: {Number(row.bonus_total ?? row.daily_bonus_total ?? 0)} ج.م</span>
+        </div>
+      ),
     },
     {
       key: 'daily_loan_total',
-      header: 'سلف تراكمية',
-      render: (row) =>
-        row.daily_loan_total > 0 ? (
-          <span className="font-bold text-error text-sm">{row.daily_loan_total} ج.م</span>
+      header: 'قسط السلف',
+      render: (row) => {
+        const val = Number(row.loan_installment_total ?? row.daily_loan_total ?? 0)
+        return val > 0 ? (
+          <span className="font-bold text-error text-sm tabular-nums">{val} ج.م</span>
         ) : (
           <span className="text-xs text-outline">—</span>
-        ),
+        )
+      },
     },
     {
       key: 'daily_bonus_total',
-      header: 'بونص تراكمي',
-      render: (row) =>
-        row.daily_bonus_total > 0 ? (
-          <span className="font-bold text-success text-sm">{row.daily_bonus_total} ج.م</span>
+      header: 'التسوية الجزئية',
+      render: (row) => {
+        const val = Number(row.partial_adjustment_total ?? 0)
+        return val !== 0 ? (
+          <span className={`font-bold text-sm tabular-nums ${val > 0 ? 'text-success' : 'text-error'}`}>
+            {val > 0 ? `+${val}` : val} ج.م
+          </span>
         ) : (
           <span className="text-xs text-outline">—</span>
-        ),
+        )
+      },
     },
     {
       key: 'daily_deduction_total',
-      header: 'خصومات تراكمية',
-      render: (row) =>
-        row.daily_deduction_total > 0 ? (
-          <span className="font-bold text-error text-sm">{row.daily_deduction_total} ج.م</span>
+      header: 'الخصومات',
+      render: (row) => {
+        const fixedDed = Number(row.deductions_total ?? row.daily_deduction_total ?? 0)
+        const leaveDed = Number(row.leave_deduction_total ?? 0)
+        return fixedDed > 0 || leaveDed > 0 ? (
+          <div className="flex flex-col text-xs tabular-nums font-bold text-error">
+            {fixedDed > 0 && <span>خصم: {fixedDed} ج.م</span>}
+            {leaveDed > 0 && <span>إجازة: {leaveDed} ج.م</span>}
+          </div>
         ) : (
           <span className="text-xs text-outline">—</span>
-        ),
+        )
+      },
     },
     {
       key: 'final_total',

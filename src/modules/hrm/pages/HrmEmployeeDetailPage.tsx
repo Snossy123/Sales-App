@@ -71,6 +71,10 @@ const emptyForm = {
   phone: '',
   national_id: '',
   hire_date: '',
+  termination_date: '',
+  payout_method: 'cash',
+  payout_transfer_number: '',
+  payout_whatsapp_number: '',
   hrm_job_id: '' as number | '',
   salary: '',
   branch_id: '' as number | '',
@@ -248,6 +252,10 @@ export function HrmEmployeeDetailPage() {
         phone: form.phone || undefined,
         national_id: form.national_id || undefined,
         hire_date: form.hire_date || undefined,
+        termination_date: form.termination_date || null,
+        payout_method: form.payout_method || undefined,
+        payout_transfer_number: form.payout_transfer_number || null,
+        payout_whatsapp_number: form.payout_whatsapp_number || null,
         hrm_job_id: form.hrm_job_id ? Number(form.hrm_job_id) : null,
         salary: form.salary ? Number(form.salary) : undefined,
         branch_id: form.branch_id ? Number(form.branch_id) : undefined,
@@ -303,7 +311,11 @@ export function HrmEmployeeDetailPage() {
       name: employee.name,
       phone: employee.phone ?? '',
       national_id: employee.national_id ?? '',
-      hire_date: employee.hire_date ?? '',
+      hire_date: employee.hire_date ? String(employee.hire_date).slice(0, 10) : '',
+      termination_date: employee.termination_date ? String(employee.termination_date).slice(0, 10) : '',
+      payout_method: employee.payout_method ?? 'cash',
+      payout_transfer_number: employee.payout_transfer_number ?? '',
+      payout_whatsapp_number: employee.payout_whatsapp_number ?? '',
       hrm_job_id: employee.hrm_job_id ?? '',
       salary: employee.salary != null ? String(employee.salary) : '',
       branch_id: employee.branch_id ?? '',
@@ -803,6 +815,35 @@ export function HrmEmployeeDetailPage() {
             value={form.hire_date}
             onChange={(e) => setForm({ ...form, hire_date: e })}
             className={inputClass}
+          />
+          <AppDatePicker
+            placeholder="تاريخ ترك العمل (اختياري)"
+            value={form.termination_date}
+            onChange={(e) => setForm({ ...form, termination_date: e })}
+            className={inputClass}
+          />
+          <select
+            value={form.payout_method}
+            onChange={(e) => setForm({ ...form, payout_method: e.target.value })}
+            className={inputClass}
+          >
+            <option value="cash">نقدي</option>
+            <option value="transfer">تحويل</option>
+            <option value="whatsapp">واتساب / محفظة</option>
+          </select>
+          <input
+            placeholder="رقم التحويل"
+            value={form.payout_transfer_number}
+            onChange={(e) => setForm({ ...form, payout_transfer_number: e.target.value })}
+            className={inputClass}
+            dir="ltr"
+          />
+          <input
+            placeholder="رقم الواتساب / المحفظة"
+            value={form.payout_whatsapp_number}
+            onChange={(e) => setForm({ ...form, payout_whatsapp_number: e.target.value })}
+            className={inputClass}
+            dir="ltr"
           />
           <select
             value={form.hrm_job_id}

@@ -42,8 +42,10 @@ export function HrmAllowancesPage() {
   const [editingItem, setEditingItem] = useState<HrmAllowance | null>(null)
   const [form, setForm] = useState({
     description: '',
+    reason: '',
     amount: '',
     amount_type: 'fixed',
+    deduction_kind: 'fixed',
     applicable_date: '',
     employee_ids: [] as number[],
   })
@@ -54,6 +56,8 @@ export function HrmAllowancesPage() {
     employee_id: '' as number | '',
     amount: '',
     payroll_deduction_amount: '',
+    disbursed_date: '',
+    deduction_start_date: '',
     reason: '',
   })
 
@@ -97,9 +101,11 @@ export function HrmAllowancesPage() {
     mutationFn: async () => {
       const payload = {
         description: form.description,
+        reason: form.reason || undefined,
         type: tab !== 'advance' ? tab : 'allowance',
-        amount: Number(form.amount),
-        amount_type: form.amount_type,
+        amount: Number(form.amount || 0),
+        amount_type: tab === 'deduction' && form.deduction_kind === 'percent' ? 'percent' : form.amount_type,
+        deduction_kind: tab === 'deduction' ? form.deduction_kind : undefined,
         applicable_date: form.applicable_date || undefined,
         employee_ids: form.employee_ids,
       }
@@ -128,6 +134,8 @@ export function HrmAllowancesPage() {
         employee_id: Number(advanceForm.employee_id),
         amount: Number(advanceForm.amount),
         payroll_deduction_amount: Number(advanceForm.payroll_deduction_amount),
+        disbursed_date: advanceForm.disbursed_date || undefined,
+        deduction_start_date: advanceForm.deduction_start_date || undefined,
         reason: advanceForm.reason || undefined,
       })
       return data
@@ -135,7 +143,7 @@ export function HrmAllowancesPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['hrm', 'debts'] })
       setAdvanceModalOpen(false)
-      setAdvanceForm({ employee_id: '', amount: '', payroll_deduction_amount: '', reason: '' })
+      setAdvanceForm({ employee_id: '', amount: '', payroll_deduction_amount: '', disbursed_date: '', deduction_start_date: '', reason: '' })
       setToast('تم تسجيل السلفة بنجاح')
     },
     onError: (err) => setToast(getErrorMessage(err)),
@@ -145,8 +153,10 @@ export function HrmAllowancesPage() {
   const resetAllowanceForm = () => {
     setForm({
       description: '',
+      reason: '',
       amount: '',
       amount_type: 'fixed',
+      deduction_kind: 'fixed',
       applicable_date: '',
       employee_ids: [],
     })
@@ -163,8 +173,10 @@ export function HrmAllowancesPage() {
     setEditingItem(row)
     setForm({
       description: row.description,
+      reason: row.reason ?? '',
       amount: String(row.amount),
       amount_type: row.amount_type || 'fixed',
+      deduction_kind: row.deduction_kind || 'fixed',
       applicable_date: row.applicable_date ? row.applicable_date.split('T')[0] : '',
       employee_ids: row.employees?.map((e) => e.id) ?? [],
     })
@@ -439,6 +451,23 @@ export function HrmAllowancesPage() {
           </label>
 
           <div className="grid grid-cols-2 gap-sm">
+            {tab === 'deduction' && (
+              <label className="col-span-2 block text-sm">
+                <span className="mb-xs block text-on-surface-variant font-medium">نوع الخصم</span>
+                <select
+                  value={form.deduction_kind}
+                  onChange={(e) => setForm({ ...form, deduction_kind: e.target.value })}
+                  className={inputClass}
+                >
+                  <option value="fixed">مبلغ ثابت (ج.م)</option>
+                  <option value="quarter_day">ربع يوم (0.25 × اليومية)</option>
+                  <option value="half_day">نص يوم (0.5 × اليومية)</option>
+                  <option value="full_day">يوم كامل (1 × اليومية)</option>
+                  <option value="percent">نسبة مئوية (%)</option>
+                  <option value="behavioral">خصم سلوكي (مبلغ ثابت)</option>
+                </select>
+              </label>
+            )}
             <label className="block text-sm">
               <span className="mb-xs block text-on-surface-variant font-medium">المبلغ / القيمة</span>
               <NumericInput
@@ -448,7 +477,8 @@ export function HrmAllowancesPage() {
                 placeholder="0.00"
                 value={form.amount}
                 onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                required
+                required={!(tab === 'deduction' && ['quarter_day', 'half_day', 'full_day'].includes(form.deduction_kind))}
+                disabled={tab === 'deduction' && ['quarter_day', 'half_day', 'full_day'].includes(form.deduction_kind)}
                 className={inputClass}
                 dir="ltr"
               />
@@ -457,7 +487,7 @@ export function HrmAllowancesPage() {
             <label className="block text-sm">
               <span className="mb-xs block text-on-surface-variant font-medium">نوع القيمة</span>
               <select
-                value={form.amount_type}
+                value={tab === 'deduction' && form.deduction_kind === 'percent' ? 'percent' : form.amount_type}
                 onChange={(e) => setForm({ ...form, amount_type: e.target.value })}
                 className={inputClass}
               >
@@ -467,11 +497,28 @@ export function HrmAllowancesPage() {
             </label>
           </div>
 
+          {tab === 'deduction' && (
+            <label className="block text-sm">
+              <span className="mb-xs block text-on-surface-variant font-medium">السبب (إلزامي للخصم)</span>
+              <TextInput
+                mode="arabic"
+                placeholder="اذكر سبب الخصم"
+                value={form.reason}
+                onChange={(e) => setForm({ ...form, reason: e.target.value })}
+                required
+                className={inputClass}
+              />
+            </label>
+          )}
+
           <label className="block text-sm">
-            <span className="mb-xs block text-on-surface-variant font-medium">تاريخ البدء (اختياري)</span>
+            <span className="mb-xs block text-on-surface-variant font-medium">
+              {tab === 'bonus' || tab === 'deduction' ? 'تاريخ الحركة (إلزامي)' : 'تاريخ البدء (اختياري)'}
+            </span>
             <AppDatePicker
               value={form.applicable_date}
               onChange={(e) => setForm({ ...form, applicable_date: e })}
+              required={tab === 'bonus' || tab === 'deduction'}
               className={inputClass}
             />
           </label>
@@ -589,6 +636,25 @@ export function HrmAllowancesPage() {
                 required
                 className={inputClass}
                 dir="ltr"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-sm">
+            <label className="block text-sm">
+              <span className="mb-xs block text-on-surface-variant font-medium">تاريخ الصرف</span>
+              <AppDatePicker
+                value={advanceForm.disbursed_date}
+                onChange={(v) => setAdvanceForm({ ...advanceForm, disbursed_date: v })}
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-xs block text-on-surface-variant font-medium">تاريخ بدء الخصم</span>
+              <AppDatePicker
+                value={advanceForm.deduction_start_date}
+                onChange={(v) => setAdvanceForm({ ...advanceForm, deduction_start_date: v })}
+                className={inputClass}
               />
             </label>
           </div>

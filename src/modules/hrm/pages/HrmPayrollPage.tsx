@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../../api/client'
 import type { Employee, HrmPayrollRecord, PaginatedResponse } from '../../../api/types'
+import { AppDatePicker } from '../../../components/AppDatePicker'
 import { AsyncState } from '../../../components/AsyncState'
 import { DataTable } from '../../../components/DataTable'
 import { FilterBar } from '../../../components/FilterBar'
@@ -14,20 +15,28 @@ import { ToastBanner } from '../../../components/ToastBanner'
 import { getListScopeQueryKey, mergeScopedListParams } from '../../../lib/dataScope'
 import { useAuthStore } from '../../../stores/authStore'
 import { NumericInput } from '../../../components/ui/NumericInput'
-
+import { getPayrollPeriod } from '../lib/payrollPeriod'
 
 type PayrollRow = HrmPayrollRecord & Record<string, unknown>
 type Panel = 'create' | null
 
-const emptyForm = {
-  employee_id: '' as number | '',
-  duration: '1',
-  duration_unit: 'month',
-  rate: '',
-  payment_status: 'due',
-}
+const fmt = (n?: string | number | null) =>
+  Number(n ?? 0).toLocaleString('ar-EG', { numberingSystem: 'latn' })
 
 const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 text-sm'
+
+function buildEmptyForm() {
+  const period = getPayrollPeriod(21)
+  return {
+    employee_id: '' as number | '',
+    period_start: period.start,
+    period_end: period.end,
+    duration: '1',
+    duration_unit: 'month',
+    rate: '',
+    payment_status: 'due',
+  }
+}
 
 export function HrmPayrollPage() {
   const queryClient = useQueryClient()
@@ -35,7 +44,7 @@ export function HrmPayrollPage() {
   const listScopeKey = getListScopeQueryKey(user)
   const [panel, setPanel] = useState<Panel>(null)
   const [statusFilter, setStatusFilter] = useState('')
-  const [form, setForm] = useState(emptyForm)
+  const [form, setForm] = useState(buildEmptyForm)
   const [employeeSearch, setEmployeeSearch] = useState('')
   const [successToast, setSuccessToast] = useState('')
 
@@ -54,18 +63,31 @@ export function HrmPayrollPage() {
   })
 
   const previewQuery = useQuery({
-    queryKey: ['hrm', 'payroll', 'preview', form.employee_id, form.duration, form.rate],
+    queryKey: ['hrm', 'payroll', 'preview', form.employee_id, form.period_start, form.period_end, form.duration, form.rate],
     enabled: panel === 'create' && form.employee_id !== '',
     queryFn: async () => {
       const { data } = await api.get<{
+        period_start?: string
+        period_end?: string
+        basic_salary: number
+        daily_rate: number
         gross_total: number
         final_total: number
-        allowances: Array<{ description?: string; calculated_amount?: number }>
-        deductions: Array<{ description?: string; calculated_amount?: number }>
+        allowances_total: number
+        bonus_total: number
+        leave_deduction_days: number
+        leave_deduction_total: number
+        deductions_total: number
+        loan_installment_total: number
+        partial_adjustment_total: number
+        working_days?: number
+        leave_days?: number
         absent_days?: number
       }>('/hrm/payroll/preview', {
         params: {
           employee_id: form.employee_id,
+          period_start: form.period_start || undefined,
+          period_end: form.period_end || undefined,
           duration: form.duration || 1,
           rate: form.rate || undefined,
         },
@@ -86,7 +108,7 @@ export function HrmPayrollPage() {
 
   const closePanel = () => {
     setPanel(null)
-    setForm(emptyForm)
+    setForm(buildEmptyForm())
     setEmployeeSearch('')
   }
 
@@ -95,6 +117,8 @@ export function HrmPayrollPage() {
       const payload = {
         employee_id: Number(form.employee_id),
         branch_id: user?.branch_id ?? undefined,
+        period_start: form.period_start || undefined,
+        period_end: form.period_end || undefined,
         duration: Number(form.duration),
         duration_unit: form.duration_unit,
         rate: form.rate ? Number(form.rate) : undefined,
@@ -110,17 +134,28 @@ export function HrmPayrollPage() {
     },
   })
 
+  const markPaidMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const { data } = await api.put<HrmPayrollRecord>(`/hrm/payroll/${id}`, { payment_status: 'paid' })
+      return data
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['hrm'] })
+      setSuccessToast('تم تأكيد صرف الراتب وإغلاق الفترة')
+    },
+  })
+
   const rows = payrollQuery.data ?? []
 
   return (
     <div>
       <PageHeader
         title="الرواتب"
-        subtitle="عرض وإنشاء سجلات الرواتب"
+        subtitle="عرض وإنشاء سجلات الرواتب بنفس مصدر الحساب المعتمد"
         actions={
           <button
             type="button"
-            onClick={() => setPanel('create')}
+            onClick={() => { setForm(buildEmptyForm()); setPanel('create') }}
             className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary"
           >
             <Icon name="add" size={18} />
@@ -128,7 +163,6 @@ export function HrmPayrollPage() {
           </button>
         }
       />
-
 
       {successToast && (
         <ToastBanner message={successToast} onDismiss={() => setSuccessToast('')} />
@@ -170,36 +204,75 @@ export function HrmPayrollPage() {
               render: (row) => row.employee?.name ?? '—',
             },
             {
-              key: 'duration',
-              header: 'المدة',
-              render: (row) => `${row.duration} ${row.duration_unit ?? ''}`,
+              key: 'period',
+              header: 'الفترة',
+              className: 'whitespace-nowrap text-xs tabular-nums',
+              render: (row) =>
+                row.period_start && row.period_end
+                  ? `${String(row.period_start).slice(0, 10)} → ${String(row.period_end).slice(0, 10)}`
+                  : '—',
             },
             {
-              key: 'rate',
-              header: 'المعدل',
+              key: 'basic_salary',
+              header: 'الأساسي',
               className: 'tabular-nums',
-              render: (row) => Number(row.rate).toLocaleString('ar-EG', { numberingSystem: 'latn' }),
+              render: (row) => fmt(row.basic_salary ?? row.gross_total),
             },
             {
-              key: 'gross_total',
-              header: 'الإجمالي',
+              key: 'allowances_bonus',
+              header: 'بدلات / بونص',
+              className: 'tabular-nums text-xs',
+              render: (row) => (
+                <div className="flex flex-col">
+                  <span>بدلات: {fmt(row.allowances_total)}</span>
+                  <span className="text-success">بونص: {fmt(row.bonus_total)}</span>
+                </div>
+              ),
+            },
+            {
+              key: 'deductions_breakdown',
+              header: 'إجازة / خصم / سلفة',
+              className: 'tabular-nums text-xs text-error',
+              render: (row) => (
+                <div className="flex flex-col">
+                  <span>إجازة: {fmt(row.leave_deduction_total)}</span>
+                  <span>خصم: {fmt(row.deductions_total)}</span>
+                  <span>سلفة: {fmt(row.loan_installment_total)}</span>
+                </div>
+              ),
+            },
+            {
+              key: 'partial_adjustment_total',
+              header: 'تسوية جزئية',
               className: 'tabular-nums',
-              render: (row) => Number(row.gross_total).toLocaleString('ar-EG', { numberingSystem: 'latn' }),
+              render: (row) => fmt(row.partial_adjustment_total),
             },
             {
               key: 'final_total',
               header: 'الصافي',
-              className: 'tabular-nums',
-              render: (row) => Number(row.final_total).toLocaleString('ar-EG', { numberingSystem: 'latn' }),
+              className: 'tabular-nums font-bold',
+              render: (row) => fmt(row.final_total),
             },
             {
               key: 'payment_status',
               header: 'الدفع',
               render: (row) => (
-                <StatusBadge
-                  status={String(row.payment_status)}
-                  label={row.payment_status === 'paid' ? 'مدفوع' : 'مستحق'}
-                />
+                <div className="flex items-center gap-2">
+                  <StatusBadge
+                    status={String(row.payment_status)}
+                    label={row.payment_status === 'paid' ? 'مدفوع' : 'مستحق'}
+                  />
+                  {row.payment_status !== 'paid' && (
+                    <button
+                      type="button"
+                      disabled={markPaidMutation.isPending}
+                      onClick={() => markPaidMutation.mutate(row.id)}
+                      className="text-xs font-bold text-secondary hover:underline disabled:opacity-50"
+                    >
+                      صرف
+                    </button>
+                  )}
+                </div>
               ),
             },
           ]}
@@ -238,55 +311,57 @@ export function HrmPayrollPage() {
               required
             />
           </div>
+          <div>
+            <label className="mb-1 block text-xs text-on-surface-variant">بداية الفترة</label>
+            <AppDatePicker
+              value={form.period_start}
+              onChange={(v) => setForm({ ...form, period_start: v })}
+              required
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-on-surface-variant">نهاية الفترة</label>
+            <AppDatePicker
+              min={form.period_start || undefined}
+              value={form.period_end}
+              onChange={(v) => setForm({ ...form, period_end: v })}
+              required
+              className={inputClass}
+            />
+          </div>
           <NumericInput
             type="number"
             min="0"
             step="0.01"
-            placeholder="المدة"
-            value={form.duration}
-            onChange={(e) => setForm({ ...form, duration: e.target.value })}
-            required
-            className={inputClass}
-            dir="ltr"
-          />
-          <select
-            value={form.duration_unit}
-            onChange={(e) => setForm({ ...form, duration_unit: e.target.value })}
-            className={inputClass}
-          >
-            <option value="month">شهر</option>
-            <option value="week">أسبوع</option>
-            <option value="day">يوم</option>
-            <option value="hour">ساعة</option>
-          </select>
-          <NumericInput
-            type="number"
-            min="0"
-            step="0.01"
-            placeholder="المعدل (اختياري)"
+            placeholder="المعدل / الراتب الأساسي"
             value={form.rate}
             onChange={(e) => setForm({ ...form, rate: e.target.value })}
-            className={`${inputClass} sm:col-span-2`}
+            className={inputClass}
             dir="ltr"
           />
           <select
             value={form.payment_status}
             onChange={(e) => setForm({ ...form, payment_status: e.target.value })}
-            className={`${inputClass} sm:col-span-2`}
+            className={inputClass}
           >
             <option value="due">مستحق</option>
             <option value="paid">مدفوع</option>
           </select>
           {previewQuery.data && (
-            <div className="rounded-lg border border-outline-variant bg-surface-container-low p-sm text-sm sm:col-span-2">
-              <p className="font-bold">معاينة قبل الحفظ</p>
-              <p>الإجمالي: {Number(previewQuery.data.gross_total).toLocaleString('ar-EG', { numberingSystem: 'latn' })}</p>
-              <p>الصافي: {Number(previewQuery.data.final_total).toLocaleString('ar-EG', { numberingSystem: 'latn' })}</p>
-              <p>بدلات: {(previewQuery.data.allowances ?? []).reduce((sum, row) => sum + Number(row.calculated_amount ?? 0), 0).toLocaleString('ar-EG', { numberingSystem: 'latn' })}</p>
-              <p>خصومات: {(previewQuery.data.deductions ?? []).reduce((sum, row) => sum + Number(row.calculated_amount ?? 0), 0).toLocaleString('ar-EG', { numberingSystem: 'latn' })}</p>
-              {previewQuery.data.absent_days != null && (
-                <p>أيام الغياب: {previewQuery.data.absent_days}</p>
-              )}
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-outline-variant bg-surface-container-low p-sm text-xs sm:col-span-2">
+              <p className="col-span-2 font-bold text-sm">معاينة قبل الحفظ ({previewQuery.data.period_start} → {previewQuery.data.period_end})</p>
+              <p>الراتب الأساسي: <strong>{fmt(previewQuery.data.basic_salary)}</strong></p>
+              <p>اليومية: <strong>{fmt(previewQuery.data.daily_rate)}</strong></p>
+              <p>البدلات: <strong>{fmt(previewQuery.data.allowances_total)}</strong></p>
+              <p className="text-success">البونص: <strong>{fmt(previewQuery.data.bonus_total)}</strong></p>
+              <p className="text-error">خصم الإجازات ({previewQuery.data.leave_deduction_days} ي): <strong>{fmt(previewQuery.data.leave_deduction_total)}</strong></p>
+              <p className="text-error">الخصومات: <strong>{fmt(previewQuery.data.deductions_total)}</strong></p>
+              <p className="text-error">قسط السلف: <strong>{fmt(previewQuery.data.loan_installment_total)}</strong></p>
+              <p>التسوية الجزئية: <strong>{fmt(previewQuery.data.partial_adjustment_total)}</strong></p>
+              <p className="col-span-2 mt-1 border-t border-outline-variant pt-1 text-sm font-black text-primary">
+                الصافي المستحق: {fmt(previewQuery.data.final_total)} ج.م
+              </p>
             </div>
           )}
           {createMutation.isError && (

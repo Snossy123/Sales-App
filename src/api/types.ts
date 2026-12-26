@@ -1603,6 +1603,11 @@ export interface Employee {
   hrm_job_id?: number | null
   salary?: string | number | null
   hire_date?: string | null
+  termination_date?: string | null
+  payout_method?: string | null
+  payout_detail?: string | null
+  payout_transfer_number?: string | null
+  payout_whatsapp_number?: string | null
   status: string
   profile_photo_url?: string | null
   branch_id?: number | null
@@ -2751,6 +2756,8 @@ export interface HrmAttendance {
   check_in?: string | null
   check_out?: string | null
   status?: string | null
+  is_incomplete?: boolean
+  manual_correction_reason?: string | null
   notes?: string | null
   clock_in_time?: string | null
   clock_out_time?: string | null
@@ -2818,14 +2825,29 @@ export interface HrmPayrollRecord {
   employee_id: number
   branch_id?: number | null
   ref_no?: string | null
+  period_start?: string | null
+  period_end?: string | null
   duration: string | number
   duration_unit?: string | null
   rate: string | number
+  basic_salary?: string | number
+  daily_rate?: string | number
+  working_days?: number
+  leave_days?: number
+  leave_deduction_days?: string | number
+  leave_deduction_total?: string | number
+  absent_days?: number
   allowances?: Record<string, unknown>[] | null
+  allowances_total?: string | number
+  bonus_total?: string | number
   deductions?: Record<string, unknown>[] | null
+  deductions_total?: string | number
+  loan_installment_total?: string | number
+  partial_adjustment_total?: string | number
   gross_total: string | number
   final_total: string | number
   payment_status: string
+  locked_at?: string | null
   created_by?: number | null
   employee?: Employee
   branch?: Branch
@@ -2835,10 +2857,14 @@ export interface HrmPayrollRecord {
 export interface HrmAllowance {
   id: number
   description: string
-  type: 'allowance' | 'deduction' | string
+  reason?: string | null
+  type: 'allowance' | 'deduction' | 'bonus' | string
   amount: string | number
   amount_type?: 'fixed' | 'percent' | string
+  deduction_kind?: 'quarter_day' | 'half_day' | 'full_day' | 'fixed' | 'percent' | 'behavioral' | string | null
   applicable_date?: string | null
+  period_start?: string | null
+  period_end?: string | null
   employees?: Employee[]
 }
 
@@ -3020,4 +3046,6 @@ export interface HrmSettings {
   grace_before_checkout?: number
   grace_after_checkout?: number
   payroll_ref_no_prefix?: string
+  payroll_cycle_start_day?: number
+  current_period?: { start: string; end: string; cycle_start_day: number }
 }

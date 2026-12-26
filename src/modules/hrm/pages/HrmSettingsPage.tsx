@@ -17,6 +17,7 @@ export function HrmSettingsPage() {
     grace_before_checkout: 15,
     grace_after_checkout: 15,
     payroll_ref_no_prefix: 'PR',
+    payroll_cycle_start_day: 21,
   })
 
   const query = useQuery({
@@ -73,6 +74,22 @@ export function HrmSettingsPage() {
                 />
               </div>
             ))}
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-on-surface-variant">يوم بداية دورة المرتبات (1 إلى 28)</label>
+            <NumericInput
+              type="number"
+              min={1}
+              max={28}
+              value={form.payroll_cycle_start_day ?? 21}
+              onChange={(e) => setForm({ ...form, payroll_cycle_start_day: Number(e.target.value) })}
+              dir="ltr"
+              className={inputClass}
+            />
+            <p className="mt-1 text-xs text-on-surface-variant">
+              الافتراضي 21 (الفترة من يوم 21 بالشهر إلى يوم 20 بالشهر التالي). لا يؤثر على الفترات المدفوعة/المغلقة سابقًا.
+            </p>
           </div>
 
           <div>
