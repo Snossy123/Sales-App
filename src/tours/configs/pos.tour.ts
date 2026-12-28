@@ -12,7 +12,7 @@ export const posTour: TourConfig = {
         ar: 'ابحث عن العميل بالاسم أو رقم الموبايل. إن كان مسجلاً لدى موظف مبيعات سيظهر اسمه ويُقفل مصدر التعاقد على موظف المبيعات.',
         en: 'Search by name or phone. If the customer belongs to a sales rep, their name appears and the contract source locks to sales rep.',
       },
-      placement: 'bottom',
+      placement: 'top',
     },
     {
       id: 'source',
@@ -22,7 +22,7 @@ export const posTour: TourConfig = {
         ar: 'بعد اختيار العميل: إن كان تابعاً لموظف مبيعات يُحدَّد تلقائياً. وإلا اختر فرع أو موزع أو موظف مبيعات.',
         en: 'After selecting the customer: sales-attributed customers auto-fill. Otherwise choose branch, distributor, or sales rep.',
       },
-      placement: 'bottom',
+      placement: 'top',
     },
     {
       id: 'payment',

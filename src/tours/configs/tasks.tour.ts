@@ -68,7 +68,7 @@ export const subscriptionRenewTour: TourConfig = {
         ar: 'ابحث عن العميل بالاسم أو رقم الموبايل (أو اضغط إضافة عميل إن لم يكن مسجلاً).',
         en: 'Search for the customer by name or phone (or add a new customer if missing).',
       },
-      placement: 'bottom',
+      placement: 'top',
       waitForAction: { event: 'click' },
     },
     {
@@ -132,7 +132,7 @@ export const ownershipTransferTour: TourConfig = {
         ar: 'العميل الذي تختاره هنا هو «المالك الجديد» الذي ستنتقل إليه ملكية الجهاز والأقساط المتبقية.',
         en: 'The customer selected here is the new owner receiving the device and remaining installments.',
       },
-      placement: 'bottom',
+      placement: 'top',
       waitForAction: { event: 'click' },
     },
     {
