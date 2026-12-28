@@ -160,6 +160,10 @@ export interface InventoryOverviewRow {
   available: number
   reserved: number
   sold: number
+  in_custody?: number
+  transfer?: number
+  maintenance?: number
+  other?: number
   pending?: number
 }
 

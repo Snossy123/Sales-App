@@ -13,6 +13,7 @@ import { DashboardPage } from '../pages/DashboardPage'
 import { GlobalSearchPage } from '../pages/GlobalSearchPage'
 import { NotificationsPage } from '../pages/NotificationsPage'
 import { InventoryPage } from '../pages/InventoryPage'
+import { InventoryUnitsPage } from '../pages/InventoryUnitsPage'
 import { InventoryAddStockPage } from '../pages/InventoryAddStockPage'
 import { InventoryTransfersPage } from '../pages/InventoryTransfersPage'
 import { InventoryReturnsPage } from '../pages/InventoryReturnsPage'
@@ -244,6 +245,7 @@ export function AppRoutes() {
             <Route path="sections" element={<SectionsPage />} />
             <Route path="gps/management" element={<GpsManagementPage />} />
             <Route path="inventory" element={<InventoryPage />} />
+            <Route path="inventory/units" element={<InventoryUnitsPage />} />
             <Route path="inventory/branch" element={<BranchInventoryPage />} />
             <Route path="inventory/movements" element={<DeviceMovementsPage />} />
             <Route path="inventory/movements/new" element={<DeviceMovementNewPage />} />

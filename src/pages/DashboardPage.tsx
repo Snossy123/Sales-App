@@ -30,6 +30,7 @@ import { formatCalendarYmd } from '../lib/format'
 import { formatMoney } from '../lib/theme'
 import { contractStatusLabel } from '../lib/contractStatus'
 import { confirmCsvExport, dashboardPeriodRange, downloadCsv, logClientAuditEvent } from '../lib/listExport'
+import { buildQueryUrl } from '../lib/multiSelectQuery'
 import { useContextStore } from '../stores/contextStore'
 import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { useAuthStore } from '../stores/authStore'
@@ -176,10 +177,61 @@ export function DashboardPage() {
   const last3Months = query.data?.last_3_months ?? []
   const prev = query.data?.previous_period
   const periodRange = dashboardPeriodRange(period)
-  const invoicesPeriodTo = periodRange
-    ? `/invoices?kind=new_contract&from=${periodRange.from}&to=${periodRange.to}`
-    : '/invoices?kind=new_contract'
-  const reviewPeriodTo = '/invoices/review'
+  const scopeParams = {
+    department: administrationFilter !== '' ? administrationFilter : undefined,
+    branch: branchFilter !== '' ? branchFilter : undefined,
+  }
+  const availableUnitsTo = canAccessRoute('/inventory', user)
+    ? buildQueryUrl('/inventory/units', {
+        ...scopeParams,
+        state: ['central_available', 'sellable'],
+      })
+    : undefined
+  const invoicesPeriodTo = buildQueryUrl('/invoices', {
+    ...scopeParams,
+    kind: ['new_contract'],
+    include_null_kind: true,
+    exclude_cancelled: true,
+    exclude_rejected: true,
+    from: periodRange?.from,
+    to: periodRange?.to,
+  })
+  const salesPeriodTo = buildQueryUrl('/invoices', {
+    ...scopeParams,
+    kind: ['new_contract'],
+    include_null_kind: true,
+    recognized_for_sales: true,
+    from: periodRange?.from,
+    to: periodRange?.to,
+  })
+  const customersTo = buildQueryUrl('/customers', scopeParams)
+  const reviewPeriodTo = buildQueryUrl('/invoices/review', {
+    ...scopeParams,
+    include_branch_or_action: true,
+  })
+  const overdueTo = canAccessInstallments
+    ? buildQueryUrl('/installments', {
+        ...scopeParams,
+        tier: ['overdue'],
+        active_only: true,
+        scope: branchFilter !== '' ? 'branch' : administrationFilter !== '' ? 'department' : 'all',
+      })
+    : undefined
+  const dueSoonTo = canAccessInstallments
+    ? buildQueryUrl('/installments', {
+        ...scopeParams,
+        tier: ['due_soon'],
+        active_only: true,
+        scope: branchFilter !== '' ? 'branch' : administrationFilter !== '' ? 'department' : 'all',
+      })
+    : undefined
+  const outstandingTo = canAccessInstallments
+    ? buildQueryUrl('/installments', {
+        ...scopeParams,
+        balance_mode: 'confirmed',
+        scope: branchFilter !== '' ? 'branch' : administrationFilter !== '' ? 'department' : 'all',
+      })
+    : undefined
 
   const formatChangeTrend = (change: number | null | undefined) => {
     if (change == null) return undefined
@@ -422,13 +474,19 @@ export function DashboardPage() {
               data-tour="dashboard-kpis"
               className="mb-md grid grid-cols-1 gap-md sm:grid-cols-2 lg:grid-cols-4"
             >
-              <KpiCard to="/inventory" label="مخزون GPS المتاح" value={query.data.available_units} icon="gps_fixed" hint="وحدات قابلة للبيع في المخازن الظاهرة لنطاقك" />
               <KpiCard
-                to={invoicesPeriodTo}
+                to={availableUnitsTo}
+                label="مخزون GPS المتاح"
+                value={query.data.available_units}
+                icon="gps_fixed"
+                hint="وحدات قابلة للبيع: مركزي متاح + فروع متاحة ضمن النطاق المختار"
+              />
+              <KpiCard
+                to={salesPeriodTo}
                 label={salesLabelForPeriod(period)}
                 value={query.data.sales_today}
                 icon="payments"
-                hint="عدد تعاقدات الأجهزة الجديدة المؤكدة غير المرفوضة في الفترة، بدون تجديد أو نقل أو رسوم التنقل"
+                hint="تعاقدات أجهزة جديدة مؤكدة غير مرفوضة/ملغاة/مرتجعة في الفترة"
                 trend={formatChangeTrend(prev?.sales_change_percent)}
                 trendUp={(prev?.sales_change_percent ?? 0) >= 0}
               />
@@ -437,11 +495,17 @@ export function DashboardPage() {
                 label={invoicesLabelForPeriod(period)}
                 value={query.data.invoices_today}
                 icon="receipt_long"
-                hint="عدد تعاقدات الأجهزة الجديدة فقط في فترة الفاتورة، والنقر يفتح نفس القائمة"
+                hint="تعاقدات أجهزة جديدة غير مرفوضة/ملغاة في فترة الفاتورة"
                 trend={formatChangeTrend(prev?.invoices_change_percent)}
                 trendUp={(prev?.invoices_change_percent ?? 0) >= 0}
               />
-              <KpiCard to="/customers" label="إجمالي العملاء" value={query.data.customers_count} icon="group" hint="نفس نطاق قائمة العملاء: الشركة أو إدارة المستخدم كاملة" />
+              <KpiCard
+                to={customersTo}
+                label="إجمالي العملاء"
+                value={query.data.customers_count}
+                icon="group"
+                hint="نفس نطاق قائمة العملاء: الشركة أو إدارة/فرع المستخدم"
+              />
             </div>
 
             <SectionTitle>العقود والتحصيل</SectionTitle>
@@ -452,30 +516,30 @@ export function DashboardPage() {
                   label="تعاقدات بانتظار المراجعة"
                   value={query.data.pending_reviews ?? 0}
                   icon="fact_check"
-                  hint="عقود مؤكدة بانتظار المراجعة بلا فلتر فترة؛ النقر يفتح قائمة المراجعة"
+                  hint="عقود مؤكدة بانتظار المراجعة (كل الأنواع) بلا فلتر فترة"
                   trend={(query.data.pending_reviews ?? 0) > 0 ? 'تحتاج مراجعة' : undefined}
                   trendUp={false}
                   alert={(query.data.pending_reviews ?? 0) > 0}
                 />
               )}
               <KpiCard
-                to={canAccessInstallments ? '/installments?tier=overdue' : undefined}
+                to={overdueTo}
                 label="عقود متأخرة"
                 value={query.data.overdue_installments}
                 icon="warning"
-                hint="نفس تصنيف التحصيل: القسط الحالي بعد فترة السماح، مع استبعاد المعلّق والمنقول"
+                hint="نفس تعريف التحصيل: القسط الحالي بعد فترة السماح، مستبعداً المعلّق والمنقول والملغى"
                 trend={query.data.overdue_installments > 0 ? 'يتطلب متابعة' : undefined}
                 trendUp={false}
               />
               <KpiCard
-                to={canAccessInstallments ? '/installments?tier=due_soon' : undefined}
+                to={dueSoonTo}
                 label="مستحقة هذا الأسبوع"
                 value={query.data.due_this_week}
                 icon="event"
                 hint="نفس شريحة مستحق قريباً في التحصيل: القسط الحالي داخل فترة السماح حتى اليوم"
               />
               <KpiCard
-                to={canAccessInstallments ? '/installments' : undefined}
+                to={outstandingTo}
                 label="رصيد مستحق"
                 value={fmtMoney(query.data.outstanding_balance)}
                 icon="account_balance"
@@ -544,14 +608,14 @@ export function DashboardPage() {
               {last3Months.length > 0 && (
                 <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
                   <h3 className="mb-xs text-sm font-bold text-on-surface">آخر 3 أشهر</h3>
-                  <p className="mb-sm text-xs text-on-surface-variant">مبيعات · تعاقدات · تحصيل · نسبة التحصيل</p>
+                  <p className="mb-sm text-xs text-on-surface-variant">مبيعات مؤكدة · عدد المبيعات المؤكدة · تحصيل · نسبة التحصيل</p>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-outline-variant text-xs text-on-surface-variant">
                           <th className="px-xs py-sm text-start font-medium whitespace-nowrap">الشهر</th>
                           <th className="px-xs py-sm text-start font-medium whitespace-nowrap">المبيعات</th>
-                          <th className="px-xs py-sm text-start font-medium whitespace-nowrap">تعاقدات</th>
+                          <th className="px-xs py-sm text-start font-medium whitespace-nowrap">مبيعات مؤكدة</th>
                           <th className="px-xs py-sm text-start font-medium whitespace-nowrap">تحصيل</th>
                           <th className="px-xs py-sm text-center font-medium whitespace-nowrap">نسبة التحصيل</th>
                         </tr>
@@ -641,8 +705,13 @@ export function DashboardPage() {
             </div>
 
             <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
-              <div className="mb-sm flex items-center justify-between">
-                <h3 className="text-sm font-bold text-on-surface">{recentInvoicesTitleForPeriod(period)}</h3>
+              <div className="mb-sm flex flex-wrap items-center justify-between gap-xs">
+                <div>
+                  <h3 className="text-sm font-bold text-on-surface">{recentInvoicesTitleForPeriod(period)}</h3>
+                  <p className="text-[11px] text-on-surface-variant">
+                    كل الأنواع (تشمل التجديد والنقل وغير المؤكدة — بدون المرفوضة والملغاة)
+                  </p>
+                </div>
                 <Link to="/invoices" className="text-xs font-medium text-primary hover:underline">
                   عرض الكل
                 </Link>

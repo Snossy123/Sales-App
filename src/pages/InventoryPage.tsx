@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
 import { api } from '../api/client'
 import type { Department, GpsProduct, InventoryOverviewRow, PaginatedResponse } from '../api/types'
+import { ActiveFilterChips, type FilterChipItem } from '../components/ActiveFilterChips'
 import { AsyncState } from '../components/AsyncState'
 import { ChartCard } from '../components/ChartCard'
 import { CollapsibleSection } from '../components/CollapsibleSection'
@@ -22,7 +23,15 @@ import { DonutChartPanel } from '../components/charts/DonutChartPanel'
 import { StackedBarChartPanel } from '../components/charts/StackedBarChartPanel'
 import { userCanPerform } from '../lib/access'
 import { getUserRole } from '../lib/permissions'
-import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
+import { confirmCsvExport, downloadCsv, logClientAuditEvent } from '../lib/listExport'
+import { formatNumber } from '../lib/format'
+import {
+  buildQueryUrl,
+  parseMultiIntParam,
+  parseMultiParam,
+  serializeMultiParam,
+  setMultiParam,
+} from '../lib/multiSelectQuery'
 import {
   computeInventoryBranchStackData,
   computeInventoryDeptDonutData,
@@ -37,7 +46,7 @@ const PER_PAGE = 10
 export function InventoryPage() {
   const location = useLocation()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const user = useAuthStore((s) => s.user)
   const role = getUserRole(user)
   const isSuperAdmin = role === 'super_admin'
@@ -48,13 +57,18 @@ export function InventoryPage() {
   const canOpenReturn = userCanPerform(user, 'stock.return') || userCanPerform(user, 'stock.return.view')
   const canReturn = userCanPerform(user, 'stock.return')
   const canOpenAddStock = userCanPerform(user, 'inventory.stock.add') || userCanPerform(user, 'inventory.stock.receipts.view')
-  const [deptFilter, setDeptFilter] = useState(() => searchParams.get('department') ?? '')
+  const selectedDeptIds = useMemo(
+    () => parseMultiIntParam(searchParams, 'department', ['administration_id']),
+    [searchParams],
+  )
+  const selectedRowTypes = useMemo(
+    () => parseMultiParam(searchParams, 'row_type'),
+    [searchParams],
+  )
   const [branchSearch, setBranchSearch] = useState('')
-  const [rowTypeFilter, setRowTypeFilter] = useState(() => {
-    const raw = searchParams.get('row_type') ?? ''
-    return raw === 'pending' || raw === 'branch' ? raw : ''
-  })
   const [page, setPage] = useState(1)
+  const deptFilter = serializeMultiParam(selectedDeptIds)
+  const rowTypeFilter = serializeMultiParam(selectedRowTypes)
   const [distributeOpen, setDistributeOpen] = useState(false)
   const [distributeDeptId, setDistributeDeptId] = useState<number | undefined>()
   const [returnOpen, setReturnOpen] = useState(false)
@@ -98,18 +112,69 @@ export function InventoryPage() {
   })
 
   const overviewQuery = useQuery({
-    queryKey: ['inventory', 'overview', deptFilter],
+    queryKey: ['inventory', 'overview', deptFilter, rowTypeFilter],
     queryFn: async () => {
-      const params: Record<string, string | number> = {}
-      if (deptFilter) params['filter[administration_id]'] = Number(deptFilter)
-      return fetchAllPages<InventoryOverviewRow>('/inventory/overview', params, 500)
+      const params: Record<string, string | number> = { per_page: 500 }
+      if (deptFilter) params['filter[administration_id]'] = deptFilter
+      if (rowTypeFilter) params['filter[row_type]'] = rowTypeFilter
+      const { data } = await api.get<{
+        data: InventoryOverviewRow[]
+        meta?: {
+          summary?: {
+            central_available: number
+            sellable: number
+            sold: number
+            in_custody: number
+            transfer: number
+            maintenance: number
+            reserved: number
+            other: number
+            distributed_total: number
+            total_quantity: number
+          }
+        }
+      }>('/inventory/overview', { params })
+      return data
     },
   })
 
+  const serverSummary = overviewQuery.data?.meta?.summary
   const filtered = useMemo(
-    () => filterInventoryRows(overviewQuery.data ?? [], branchSearch, rowTypeFilter),
-    [overviewQuery.data, branchSearch, rowTypeFilter],
+    () => filterInventoryRows(overviewQuery.data?.data ?? [], branchSearch, ''),
+    [overviewQuery.data?.data, branchSearch],
   )
+  const quantityTotal = useMemo(() => {
+    if (!branchSearch.trim() && serverSummary) {
+      return serverSummary.total_quantity
+    }
+    return filtered.reduce((sum, r) => sum + Number(r.quantity ?? 0), 0)
+  }, [branchSearch, serverSummary, filtered])
+
+  const chips = useMemo<FilterChipItem[]>(() => {
+    const list: FilterChipItem[] = []
+    for (const deptId of selectedDeptIds) {
+      const dept = departmentsQuery.data?.find((d) => d.id === deptId)
+      list.push({
+        key: `dept-${deptId}`,
+        label: `إدارة: ${dept?.name_ar || dept?.name || `#${deptId}`}`,
+        onRemove: () => {
+          setSearchParams((p) => setMultiParam(p, 'department', selectedDeptIds.filter((id) => id !== deptId), ['administration_id']), { replace: true })
+          setPage(1)
+        },
+      })
+    }
+    for (const rt of selectedRowTypes) {
+      list.push({
+        key: `rt-${rt}`,
+        label: rt === 'pending' ? 'مركزي معلّق (متاح)' : 'موزّع على الفروع (كل الحالات)',
+        onRemove: () => {
+          setSearchParams((p) => setMultiParam(p, 'row_type', selectedRowTypes.filter((v) => v !== rt)), { replace: true })
+          setPage(1)
+        },
+      })
+    }
+    return list
+  }, [selectedDeptIds, selectedRowTypes, departmentsQuery.data, setSearchParams])
 
   const paginated = useMemo(() => {
     const start = (page - 1) * PER_PAGE
@@ -121,7 +186,7 @@ export function InventoryPage() {
   const stackData = useMemo(() => computeInventoryBranchStackData(filtered), [filtered])
   const donutData = useMemo(() => computeInventoryDeptDonutData(filtered), [filtered])
   const insights = useMemo(() => computeInventoryInsights(filtered), [filtered])
-  const hasFilters = Boolean(deptFilter || branchSearch || rowTypeFilter)
+  const hasFilters = Boolean(selectedDeptIds.length || branchSearch || selectedRowTypes.length)
 
   const analyticsSummary = hasFilters
     ? `${filtered.length} نتيجة`
@@ -180,6 +245,21 @@ export function InventoryPage() {
               </button>
               {canOpenProduct || canOpenDistribute || canOpenReturn || canOpenAddStock ? (
               <>
+              <Link
+                to={buildQueryUrl('/inventory/units', {
+                  department: selectedDeptIds.length > 0 ? selectedDeptIds : undefined,
+                  state:
+                    selectedRowTypes.length === 1 && selectedRowTypes[0] === 'pending'
+                      ? ['central_available']
+                      : selectedRowTypes.length === 1 && selectedRowTypes[0] === 'branch'
+                        ? ['sellable', 'sold', 'custody', 'transfer', 'maintenance', 'other']
+                        : undefined,
+                })}
+                className="flex items-center gap-xs rounded-lg border border-outline-variant px-md py-sm text-sm font-medium text-on-surface hover:bg-surface-container"
+              >
+                <Icon name="qr_code_2" size={18} />
+                عرض الأجهزة بالسيريال
+              </Link>
               {canOpenProduct && (
                 <Link
                   to="/inventory/settings"
@@ -261,7 +341,7 @@ export function InventoryPage() {
         summary={analyticsSummary}
         isLoading={overviewQuery.isLoading}
       >
-        {!overviewQuery.isLoading && overviewQuery.data && (
+        {!overviewQuery.isLoading && overviewQuery.data?.data && (
           <>
             <div className="mb-md grid grid-cols-1 gap-md sm:grid-cols-3">
               <KpiCard label="إجمالي المتاح للبيع" value={kpis.totalAvailable} icon="inventory" />
@@ -299,35 +379,68 @@ export function InventoryPage() {
         search={branchSearch}
         onSearchChange={(v) => { setBranchSearch(v); setPage(1) }}
         searchPlaceholder="بحث بالفرع أو الإدارة..."
-        selects={[
+        multiSelects={[
           {
             id: 'department',
-            label: 'الإدارة',
-            value: deptFilter,
-            onChange: (v) => { setDeptFilter(v); setPage(1) },
-            options: [
-              { value: '', label: 'كل الإدارات' },
-              ...(departmentsQuery.data?.map((d) => ({
+            label: 'الإدارات',
+            values: selectedDeptIds.map(String),
+            onChange: (vals) => {
+              setSearchParams((p) => setMultiParam(p, 'department', vals, ['administration_id']), { replace: true })
+              setPage(1)
+            },
+            emptyLabel: 'كل الإدارات',
+            countNoun: 'إدارات',
+            options:
+              departmentsQuery.data?.map((d) => ({
                 value: String(d.id),
                 label: d.name_ar || d.name,
-              })) ?? []),
-            ],
+              })) ?? [],
           },
           {
             id: 'rowType',
             label: 'نوع الصف',
-            value: rowTypeFilter,
-            onChange: (v) => { setRowTypeFilter(v); setPage(1) },
+            values: selectedRowTypes,
+            onChange: (vals) => {
+              setSearchParams((p) => setMultiParam(p, 'row_type', vals), { replace: true })
+              setPage(1)
+            },
+            emptyLabel: 'الكل (مركزي + فروع)',
+            countNoun: 'أنواع',
             options: [
-              { value: '', label: 'الكل' },
-              { value: 'pending', label: 'معلق' },
-              { value: 'branch', label: 'موزّع على فرع' },
+              { value: 'pending', label: 'مركزي معلّق (متاح)' },
+              { value: 'branch', label: 'موزّع على فرع (كل الحالات)' },
             ],
           },
         ]}
         showClear={hasFilters}
-        onClear={() => { setDeptFilter(''); setBranchSearch(''); setRowTypeFilter(''); setPage(1) }}
+        onClear={() => {
+          setBranchSearch('')
+          setSearchParams(new URLSearchParams(), { replace: true })
+          setPage(1)
+        }}
       />
+
+      {!overviewQuery.isLoading && (
+        <ActiveFilterChips
+          totalLabel="إجمالي الكمية"
+          totalValue={formatNumber(quantityTotal)}
+          secondaryTotal={`عدد الصفوف: ${formatNumber(filtered.length)}${serverSummary ? ` · مركزي متاح ${formatNumber(serverSummary.central_available)} · متاح فروع ${formatNumber(serverSummary.sellable)} · مباع ${formatNumber(serverSummary.sold)} · عهدة ${formatNumber(serverSummary.in_custody)} · نقل/صيانة ${formatNumber(serverSummary.reserved)} · أخرى ${formatNumber(serverSummary.other)}` : ''}`}
+          scopeLabel={
+            selectedDeptIds.length > 0
+              ? selectedDeptIds
+                  .map((id) => departmentsQuery.data?.find((d) => d.id === id)?.name_ar ?? `#${id}`)
+                  .join('، ')
+              : 'كل الإدارات'
+          }
+          definitionLabel="المركزي غير المتاح غير محسوب ضمن الإجمالي"
+          chips={chips}
+          onClearAll={() => {
+            setBranchSearch('')
+            setSearchParams(new URLSearchParams(), { replace: true })
+            setPage(1)
+          }}
+        />
+      )}
 
       <AsyncState
         isLoading={overviewQuery.isLoading || productQuery.isLoading}
@@ -349,16 +462,46 @@ export function InventoryPage() {
               header: 'الفرع',
               render: (row) =>
                 row.row_type === 'administration_pending' ? (
-                  <span className="font-medium text-tertiary">— (معلق)</span>
+                  <span className="font-medium text-tertiary">— (معلق مركزي)</span>
                 ) : (
                   (row.branch_name_ar as string) || '—'
                 ),
             },
             {
               key: 'available',
-              header: 'المتاح للبيع',
+              header: 'متاح للبيع',
               className: 'tabular-nums font-medium',
-              render: (row) => row.available,
+              render: (row) => formatNumber(row.available),
+            },
+            {
+              key: 'sold',
+              header: 'مباع',
+              className: 'tabular-nums',
+              render: (row) => formatNumber(row.sold ?? 0),
+            },
+            {
+              key: 'in_custody',
+              header: 'عهدة',
+              className: 'tabular-nums',
+              render: (row) => formatNumber(row.in_custody ?? 0),
+            },
+            {
+              key: 'reserved',
+              header: 'نقل/صيانة',
+              className: 'tabular-nums',
+              render: (row) => formatNumber(row.reserved ?? 0),
+            },
+            {
+              key: 'other',
+              header: 'أخرى',
+              className: 'tabular-nums',
+              render: (row) => formatNumber(row.other ?? 0),
+            },
+            {
+              key: 'quantity',
+              header: 'الإجمالي',
+              className: 'tabular-nums font-bold text-primary',
+              render: (row) => formatNumber(row.quantity ?? 0),
             },
             {
               key: 'actions',

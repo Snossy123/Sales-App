@@ -85,8 +85,10 @@ export function DepartmentDashboardView({
 
   const dashboard = useMemo(() => {
     if (!administration) return null
+    const canInv = canAccessRoute('/inventory', user)
     return buildDepartmentDashboard(administration, branches, [], {
-      inventory: canAccessRoute('/inventory', user),
+      inventory: canInv,
+      inventoryUnits: canInv,
       invoices: canAccessRoute('/invoices', user),
       branches: canAccessRoute('/branches', user),
       branchInventory: canAccessRoute('/inventory/branch', user),

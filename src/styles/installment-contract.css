@@ -581,7 +581,7 @@
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1.2mm;
+  gap: 1.4mm;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -591,83 +591,83 @@
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 0.9mm;
+  gap: 1mm;
   min-width: 0;
   white-space: nowrap;
 }
 
 .ic-below .ic-srow--money .ic-pill-label {
-  font-size: 9pt;
+  font-size: 10.2pt;
   line-height: 1;
   flex-shrink: 0;
 }
 
 .ic-below .ic-srow--money .ic-pill {
-  min-height: 6.4mm;
-  height: 6.4mm;
-  border-width: 1.6px;
-  padding-inline: 1.8mm;
+  min-height: 7.2mm;
+  height: 7.2mm;
+  border-width: 2px;
+  padding-inline: 2mm;
   box-sizing: border-box;
   line-height: 1;
   white-space: nowrap;
 }
 
 .ic-below .ic-srow--money .ic-pill--date {
-  font-size: 9pt;
+  font-size: 10.2pt;
   min-width: 0;
   width: max-content;
   flex: 0 0 auto;
-  padding-inline: 2mm;
+  padding-inline: 2.2mm;
 }
 
 .ic-below .ic-srow--money .ic-pill--num-sm {
-  font-size: 10pt;
-  min-width: 10.5mm;
+  font-size: 11pt;
+  min-width: 11.5mm;
   width: auto;
   flex: 0 0 auto;
-  padding-inline: 1.8mm;
+  padding-inline: 2mm;
   overflow: visible;
 }
 
 .ic-below .ic-srow--money > .ic-srow-item--tech {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   justify-content: flex-end;
 }
 
 .ic-below .ic-srow--money > .ic-srow-item--tech .ic-pill--sm {
-  font-size: 9pt;
-  flex: 1 1 auto;
-  min-width: 16mm;
+  font-size: 10.2pt;
+  flex: 0 1 auto;
+  min-width: 18mm;
   max-width: 34mm;
-  padding-inline: 2mm;
+  padding-inline: 2.4mm;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 /* When discount pill is also shown (7 items on one line), tighten slightly so all fit cleanly in A4. */
 .ic-below .ic-srow--money-discount {
-  gap: 0.9mm;
+  gap: 1mm;
 }
 
 .ic-below .ic-srow--money-discount .ic-srow-item {
-  gap: 0.7mm;
+  gap: 0.8mm;
 }
 
 .ic-below .ic-srow--money-discount .ic-pill-label {
-  font-size: 8pt;
+  font-size: 8.8pt;
 }
 
 .ic-below .ic-srow--money-discount .ic-pill--date,
 .ic-below .ic-srow--money-discount .ic-pill--sm {
-  font-size: 8pt;
-  padding-inline: 1.4mm;
+  font-size: 8.8pt;
+  padding-inline: 1.6mm;
 }
 
 .ic-below .ic-srow--money-discount .ic-pill--num-sm {
-  font-size: 9pt;
-  min-width: 9mm;
-  padding-inline: 1.3mm;
+  font-size: 9.8pt;
+  min-width: 9.8mm;
+  padding-inline: 1.5mm;
 }
 
 .ic-below .ic-pill--schedule,

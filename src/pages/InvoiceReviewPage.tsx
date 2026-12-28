@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { SalesInvoice } from '../api/types'
+import { ActiveFilterChips, type FilterChipItem } from '../components/ActiveFilterChips'
 import { AsyncState } from '../components/AsyncState'
 import { ContractProblemWizard } from '../components/contracts/ContractProblemWizard'
 import { ConvertCashToInstallmentModal } from '../components/contracts/ConvertCashToInstallmentModal'
@@ -21,28 +22,50 @@ import { SalesPageShell } from '../components/SalesPageShell'
 import type { ContractProblemCaseType } from '../lib/contractCases'
 import { getUserDataScope, mergeInvoiceReviewListParams } from '../lib/dataScope'
 import { CONTRACT_KINDS, REVIEW_CONTRACT_KIND_OPTIONS } from '../lib/contractKinds'
+import { formatNumber } from '../lib/format'
+import {
+  parseMultiIntParam,
+  parseMultiParam,
+  serializeMultiParam,
+  setMultiParam,
+} from '../lib/multiSelectQuery'
 import { useAuthStore } from '../stores/authStore'
 import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
 import { invoiceContractSummary } from '../lib/contractFields'
 
 export function InvoiceReviewPage() {
   const branchOptions = useBranchFilterOptions()
-  const [branchFilter, setBranchFilter] = useState('')
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const [problemInvoice, setProblemInvoice] = useState<SalesInvoice | null>(null)
   const [problemCaseType, setProblemCaseType] = useState<ContractProblemCaseType | null>(null)
   const [convertInvoice, setConvertInvoice] = useState<SalesInvoice | null>(null)
   const listScopeKey = getUserDataScope(user)
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [invoiceSearch, setInvoiceSearch] = useState('')
   const [dateFrom, setDateFrom] = useState(searchParams.get('from') ?? '')
   const [dateTo, setDateTo] = useState(searchParams.get('to') ?? '')
 
-  const [contractKindFilter, setContractKindFilter] = useState('')
+  const selectedBranches = useMemo(
+    () => parseMultiParam(searchParams, 'branch', ['action_branch_id']),
+    [searchParams],
+  )
+  const selectedDeptIds = useMemo(
+    () => parseMultiIntParam(searchParams, 'department', ['administration_id']),
+    [searchParams],
+  )
+  const selectedKinds = useMemo(
+    () => parseMultiParam(searchParams, 'kind', ['contract_kind']),
+    [searchParams],
+  )
+  const includeBranchOrAction = searchParams.get('include_branch_or_action') === '1'
+
+  const branchFilter = serializeMultiParam(selectedBranches)
+  const deptFilter = serializeMultiParam(selectedDeptIds)
+  const contractKindFilter = serializeMultiParam(selectedKinds)
 
   const query = useQuery({
-    queryKey: ['sales-invoices', 'review', listScopeKey, dateFrom, dateTo, contractKindFilter, branchFilter, invoiceSearch],
+    queryKey: ['sales-invoices', 'review', listScopeKey, dateFrom, dateTo, contractKindFilter, branchFilter, deptFilter, includeBranchOrAction, invoiceSearch],
     queryFn: async () => {
       const params = mergeInvoiceReviewListParams(user, {
         per_page: 100,
@@ -53,29 +76,58 @@ export function InvoiceReviewPage() {
       })
       if (invoiceSearch.trim()) params['filter[search]'] = invoiceSearch.trim()
       if (branchFilter) params['filter[action_branch_id]'] = branchFilter
+      if (deptFilter) params['filter[administration_id]'] = deptFilter
+      if (includeBranchOrAction) params['filter[include_branch_or_action]'] = '1'
       if (contractKindFilter) {
         params['filter[contract_kind]'] = contractKindFilter
       }
-      const { data } = await api.get<{ data: SalesInvoice[] }>('/sales-invoices', { params })
-      return data.data
+      const { data } = await api.get<{
+        data: SalesInvoice[]
+        total?: number
+        summary?: { filtered_total: number; total_amount: number }
+      }>('/sales-invoices', { params })
+      return data
     },
     enabled: Boolean(user),
   })
 
   const filteredRows = useMemo(
-    () => sortContractsByDateTime(filterContractListRows(query.data ?? [], invoiceSearch)),
-    [query.data, invoiceSearch],
+    () => sortContractsByDateTime(filterContractListRows(query.data?.data ?? [], invoiceSearch)),
+    [query.data?.data, invoiceSearch],
   )
+  const serverTotal = query.data?.summary?.filtered_total ?? query.data?.total ?? filteredRows.length
 
-  const hasFilters = Boolean(invoiceSearch || dateFrom || dateTo || contractKindFilter || branchFilter)
+  const hasFilters = Boolean(invoiceSearch || dateFrom || dateTo || selectedKinds.length || selectedBranches.length || selectedDeptIds.length)
 
   const clearFilters = () => {
     setInvoiceSearch('')
     setDateFrom('')
     setDateTo('')
-    setContractKindFilter('')
-    setBranchFilter('')
+    setSearchParams(new URLSearchParams(), { replace: true })
   }
+
+  const chips = useMemo<FilterChipItem[]>(() => {
+    const items: FilterChipItem[] = []
+    for (const k of selectedKinds) {
+      const opt = REVIEW_CONTRACT_KIND_OPTIONS.find((o) => o.value === k)
+      items.push({
+        key: `kind-${k}`,
+        label: `النوع: ${opt?.label ?? k}`,
+        onRemove: () =>
+          setSearchParams((p) => setMultiParam(p, 'kind', selectedKinds.filter((v) => v !== k), ['contract_kind']), { replace: true }),
+      })
+    }
+    for (const b of selectedBranches) {
+      const opt = branchOptions.find((o) => o.value === b)
+      items.push({
+        key: `branch-${b}`,
+        label: `فرع: ${opt?.label ?? b}`,
+        onRemove: () =>
+          setSearchParams((p) => setMultiParam(p, 'branch', selectedBranches.filter((v) => v !== b), ['action_branch_id']), { replace: true }),
+      })
+    }
+    return items
+  }, [selectedKinds, selectedBranches, branchOptions, setSearchParams])
 
   const columns = useMemo(
     () =>
@@ -112,6 +164,8 @@ export function InvoiceReviewPage() {
             })
             if (invoiceSearch.trim()) params['filter[search]'] = invoiceSearch.trim()
             if (branchFilter) params['filter[action_branch_id]'] = branchFilter
+            if (deptFilter) params['filter[administration_id]'] = deptFilter
+            if (includeBranchOrAction) params['filter[include_branch_or_action]'] = '1'
             if (contractKindFilter) params['filter[contract_kind]'] = contractKindFilter
             if (!confirmCsvExport('قائمة مراجعة العقود')) return
             const rows = await fetchAllPages<SalesInvoice>('/sales-invoices', params)
@@ -143,14 +197,26 @@ export function InvoiceReviewPage() {
           onDateToChange={setDateTo}
           dateFromLabel="من تاريخ التعاقد"
           dateToLabel="إلى تاريخ التعاقد"
-          selects={[
-            { id: 'action-branch', label: 'فرع تنفيذ البيع', value: branchFilter, options: branchOptions, onChange: setBranchFilter },
+          multiSelects={[
+            {
+              id: 'action-branch',
+              label: 'فروع تنفيذ البيع',
+              values: selectedBranches,
+              options: branchOptions.filter((o) => o.value),
+              emptyLabel: 'كل الفروع',
+              countNoun: 'فروع',
+              onChange: (vals) =>
+                setSearchParams((p) => setMultiParam(p, 'branch', vals, ['action_branch_id']), { replace: true }),
+            },
             {
               id: 'contract-kind',
-              label: 'نوع الخدمة',
-              value: contractKindFilter,
-              options: REVIEW_CONTRACT_KIND_OPTIONS,
-              onChange: setContractKindFilter,
+              label: 'أنواع الخدمة',
+              values: selectedKinds,
+              options: REVIEW_CONTRACT_KIND_OPTIONS.filter((o) => o.value),
+              emptyLabel: 'كل أنواع الخدمة',
+              countNoun: 'أنواع',
+              onChange: (vals) =>
+                setSearchParams((p) => setMultiParam(p, 'kind', vals, ['contract_kind']), { replace: true }),
             },
           ]}
           showClear={hasFilters}
@@ -158,6 +224,16 @@ export function InvoiceReviewPage() {
         />
       }
     >
+      {!query.isLoading && (
+        <ActiveFilterChips
+          totalLabel="إجمالي تعاقدات بانتظار المراجعة"
+          totalValue={formatNumber(serverTotal)}
+          scopeLabel={selectedBranches.length > 0 ? selectedBranches.map((b) => branchOptions.find((o) => o.value === b)?.label ?? b).join('، ') : 'كل الفروع ضمن نطاقك'}
+          definitionLabel="عقود مؤكدة بانتظار المراجعة"
+          chips={chips}
+          onClearAll={clearFilters}
+        />
+      )}
       <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface-container-lowest">
         <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
           <DataTable<SalesInvoice & Record<string, unknown>>

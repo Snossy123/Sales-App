@@ -1,5 +1,6 @@
 import type { Administration, Branch, Department, InventoryOverviewRow } from '../api/types'
 import { formatNumber } from './format'
+import { buildQueryUrl } from './multiSelectQuery'
 
 export interface DepartmentKpi {
   label: string
@@ -41,6 +42,15 @@ export interface DepartmentDashboardData {
   totalDevices: number
 }
 
+export interface DepartmentDashboardLinkResolver {
+  inventory?: boolean
+  inventoryUnits?: boolean
+  invoices?: boolean
+  branches?: boolean
+  branchInventory?: boolean
+  movements?: boolean
+}
+
 function formatCount(value: number): string {
   return formatNumber(value)
 }
@@ -50,13 +60,24 @@ function formatPct(part: number, total: number): string {
   return `${formatNumber(Math.round((part / total) * 100))}%`
 }
 
-export interface DepartmentDashboardLinkResolver {
-  inventory?: boolean
-  invoices?: boolean
-  branches?: boolean
-  branchInventory?: boolean
-  movements?: boolean
-}
+export const ALL_BRD_STATES = [
+  'central_available',
+  'sellable',
+  'sold',
+  'custody',
+  'transfer',
+  'maintenance',
+  'other',
+] as const
+
+export const DISTRIBUTED_BRD_STATES = [
+  'sellable',
+  'sold',
+  'custody',
+  'transfer',
+  'maintenance',
+  'other',
+] as const
 
 export function buildDepartmentDashboard(
   dept: Department | Administration,
@@ -89,8 +110,8 @@ export function buildDepartmentDashboard(
   const activeBranchCount = branches.filter((b) => b.is_active !== false).length
   const branchSummaryText =
     activeBranchCount === branches.length
-      ? `${formatCount(branches.length)} فرع`
-      : `${formatCount(activeBranchCount)} فرع نشط من ${formatCount(branches.length)}`
+      ? `${formatCount(branches.length)} فرع · المركزي غير المتاح غير محسوب`
+      : `${formatCount(activeBranchCount)} فرع نشط من ${formatCount(branches.length)} · المركزي غير المتاح غير محسوب`
 
   const pendingRateText = formatPct(pending, totalStock)
   const distributionRateText = formatPct(distributed, totalStock)
@@ -98,43 +119,64 @@ export function buildDepartmentDashboard(
 
   const adminId = dept.id
   const canInv = allowedLinks?.inventory ?? false
-  const canInvoices = allowedLinks?.invoices ?? false
+  const canUnits = allowedLinks?.inventoryUnits ?? canInv
   const canBranches = allowedLinks?.branches ?? false
-  const canBranchInv = allowedLinks?.branchInventory ?? false
-  const canMovements = allowedLinks?.movements ?? false
 
   const kpis: DepartmentKpi[] = [
     {
-      label: 'إجمالي مخزون GPS',
+      label: 'إجمالي GPS (مركزي متاح + فروع)',
       value: formatCount(totalStock),
       trendIcon: 'inventory',
       trendText: branchSummaryText,
       trendColor: 'text-primary',
-      to: canInv ? `/inventory?department=${adminId}` : canBranches ? `/branches?department=${adminId}` : undefined,
+      to: canUnits
+        ? buildQueryUrl('/inventory/units', { department: adminId, state: [...ALL_BRD_STATES] })
+        : canInv
+          ? buildQueryUrl('/inventory', { department: adminId })
+          : canBranches
+            ? buildQueryUrl('/branches', { department: adminId })
+            : undefined,
     },
     {
-      label: 'مخزون معلّق (مركزي)',
+      label: 'مخزون معلّق (مركزي متاح)',
       value: formatCount(pending),
       trendIcon: 'pending_actions',
       trendText: pending > 0 ? `${pendingRateText} من الإجمالي · بانتظار التوزيع` : 'لا يوجد مخزون معلّق',
       trendColor: pending > 0 ? 'text-[#FF9800]' : 'text-on-surface-variant',
-      to: canInv ? `/inventory?department=${adminId}&row_type=pending` : undefined,
+      to: canInv
+        ? buildQueryUrl('/inventory', { department: adminId, row_type: 'pending' })
+        : canUnits
+          ? buildQueryUrl('/inventory/units', { department: adminId, state: ['central_available'] })
+          : undefined,
     },
     {
       label: 'موزّع على الفروع',
       value: formatCount(distributed),
       trendIcon: 'local_shipping',
-      trendText: totalStock > 0 ? `${distributionRateText} من الإجمالي` : 'لا يوجد مخزون',
+      trendText: totalStock > 0 ? `${distributionRateText} من الإجمالي · كل حالات الفروع` : 'لا يوجد مخزون',
       trendColor: 'text-on-surface-variant',
-      to: canInv ? `/inventory?department=${adminId}&row_type=branch` : canBranches ? `/branches?department=${adminId}` : undefined,
+      to: canUnits
+        ? buildQueryUrl('/inventory/units', { department: adminId, state: [...DISTRIBUTED_BRD_STATES] })
+        : canInv
+          ? buildQueryUrl('/inventory', { department: adminId, row_type: 'branch' })
+          : undefined,
     },
     {
       label: 'معدل البيع والربط',
       value: sellThroughRateText,
       trendIcon: soldTotal > 0 ? 'trending_up' : 'sell',
-      trendText: distributed > 0 ? 'نسبة المباع من الموزّع' : 'لا توجد مبيعات بعد',
+      trendText:
+        distributed > 0
+          ? `${formatCount(soldTotal)} ÷ ${formatCount(distributed)} موزّع`
+          : 'لا توجد مبيعات بعد',
       trendColor: soldTotal > 0 ? 'text-[#34A853]' : 'text-on-surface-variant',
-      to: canInvoices ? '/invoices?kind=new_contract' : canInv ? `/inventory?department=${adminId}&row_type=branch` : undefined,
+      to: canUnits
+        ? buildQueryUrl('/inventory/units', {
+            department: adminId,
+            state: ['sold'],
+            metric: 'sell_through',
+          })
+        : undefined,
     },
   ]
 
@@ -149,7 +191,9 @@ export function buildDepartmentDashboard(
       valueColor: 'text-[#0D47A1]',
       icon: 'storefront',
       iconColor: 'text-[#1976D2]',
-      to: canInv ? `/inventory?department=${adminId}&row_type=branch` : canBranchInv ? '/inventory/branch' : undefined,
+      to: canUnits
+        ? buildQueryUrl('/inventory/units', { department: adminId, state: ['sellable'] })
+        : undefined,
     },
     {
       label: 'تم البيع والربط',
@@ -161,19 +205,23 @@ export function buildDepartmentDashboard(
       valueColor: 'text-[#155724]',
       icon: 'check_circle',
       iconColor: 'text-[#34A853]',
-      to: canInvoices ? '/invoices?kind=new_contract' : undefined,
+      to: canUnits
+        ? buildQueryUrl('/inventory/units', { department: adminId, state: ['sold'] })
+        : undefined,
     },
     {
       label: 'في العهدة',
       value: formatCount(inCustody),
-      subtitle: 'موظفين / عملاء / تشغيل',
+      subtitle: `${formatPct(inCustody, distributed)} من الموزّع · موظفين / عملاء / تشغيل`,
       bg: 'bg-[#FFF4E5]',
       border: 'border-[#FF980020]',
       labelColor: 'text-[#FF9800]',
       valueColor: 'text-[#663C00]',
       icon: 'assignment_ind',
       iconColor: 'text-[#FF9800]',
-      to: canBranchInv ? '/inventory/branch' : undefined,
+      to: canUnits
+        ? buildQueryUrl('/inventory/units', { department: adminId, state: ['custody'] })
+        : undefined,
     },
     {
       label: 'قيد النقل / الصيانة',
@@ -185,7 +233,9 @@ export function buildDepartmentDashboard(
       valueColor: 'text-[#5F1919]',
       icon: 'build',
       iconColor: 'text-[#D32F2F]',
-      to: canMovements ? '/inventory/movements' : canBranchInv ? '/inventory/branch' : undefined,
+      to: canUnits
+        ? buildQueryUrl('/inventory/units', { department: adminId, state: ['transfer', 'maintenance'] })
+        : undefined,
     },
   ]
 
@@ -193,14 +243,16 @@ export function buildDepartmentDashboard(
     healthCards.push({
       label: 'حالات أخرى',
       value: formatCount(otherCount),
-      subtitle: 'مرتجع / مستبدل / غيرها',
+      subtitle: `${formatPct(otherCount, distributed)} من الموزّع · مرتجع / مستبدل / غيرها`,
       bg: 'bg-surface-container',
       border: 'border-outline-variant',
       labelColor: 'text-on-surface-variant',
       valueColor: 'text-on-surface',
       icon: 'inventory_2',
       iconColor: 'text-on-surface-variant',
-      to: canBranchInv ? '/inventory/branch' : canInv ? `/inventory?department=${adminId}` : undefined,
+      to: canUnits
+        ? buildQueryUrl('/inventory/units', { department: adminId, state: ['other'] })
+        : undefined,
     })
   }
 

@@ -8,6 +8,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useInstallmentPages } from '../lib/installmentPages'
 import { api, getErrorMessage } from '../api/client'
 import type { AdminUser, Branch, CollectionPaymentAccount, CollectorOption, Employee, PaginatedResponse } from '../api/types'
+import { ActiveFilterChips, type FilterChipItem } from '../components/ActiveFilterChips'
 import { AsyncState } from '../components/AsyncState'
 import { CollectionFollowUpSidebar } from '../components/installments/CollectionFollowUpSidebar'
 import { InstallmentCollectionGroupedList } from '../components/installments/InstallmentCollectionGroupedList'
@@ -48,6 +49,8 @@ import {
   saveInstallmentCollectionFocus,
 } from '../lib/installmentCollectionFocus'
 import { confirmCsvExport, downloadCsv, fetchAllPages, logClientAuditEvent } from '../lib/listExport'
+import { formatAccountingMoney, formatNumber } from '../lib/format'
+import { parseMultiIntParam, parseMultiParam, serializeMultiParam } from '../lib/multiSelectQuery'
 
 type InstallmentRow = InstallmentCollectionRow & Record<string, unknown>
 
@@ -292,7 +295,21 @@ function BranchInstallmentCard({
 
 export function InstallmentCollectionPage() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlScope = searchParams.get('scope') ?? ''
+  const urlActiveOnly = searchParams.get('active_only') === '1'
+  const urlBalanceMode = searchParams.get('balance_mode') ?? ''
+  const urlDeptIds = useMemo(
+    () => parseMultiIntParam(searchParams, 'department', ['administration_id']),
+    [searchParams],
+  )
+  const urlBranchIds = useMemo(
+    () => parseMultiIntParam(searchParams, 'branch', ['branch_id', 'action_branch_id']),
+    [searchParams],
+  )
+  const urlTiers = useMemo(() => parseMultiParam(searchParams, 'tier'), [searchParams])
+  const isDeepLinkAllBranches =
+    urlScope === 'all' || urlScope === 'department' || urlDeptIds.length > 0 || urlBranchIds.length > 1 || urlBalanceMode === 'confirmed'
   const queryClient = useQueryClient()
   const authBranchId = useAuthStore((s) => s.branchId)
   const userId = useAuthStore((s) => s.user?.id ?? null)
@@ -300,9 +317,11 @@ export function InstallmentCollectionPage() {
   const canAssignCollectors = userHasPermission(user, 'installments.assign')
   const canChooseCollector = userCanPerform(user, 'installments.assign')
   const [collectionFocus] = useState(() => readInstallmentCollectionFocus())
-  const [selectedBranchId, setSelectedBranchId] = useState<number | null>(
-    () => collectionFocus?.selectedBranchId ?? null,
-  )
+  const [selectedBranchId, setSelectedBranchId] = useState<number | null>(() => {
+    if (isDeepLinkAllBranches) return null
+    if (urlBranchIds.length === 1) return urlBranchIds[0]
+    return collectionFocus?.selectedBranchId ?? null
+  })
   const [selected, setSelected] = useState<InstallmentRow | null>(null)
   const [amount, setAmount] = useState(0)
   const [paymentMethod, setPaymentMethod] = useState('cash')
@@ -537,6 +556,29 @@ export function InstallmentCollectionPage() {
     },
   })
 
+  const deepLinkSummaryQuery = useInstallmentPages(
+    {
+      paginate_by: 'contract',
+      'filter[action_branch_id]':
+        urlBranchIds.length > 0 ? serializeMultiParam(urlBranchIds) : undefined,
+      'filter[administration_id]':
+        urlBranchIds.length === 0 && urlDeptIds.length > 0 ? serializeMultiParam(urlDeptIds) : undefined,
+      'filter[contract_tier]':
+        urlTiers.length > 0
+          ? serializeMultiParam(urlTiers)
+          : contractTierFilter !== 'all' &&
+              contractTierFilter !== 'open_reconciliation' &&
+              contractTierFilter !== 'suspended'
+            ? contractTierFilter
+            : undefined,
+      'filter[active_only]': urlActiveOnly ? 1 : undefined,
+      balance_mode: urlBalanceMode === 'confirmed' ? 'confirmed' : undefined,
+    },
+    isDeepLinkAllBranches,
+  )
+
+  const deepLinkSummary = deepLinkSummaryQuery.data?.pages?.[0]?.summary
+
   const installmentsQuery = useInstallmentPages(
     {
       paginate_by: 'contract',
@@ -551,6 +593,8 @@ export function InstallmentCollectionPage() {
         'filter[collection_status]': collectionStatusFilter || undefined,
         'filter[collector_user_id]': collectorParam,
         'filter[search]': debouncedCustomerSearch || undefined,
+        'filter[active_only]': urlActiveOnly ? 1 : undefined,
+        balance_mode: urlBalanceMode === 'confirmed' ? 'confirmed' : undefined,
         'filter[contract_tier]':
           contractTierFilter !== 'all' && contractTierFilter !== 'open_reconciliation' && contractTierFilter !== 'suspended'
             ? contractTierFilter
@@ -610,6 +654,7 @@ export function InstallmentCollectionPage() {
 
   useEffect(() => {
     if (selectedBranchId != null) return
+    if (isDeepLinkAllBranches) return
     if (authBranchId) {
       if (!branchesQuery.data || branchesQuery.data.some((b) => b.id === authBranchId)) {
         setSelectedBranchId(authBranchId)
@@ -619,7 +664,7 @@ export function InstallmentCollectionPage() {
     if (branchStats.length === 1) {
       setSelectedBranchId(branchStats[0].branch.id)
     }
-  }, [authBranchId, branchStats, branchesQuery.data, selectedBranchId])
+  }, [authBranchId, branchStats, branchesQuery.data, selectedBranchId, isDeepLinkAllBranches])
 
   const resetInstallmentProcedure = () => {
     collectMutation.reset()
@@ -1237,6 +1282,62 @@ export function InstallmentCollectionPage() {
         isError={branchesQuery.isError || branchCountsQuery.isError}
         error={branchesQuery.error ?? branchCountsQuery.error}
       >
+        {(isDeepLinkAllBranches || urlActiveOnly || urlBalanceMode === 'confirmed') && (() => {
+          const activeSummary = selectedBranchId
+            ? installmentsQuery.data?.pages?.[0]?.summary
+            : deepLinkSummary
+          const tierLabels: Record<string, string> = {
+            overdue: 'عقود متأخرة',
+            due_soon: 'مستحقة هذا الأسبوع (فترة السماح)',
+            upcoming: 'قادمة',
+          }
+          const chips: FilterChipItem[] = []
+          for (const t of urlTiers) {
+            chips.push({ key: `tier-${t}`, label: `الشريحة: ${tierLabels[t] ?? t}` })
+          }
+          if (urlActiveOnly) {
+            chips.push({ key: 'active_only', label: 'نشطة فقط (مستبعداً المعلّق والمنقول والملغى)' })
+          }
+          if (urlBalanceMode === 'confirmed') {
+            chips.push({ key: 'confirmed', label: 'رصيد مستحق مؤكد (بدون حساب النقل مرتين)' })
+          }
+          const scopeLabel =
+            urlBranchIds.length > 0
+              ? `فروع محددة (${urlBranchIds.length})`
+              : urlDeptIds.length > 0
+                ? `إدارة محددة (${urlDeptIds.length})`
+                : 'كل الفروع ضمن نطاقك'
+          const totalLabel =
+            urlBalanceMode === 'confirmed'
+              ? 'إجمالي الرصيد المستحق المؤكد'
+              : urlTiers.includes('overdue')
+                ? 'إجمالي العقود المتأخرة'
+                : urlTiers.includes('due_soon')
+                  ? 'إجمالي العقود المستحقة'
+                  : 'إجمالي العقود المفلترة'
+          const totalValue = activeSummary
+            ? urlBalanceMode === 'confirmed'
+              ? formatAccountingMoney(activeSummary.remaining_balance_total)
+              : formatNumber(activeSummary.contracts_count)
+            : '—'
+          return (
+            <ActiveFilterChips
+              totalLabel={totalLabel}
+              totalValue={totalValue}
+              secondaryTotal={
+                activeSummary && urlBalanceMode !== 'confirmed'
+                  ? `متبقي الأقساط: ${formatAccountingMoney(activeSummary.remaining_balance_total)}`
+                  : activeSummary
+                    ? `${formatNumber(activeSummary.contracts_count)} عقد مفتوح`
+                    : undefined
+              }
+              scopeLabel={scopeLabel}
+              definitionLabel="اختر فرعاً من الكروت بالأسفل لبدء التحصيل"
+              chips={chips}
+              onClearAll={() => setSearchParams(new URLSearchParams(), { replace: true })}
+            />
+          )
+        })()}
         {showChrome && (branchStats.length === 0 ? (
           <p className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md text-center text-on-surface-variant">
             لا توجد أقساط مستحقة على أي فرع

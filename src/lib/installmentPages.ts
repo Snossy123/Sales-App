@@ -9,6 +9,13 @@ export type InstallmentPagePayload = {
   meta?: { current_page: number; last_page: number }
   current_page?: number
   last_page?: number
+  summary?: {
+    contracts_count: number
+    items_count: number
+    remaining_balance_total: number
+    items_remaining_total?: number
+    confirmed_outstanding_balance?: number | null
+  }
 }
 
 export function installmentNextPage(lastPage: InstallmentPagePayload): number | undefined {
