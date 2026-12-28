@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom'
 import type { ContractKind } from '../../lib/contractKinds'
 import { Modal } from '../Modal'
 
@@ -72,14 +72,15 @@ export function PosContractTypeTabs({
             )
           }
           return (
-            <NavLink
+            <Link
               key={tab.kind}
               to={tab.to}
               data-tour={tab.dataTour}
-              className={() => tabClass(isActive)}
+              aria-current={isActive ? 'page' : undefined}
+              className={tabClass(isActive)}
             >
               {tab.label}
-            </NavLink>
+            </Link>
           )
         })}
         <NavLink
