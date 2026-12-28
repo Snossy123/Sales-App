@@ -1,4 +1,9 @@
 declare module 'shepherd.js' {
+  export interface Step {
+    id?: string
+    getElement(): HTMLElement | null | undefined
+  }
+
   export interface StepButton {
     text?: string
     classes?: string
@@ -13,16 +18,21 @@ declare module 'shepherd.js' {
     buttons?: StepButton[]
     beforeShowPromise?: () => Promise<void>
     classes?: string
+    cancelIcon?: { enabled?: boolean; label?: string }
+    when?: Record<string, () => void>
   }
 
   export interface TourOptions {
     useModalOverlay?: boolean
+    exitOnEsc?: boolean
+    keyboardNavigation?: boolean
     defaultStepOptions?: Record<string, unknown>
   }
 
   export class Tour {
     constructor(options?: TourOptions)
     addStep(options: StepOptions): void
+    getCurrentStep(): Step | null | undefined
     start(): void
     next(): void
     back(): void

@@ -6,7 +6,7 @@ import { recordHelpAnalyticsEvent } from '../help/intentAnalytics'
 import { canAccessIntent, getIntentByTourId } from '../help/intentRegistry'
 import { getTourLabels, resolveTourLocale } from '../tours/labels'
 import { getTourConfig } from '../tours/registry'
-import { evaluateStepValidation, resolveTourSteps } from '../tours/resolveSteps'
+import { evaluateStepValidation, resolveTourSteps, type ResolvedTourStep } from '../tours/resolveSteps'
 import type { TourId, TourLocale } from '../tours/types'
 import { waitForElement } from '../tours/waitForElement'
 import { useAuthStore } from '../stores/authStore'
@@ -88,7 +88,7 @@ async function buildShepherdTour(
   const linkedIntent = getIntentByTourId(tourId)
   const resolvedSteps = resolveTourSteps(config.steps, user, locale)
 
-  const stepsWithElements = []
+  const stepsWithElements: ResolvedTourStep[] = []
   for (const step of resolvedSteps) {
     const timeout = step.waitTimeoutMs ?? (step.optional ? 600 : 1200)
     const el = await waitForElement(step.target, timeout)
