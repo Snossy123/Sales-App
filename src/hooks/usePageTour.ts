@@ -380,7 +380,6 @@ export function useTourDeepLink() {
 
     const navKey = `${location.key}:${location.pathname}:${rawTourId}`
     if (handledDeepLinks.has(navKey)) return
-    handledDeepLinks.add(navKey)
 
     const stripTourParam = () => {
       const next = new URLSearchParams(searchParams)
@@ -389,8 +388,10 @@ export function useTourDeepLink() {
     }
 
     const timer = window.setTimeout(() => {
-      // Explicit deep link (?tour=...) starts once even if previously completed/dismissed,
-      // then removes ?tour= so refreshing the page will NOT replay it.
+      if (handledDeepLinks.has(navKey)) return
+      // Mark handled only when the timer actually fires so React StrictMode's
+      // dev mount/unmount cycle never swallows a real ?tour= deep link.
+      handledDeepLinks.add(navKey)
       lastDeepLinkStartedAt = Date.now()
       void startTour(config.id, { force: true, source: 'deep_link' }).finally(() => {
         stripTourParam()
