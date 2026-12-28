@@ -22,6 +22,7 @@ export type StartTourOptions = {
 let activeTour: Tour | null = null
 let activeTourCleanup: (() => void) | null = null
 const handledDeepLinks = new Set<string>()
+let lastDeepLinkStartedAt = 0
 
 function cleanupActiveListeners() {
   if (activeTourCleanup) {
@@ -390,6 +391,7 @@ export function useTourDeepLink() {
     const timer = window.setTimeout(() => {
       // Explicit deep link (?tour=...) starts once even if previously completed/dismissed,
       // then removes ?tour= so refreshing the page will NOT replay it.
+      lastDeepLinkStartedAt = Date.now()
       void startTour(config.id, { force: true, source: 'deep_link' }).finally(() => {
         stripTourParam()
       })
@@ -414,15 +416,26 @@ export function usePageTour(tourId: TourId) {
   const isDismissed = useTourStore((s) => s.isDismissed(tourId))
   const [searchParams] = useSearchParams()
   const autoStartedRef = useRef(false)
+  const hadTourParamRef = useRef(Boolean(searchParams.get('tour')))
   const { startTour } = useTourRunner()
 
   useEffect(() => {
-    // Let explicit ?tour=<id> deep-link handler own startup without colliding.
-    if (searchParams.get('tour')) return
+    if (searchParams.get('tour')) {
+      hadTourParamRef.current = true
+      return
+    }
+    // Never let a fallback page tour hijack an explicit ?tour=<id> deep-link tour
+    // after ?tour= is stripped from the URL.
+    if (hadTourParamRef.current || activeTour?.isActive() || Date.now() - lastDeepLinkStartedAt < 4000) {
+      return
+    }
     if (!user || isCompleted || isDismissed || autoStartedRef.current) return
 
     autoStartedRef.current = true
     const timer = window.setTimeout(() => {
+      if (hadTourParamRef.current || activeTour?.isActive() || Date.now() - lastDeepLinkStartedAt < 4000) {
+        return
+      }
       void startTour(tourId, { source: 'button' })
     }, 600)
 
@@ -439,4 +452,5 @@ export function usePageTour(tourId: TourId) {
 
 export function clearHandledDeepLinksForTests() {
   handledDeepLinks.clear()
+  lastDeepLinkStartedAt = 0
 }

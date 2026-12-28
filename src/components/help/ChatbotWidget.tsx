@@ -572,6 +572,8 @@ export function ChatbotWidget({ placement = 'header' }: ChatbotWidgetProps) {
             <div className="flex items-center gap-sm rounded-xl border border-outline-variant bg-surface-container-low px-sm py-1 focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15">
               <input
                 ref={inputRef}
+                id="chatbot-question-input"
+                name="chatbot-question"
                 data-testid="chatbot-input"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
