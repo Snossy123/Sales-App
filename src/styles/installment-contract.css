@@ -1,4 +1,5 @@
 @import './contract-print-chrome.css';
+
 .installment-contract-page {
   min-height: 100vh;
   background: #e8e8e8;
@@ -84,6 +85,7 @@
   min-height: calc(297mm - 7mm);
   box-sizing: border-box;
 }
+
 .ic-frame-border {
   position: absolute;
   inset: 0;
@@ -94,7 +96,8 @@
   object-fit: fill;
   user-select: none;
 }
-.ic-frame > :not(.ic-frame-border) {
+
+.ic-frame> :not(.ic-frame-border) {
   position: relative;
   z-index: 1;
 }
@@ -112,6 +115,7 @@
      contract terms below retain enough room on the A4 page. */
   flex: 0 0 auto;
 }
+
 .ic-main::before {
   content: '';
   position: absolute;
@@ -122,10 +126,12 @@
   pointer-events: none;
   z-index: 0;
 }
-.ic-main > * {
+
+.ic-main>* {
   position: relative;
   z-index: 1;
 }
+
 .ic-main--cash {
   grid-template-columns: 1fr;
   flex: 0 0 auto;
@@ -134,6 +140,7 @@
   min-height: 0;
   align-content: stretch;
 }
+
 .ic-cash-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -146,6 +153,7 @@
   background: rgba(255, 255, 255, 0.55);
   margin: 2mm 0;
 }
+
 .ic-cash-col {
   display: flex;
   flex-direction: column;
@@ -153,9 +161,11 @@
   min-height: 0;
   height: 100%;
 }
-.ic-cash-col + .ic-cash-col {
+
+.ic-cash-col+.ic-cash-col {
   border-inline-start: 1px solid #b0b0b0;
 }
+
 .ic-cash-cell {
   flex: 1;
   display: flex;
@@ -166,14 +176,17 @@
   background: var(--ic-gray1);
   min-height: 5.2mm;
 }
+
 .ic-cash-cell:nth-child(even) {
   background: var(--ic-gray2);
 }
+
 .ic-cash-cell .ic-field-label {
   font-size: 12.5pt;
   line-height: 1.15;
   white-space: normal;
 }
+
 .ic-cash-cell .ic-field-value {
   font-size: 12.5pt;
   line-height: 1.15;
@@ -182,15 +195,19 @@
   overflow: visible;
   text-overflow: clip;
 }
+
 .ic-cash-cell .ic-field-diamond {
   font-size: 11pt;
 }
+
 .ic-cash-cell--split {
   flex-wrap: nowrap;
 }
+
 .ic-cash-cell--split .ic-field-value {
   flex: 0.9;
 }
+
 .ic-cash-below {
   flex: 1 1 auto;
   display: flex;
@@ -200,6 +217,7 @@
   gap: 1.2mm;
   margin-top: 1mm;
 }
+
 .ic-cash-below .ic-cash-notes {
   flex: 0 0 auto;
   display: flex;
@@ -209,12 +227,14 @@
   margin-top: 0;
   padding: 0 2mm;
 }
+
 .ic-cash-below .ic-cash-notes .ic-note-pill {
   align-self: center;
   margin-top: 2mm;
   font-size: 18pt;
   padding: 0.6mm 4mm;
 }
+
 .ic-cash-below .ic-cash-notes .ic-note-text {
   width: auto;
   max-width: 100%;
@@ -229,22 +249,26 @@
   white-space: nowrap;
   background: rgba(255, 255, 255, 0.85);
 }
+
 .ic-cash-below .ic-terms {
   font-size: 17pt;
   line-height: 1.15;
   margin: 0.5mm 0;
   padding: 0 0.5mm;
 }
+
 .ic-cash-below .ic-warning {
   font-size: 14pt;
   padding: 2mm 0;
   margin: 0;
   min-height: 7mm;
 }
+
 .ic-cash-below .ic-warning-row {
   gap: 1.8mm;
   margin: 0;
 }
+
 .ic-cash-below .ic-warning-row .ic-warning {
   font-size: 12pt;
   padding: 2mm 2mm;
@@ -253,6 +277,7 @@
   overflow: hidden;
   line-height: 1;
 }
+
 .ic-cash-below .ic-alert-grid {
   gap: 2mm;
   margin: 0.5mm 0;
@@ -260,22 +285,26 @@
   min-height: 0;
   align-items: stretch;
 }
+
 .ic-cash-below .ic-alert-grid .ic-alert-box {
   font-size: 12.64pt;
   padding: 0.5mm;
   line-height: 1.2;
   justify-content: center;
 }
+
 .ic-cash-below .ic-alert-grid .ic-alert-warn {
   font-size: 10.5pt;
   margin: 0.4mm 0;
 }
+
 .ic-cash-below .ic-alert-grid .ic-alert-badge {
   font-size: 27.24pt;
   white-space: normal;
   line-height: 1.05;
   padding: 2mm 2.5mm;
 }
+
 .ic-cash-below .ic-signatures {
   margin-top: 1mm;
   font-size: 11pt;
@@ -285,9 +314,11 @@
 .ic-main--table-cols-1 {
   grid-template-columns: 1.1fr 0.9fr;
 }
+
 .ic-main--table-cols-2 {
   grid-template-columns: 0.85fr 1.15fr;
 }
+
 .ic-main--table-cols-3 {
   grid-template-columns: 0.8fr 1.2fr;
 }
@@ -298,6 +329,7 @@
   flex-direction: column;
   overflow: hidden;
 }
+
 .ic-field-row {
   flex: 1;
   display: flex;
@@ -307,15 +339,18 @@
   background: var(--ic-gray1);
   min-height: 6mm;
 }
+
 .ic-field-row:nth-child(even) {
   background: var(--ic-gray2);
 }
+
 .ic-field-diamond {
   color: var(--ic-red);
   font-size: 12pt;
   line-height: 1;
   flex-shrink: 0;
 }
+
 .ic-field-label {
   white-space: nowrap;
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
@@ -323,6 +358,7 @@
   font-size: 12pt;
   line-height: 1.15;
 }
+
 .ic-field-value {
   flex: 1;
   text-align: right;
@@ -343,6 +379,7 @@
   flex-direction: column;
   background: rgba(255, 255, 255, 0.55);
 }
+
 .ic-table-title {
   background: var(--ic-red);
   color: #fff;
@@ -354,28 +391,35 @@
   padding: 1.8mm 2mm;
   line-height: 1.25;
 }
+
 .ic-table-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   flex: 1;
 }
+
 .ic-table-grid--cols-1 {
   grid-template-columns: 1fr;
 }
+
 .ic-table-grid--cols-2 {
   grid-template-columns: 1fr 1fr;
 }
+
 .ic-table-grid--cols-3 {
   grid-template-columns: 1fr 1fr 1fr;
 }
+
 .ic-tcol {
   border-left: 1px solid #b0b0b0;
   display: flex;
   flex-direction: column;
 }
+
 .ic-tcol:last-child {
   border-left: none;
 }
+
 .ic-trow {
   flex: 1;
   display: grid;
@@ -386,12 +430,14 @@
   border-bottom: 1px solid #c7c7c7;
   min-height: 5.4mm;
 }
+
 .ic-trow--head {
   flex: 0 0 auto;
   background: var(--ic-gray-bar);
   min-height: 5.4mm;
   border-bottom: 1px solid #8a8a8a;
 }
+
 .ic-trow--head .ic-tnum,
 .ic-trow--head .ic-tcell {
   font-family: 'AL Mateen', Tahoma, Arial, sans-serif;
@@ -404,9 +450,11 @@
   height: 100%;
   -webkit-text-stroke: 0;
 }
+
 .ic-tcol .ic-trow:last-child {
   border-bottom: none;
 }
+
 .ic-tnum {
   font-family: Arial, Helvetica, sans-serif;
   font-weight: 500;
@@ -417,9 +465,11 @@
   background: #ececec;
   -webkit-text-stroke: 0;
 }
+
 .ic-trow--head .ic-tnum {
   background: #d8d8d8;
 }
+
 .ic-tcell {
   font-family: Arial, Helvetica, sans-serif;
   font-size: 9pt;
@@ -433,6 +483,7 @@
   border-left: 1px solid #ddd;
   -webkit-text-stroke: 0;
 }
+
 .ic-trow .ic-tcell:last-child {
   border-left: none;
 }
@@ -444,14 +495,17 @@
 .ic-table-grid--cols-2 .ic-tnum {
   font-size: 9pt;
 }
+
 .ic-table-grid--cols-2 .ic-trow--head .ic-tcell,
 .ic-table-grid--cols-2 .ic-trow--head .ic-tnum {
   font-size: 8.5pt;
 }
+
 .ic-table-grid--cols-3 .ic-tcell,
 .ic-table-grid--cols-3 .ic-tnum {
   font-size: 7pt;
 }
+
 .ic-table-grid--cols-3 .ic-trow--head .ic-tcell,
 .ic-table-grid--cols-3 .ic-trow--head .ic-tnum {
   font-size: 6.5pt;
@@ -466,11 +520,13 @@
   min-height: 0;
   gap: 1.4mm;
 }
+
 .ic-below .ic-terms {
   font-size: 14.6pt;
   line-height: 1.22;
   margin: 0;
 }
+
 .ic-below .ic-warning {
   display: flex;
   white-space: nowrap;
@@ -481,59 +537,72 @@
   min-height: 8mm;
   padding: 0 2.5mm;
 }
+
 .ic-below .ic-warning-row {
   margin: 0;
 }
+
 .ic-below .ic-warning-row .ic-warning {
   font-size: 11.5pt;
   line-height: 1.1;
   min-height: 8mm;
   padding: 0 1.8mm;
 }
+
 .ic-below .ic-summary {
   gap: 1mm;
   margin-bottom: 0;
 }
+
 .ic-below .ic-pill-label {
   font-size: 11.5pt;
 }
+
 .ic-below .ic-pill,
 .ic-below .ic-exclude-pill,
 .ic-below .ic-note-pill,
 .ic-below .ic-note-text {
   min-height: 7.2mm;
 }
+
 .ic-below .ic-pill {
   font-size: 13.5pt;
   padding-inline: 2.5mm;
 }
+
 .ic-below .ic-pill--date {
   font-size: 12.5pt;
   min-height: 7.2mm;
   padding-inline: 2.5mm;
 }
+
 .ic-below .ic-pill--num-sm {
   font-size: 13.5pt;
   min-width: 16mm;
   padding-inline: 3mm;
 }
-.ic-below .ic-srow--money > .ic-srow-item--amount {
+
+.ic-below .ic-srow--money>.ic-srow-item--amount {
   flex: 1 1 0;
 }
-.ic-below .ic-srow--money > .ic-srow-item--amount .ic-pill--num-sm {
+
+.ic-below .ic-srow--money>.ic-srow-item--amount .ic-pill--num-sm {
   flex: 1 1 auto;
   width: 100%;
 }
+
 .ic-below .ic-pill--schedule,
 .ic-below .ic-exclude-pill {
   min-height: 7.2mm;
   padding-inline: 2.5mm;
   font-size: 12.5pt;
 }
+
 .ic-below .ic-srow--renewal {
   flex-wrap: nowrap;
   align-items: center;
 }
+
 .ic-below .ic-pill--renewal-date {
   flex: 0 0 auto;
   min-height: 7.2mm;
@@ -542,6 +611,7 @@
   width: max-content;
   padding-inline: 3mm;
 }
+
 .ic-below .ic-note-text {
   display: flex;
   align-items: center;
@@ -557,28 +627,34 @@
   white-space: nowrap;
   overflow: hidden;
 }
+
 .ic-below .ic-alert-grid {
   flex: 0 0 auto;
   min-height: 22mm;
   margin: 0;
 }
+
 .ic-below .ic-alert-box {
   justify-content: center;
   font-size: 12pt;
   line-height: 1.15;
   padding: 0.6mm 1.4mm;
 }
+
 .ic-below .ic-alert-box p {
   text-align: justify;
   text-align-last: center;
 }
+
 .ic-below .ic-alert-warn {
   font-size: 12.5pt;
   margin: 0.2mm 0;
 }
+
 .ic-below .ic-signatures {
   margin: 0;
 }
+
 .ic-below::after {
   content: '';
   flex: 1 1 auto;
@@ -592,6 +668,7 @@
   gap: 1.3mm;
   margin-bottom: 1.4mm;
 }
+
 .ic-srow {
   display: flex;
   align-items: center;
@@ -599,6 +676,7 @@
   flex-wrap: nowrap;
   min-width: 0;
 }
+
 .ic-pill-label {
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
   font-weight: 700;
@@ -606,9 +684,11 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
+
 .ic-pill-label.is-red {
   color: var(--ic-red);
 }
+
 .ic-pill {
   border: 2px solid var(--ic-ink);
   border-radius: 999px;
@@ -625,6 +705,7 @@
   background: #fff;
   -webkit-text-stroke: 0;
 }
+
 .ic-pill--date {
   flex: 0 0 auto;
   min-width: 0;
@@ -637,12 +718,14 @@
   letter-spacing: 0.01em;
   overflow: visible;
 }
+
 .ic-pill--num-sm {
   font-size: 9.5pt;
   font-weight: 500;
   min-width: 10mm;
   padding: 0mm 1.3mm;
 }
+
 .ic-pill--sm {
   min-width: 0;
   max-width: 34mm;
@@ -650,6 +733,7 @@
   text-overflow: ellipsis;
   flex-shrink: 1;
 }
+
 .ic-pill--vehicle {
   max-width: none;
   overflow: visible;
@@ -657,6 +741,7 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
+
 .ic-pill--renewal-date {
   flex: 0 0 auto;
   min-width: 46mm;
@@ -665,6 +750,7 @@
   font-weight: 900;
   font-size: 11pt;
 }
+
 .ic-renewal-in-pill {
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
   font-weight: 700;
@@ -672,6 +758,7 @@
   color: var(--ic-red);
   white-space: nowrap;
 }
+
 .ic-pill--schedule {
   flex: 0 0 auto;
   min-width: 24mm;
@@ -680,6 +767,7 @@
   font-size: 11.5pt;
   white-space: nowrap;
 }
+
 .ic-srow-left {
   margin-inline-start: auto;
   display: flex;
@@ -688,6 +776,7 @@
   min-width: 0;
   white-space: nowrap;
 }
+
 .ic-srow-item {
   display: flex;
   align-items: center;
@@ -716,14 +805,15 @@
 }
 
 /* Money / schedule rows: equal-width groups across the full row */
-.ic-srow--fill > .ic-srow-item,
-.ic-srow--fill > .ic-pill--schedule,
-.ic-srow--fill > .ic-exclude-pill {
+.ic-srow--fill>.ic-srow-item,
+.ic-srow--fill>.ic-pill--schedule,
+.ic-srow--fill>.ic-exclude-pill {
   flex: 1 1 0;
   min-width: 0;
 }
-.ic-srow--fill > .ic-srow-item .ic-pill,
-.ic-srow--fill > .ic-srow-item .ic-pill--sm {
+
+.ic-srow--fill>.ic-srow-item .ic-pill,
+.ic-srow--fill>.ic-srow-item .ic-pill--sm {
   flex: 1 1 0 !important;
   min-width: 0;
   max-width: none;
@@ -738,28 +828,34 @@
   flex-wrap: nowrap;
   min-width: 0;
 }
-.ic-srow--money > .ic-srow-item--date {
+
+.ic-srow--money>.ic-srow-item--date {
   flex: 0 1 auto;
   min-width: 0;
 }
-.ic-srow--money > .ic-srow-item--amount {
+
+.ic-srow--money>.ic-srow-item--amount {
   flex: 0 0 auto;
 }
-.ic-srow--money > .ic-srow-item--grow {
+
+.ic-srow--money>.ic-srow-item--grow {
   flex: 1 1 0;
   min-width: 0;
 }
-.ic-srow--money > .ic-srow-item .ic-pill--date {
+
+.ic-srow--money>.ic-srow-item .ic-pill--date {
   flex: 0 0 auto;
   width: max-content;
   max-width: 100%;
 }
-.ic-srow--money > .ic-srow-item .ic-pill--num-sm {
+
+.ic-srow--money>.ic-srow-item .ic-pill--num-sm {
   flex: 0 0 auto;
   min-width: 10mm;
 }
-.ic-srow--money > .ic-srow-item--grow .ic-pill,
-.ic-srow--money > .ic-srow-item--grow .ic-pill--sm {
+
+.ic-srow--money>.ic-srow-item--grow .ic-pill,
+.ic-srow--money>.ic-srow-item--grow .ic-pill--sm {
   flex: 1 1 0;
   min-width: 0;
   max-width: none;
@@ -769,6 +865,7 @@
 .ic-srow--renewal {
   gap: 1.5mm;
 }
+
 .ic-note-pill {
   display: inline-flex;
   align-items: center;
@@ -785,6 +882,7 @@
   line-height: 1;
   flex-shrink: 0;
 }
+
 .ic-note-text {
   border: 1.8px solid var(--ic-ink);
   border-radius: 999px;
@@ -811,6 +909,7 @@
   padding: 0 0.5mm;
   hyphens: none;
 }
+
 .ic-terms-line {
   display: block;
   width: 100%;
@@ -825,10 +924,12 @@
   min-height: 0;
   background: transparent;
 }
-.ic-terms-line > span {
+
+.ic-terms-line>span {
   display: block;
   width: 100%;
 }
+
 .ic-terms b {
   color: #000;
   font-weight: 700;
@@ -854,27 +955,32 @@
   align-items: center;
   justify-content: center;
 }
-.ic-warning > span {
+
+.ic-warning>span {
   display: block;
   width: 100%;
   min-width: 0;
   text-align: center;
 }
+
 .ic-warning--line {
   white-space: nowrap;
 }
+
 .ic-warning-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 1.8mm;
   margin: 0 0 0.7mm;
 }
+
 .ic-warning-row .ic-warning {
   margin: 0;
   font-size: 11.5pt;
   padding: 1.2mm 1.5mm;
   min-height: 7mm;
 }
+
 .ic-warning-row .ic-warning--line {
   padding: 0 1.5mm;
 }
@@ -888,6 +994,7 @@
   flex: 0 0 auto;
   margin: 0.5mm 0 0.7mm;
 }
+
 .ic-alert-box {
   border: 1.5px solid var(--ic-red);
   background: var(--ic-alert-bg);
@@ -907,9 +1014,11 @@
   gap: 0.25mm;
   box-sizing: border-box;
 }
+
 .ic-alert-box p {
   margin: 0;
 }
+
 .ic-alert-line {
   display: block;
   width: 100%;
@@ -920,6 +1029,7 @@
   line-height: 1.15;
   max-width: 100%;
 }
+
 .ic-alert-warn {
   display: block;
   width: 100%;
@@ -930,16 +1040,19 @@
   text-align-last: center;
   white-space: nowrap;
 }
+
 .ic-alert-title {
   font-weight: 700;
   color: #000;
   margin-bottom: 0.6mm;
   font-size: 10pt;
 }
+
 .ic-alert-box .is-red {
   color: var(--ic-red);
   font-weight: 700;
 }
+
 .ic-alert-badge {
   border: 3px solid var(--ic-red);
   border-radius: 4mm;
@@ -968,17 +1081,20 @@
   font-weight: 700;
   color: #000;
 }
-.ic-signatures > div {
+
+.ic-signatures>div {
   display: flex;
   align-items: center;
   white-space: nowrap;
   min-width: 0;
 }
+
 .ic-sign-name {
   color: #000;
   margin-inline-start: 2mm;
   font-weight: 700;
 }
+
 .ic-sign-line {
   flex: 0 0 45mm;
   margin-inline-start: 2mm;
@@ -987,78 +1103,114 @@
   margin-bottom: 1mm;
 }
 
-/* ===== Subscription renewal layout ===== */
-.installment-contract--renewal .ic-title-badge {
-  margin-bottom: 1mm;
-  box-shadow: none;
+/* ===== Subscription renewal layout (uses shared fixed ContractPrintHeader) ===== */
+.installment-contract--renewal {
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
+
+
+.installment-contract--renewal .ic-frame {
+  padding-bottom: 14mm;
+  height: calc(297mm - 5mm);
+  min-height: calc(297mm - 5mm);
+}
+
 .ic-renewal-container {
   display: flex;
   flex-direction: column;
-  padding: 4mm 6mm;
-  gap: 4mm;
+  padding: 2mm 8mm 3mm;
+  gap: 4.5mm;
   flex: 1;
+  min-height: 0;
 }
+
 .ic-renewal-fields {
   display: flex;
   flex-direction: column;
-  gap: 1.4mm;
+  gap: 4.5mm;
+  margin-top: 2mm;
   margin-bottom: 2mm;
 }
+
 .ic-renewal-field {
-  display: grid;
-  grid-template-columns: 38mm minmax(0, 1fr) 38mm;
-  align-items: center;
-  column-gap: 3mm;
-  min-height: 7.5mm;
-  padding: 1mm 3mm;
-  background: #f2f2f2;
-  border-inline-start: 1.2mm solid var(--ic-red);
-  border-radius: 1.5mm;
+  display: flex;
+  align-items: baseline;
+  gap: 3mm;
+  min-height: 9mm;
+  padding: 0 1mm;
+  background: transparent;
+  border: none;
 }
+
 .ic-renewal-field:nth-child(even) {
-  background: #e5e5e5;
+  background: transparent;
 }
+
 .ic-renewal-field-label {
+  flex: 0 0 auto;
   white-space: nowrap;
-  font-weight: 700;
-  font-size: 13pt;
-}
-.ic-renewal-field-value {
-  min-width: 0;
-  text-align: center;
-  font-size: 13pt;
-  font-weight: 700;
+  font-weight: 800;
+  font-size: 14.5pt;
   color: #111;
+}
+
+.ic-renewal-field-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 1.5px dotted #222;
+  text-align: center;
+  padding: 0 3mm 1mm;
+  font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
+  font-size: 14.5pt;
+  font-weight: 800;
+  color: #111;
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  unicode-bidi: isolate;
 }
+
+.ic-renewal-field-text {
+  display: inline-block;
+  min-height: 1em;
+}
+
 .ic-renewal-date-row {
-  display: grid;
-  grid-template-columns: 42mm minmax(0, 1fr) 42mm;
+  display: flex;
   align-items: center;
-  column-gap: 3mm;
-  margin-top: 1.5mm;
-  padding: 1.2mm 3mm;
-  border: 1.5px solid var(--ic-red);
-  border-radius: 1.5mm;
-  background: #fff;
+  justify-content: flex-end;
+  gap: 4mm;
+  margin: 2mm 0 1mm;
+  padding: 1mm 2mm;
+  border: none;
+  background: transparent;
 }
+
 .ic-renewal-date-label {
   color: var(--ic-red);
-  font-size: 13pt;
+  font-size: 14pt;
   font-weight: 800;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
+
 .ic-renewal-date-value {
-  min-width: 0;
-  text-align: center;
-  font-size: 13pt;
+  flex: 0 0 auto;
+  display: inline-block;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14pt;
   font-weight: 800;
   color: #111;
-  letter-spacing: 1px;
+  letter-spacing: 0.6px;
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+  border-bottom: 1.5px dotted #222;
+  padding: 0 3mm 0.8mm;
 }
+
 .ic-renewal-table {
   display: grid;
   grid-template-columns: 1fr 1.15fr;
@@ -1068,11 +1220,13 @@
   background: #fff;
   overflow: hidden;
 }
+
 .ic-renewal-table-right {
   display: flex;
   flex-direction: column;
   border-inline-end: 1.5px solid #222;
 }
+
 .ic-renewal-badge-header {
   font-size: 14pt;
   font-weight: 800;
@@ -1085,11 +1239,13 @@
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+
 .ic-renewal-pay-details {
   display: grid;
   grid-template-columns: 1fr 1fr;
   flex: 1;
 }
+
 .ic-renewal-summary-item {
   display: flex;
   flex-direction: column;
@@ -1104,12 +1260,15 @@
   border-inline-end: 1px solid #b5b5b5;
   border-bottom: 1px solid #b5b5b5;
 }
+
 .ic-renewal-summary-item:nth-child(2n) {
   border-inline-end: none;
 }
+
 .ic-renewal-summary-item:nth-last-child(-n + 2) {
   border-bottom: none;
 }
+
 .ic-renewal-discount-box {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1120,6 +1279,7 @@
   background: #fff;
   overflow: hidden;
 }
+
 .ic-renewal-discount-item {
   display: flex;
   align-items: center;
@@ -1130,17 +1290,21 @@
   font-weight: 800;
   text-align: center;
 }
-.ic-renewal-discount-item + .ic-renewal-discount-item {
+
+.ic-renewal-discount-item+.ic-renewal-discount-item {
   border-inline-start: 1.2px solid #d5d5d5;
 }
+
 .ic-renewal-discount-label {
   color: var(--ic-red);
 }
+
 .ic-renewal-discount-value {
   font-family: Arial, Helvetica, sans-serif;
   font-size: 11.5pt;
   font-weight: 800;
 }
+
 .ic-renewal-summary-item strong {
   width: calc(100% - 3mm);
   min-width: 0;
@@ -1152,16 +1316,19 @@
   font-family: Arial, Helvetica, sans-serif;
   font-size: 11pt;
 }
+
 .ic-renewal-table-left {
   display: flex;
   flex-direction: column;
 }
+
 .ic-renewal-grid-boxes {
   display: grid;
   grid-template-columns: 1fr 1fr;
   grid-template-rows: 1fr 1fr;
   height: 100%;
 }
+
 .ic-renewal-box {
   border-inline-end: 1.5px solid #222;
   border-bottom: 1.5px solid #222;
@@ -1176,13 +1343,16 @@
   min-height: 0;
   background: #fafafa;
 }
+
 .ic-renewal-box:nth-child(2n) {
   border-inline-end: none;
 }
+
 .ic-renewal-box:nth-child(3),
 .ic-renewal-box:nth-child(4) {
   border-bottom: none;
 }
+
 .ic-renewal-box strong {
   flex: 0 0 auto;
   width: calc(100% - 2mm);
@@ -1196,6 +1366,7 @@
   font-size: 10pt;
   line-height: 1.2;
 }
+
 .ic-renewal-box-meta {
   display: flex;
   align-items: center;
@@ -1207,6 +1378,7 @@
   line-height: 1.15;
   white-space: nowrap;
 }
+
 .ic-renewal-box-due {
   flex: 0 0 auto;
   font-family: Arial, Helvetica, sans-serif;
@@ -1214,87 +1386,138 @@
   font-weight: 800;
   white-space: nowrap;
 }
+
 .ic-renewal-cash-pay {
   display: grid;
-  grid-template-columns: 0.85fr 1.15fr;
-  border: 3px solid #222;
-  margin: 3mm 0;
+  grid-template-columns: 1fr 1fr;
+  border: 3px double #111;
+  outline: 2px solid #111;
+  outline-offset: 1px;
+  margin: 3mm 0 4mm;
   background: #fff;
-  min-height: 28mm;
+  min-height: 32mm;
+  break-inside: avoid;
 }
+
 .ic-renewal-cash-paid {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2mm;
-  padding: 3mm 2mm;
-  border-inline-end: 3px solid #222;
-  font-size: 14pt;
+  gap: 2.5mm;
+  padding: 4mm 3mm;
+  font-size: 16pt;
   font-weight: 800;
   text-align: center;
 }
+
+.ic-renewal-cash-paid-heading {
+  color: #111;
+}
+
+.ic-renewal-cash-paid-badge {
+  font-size: 21pt;
+  font-weight: 900;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.ic-renewal-cash-paid-badge.is-paid {
+  color: var(--ic-red);
+}
+
+.ic-renewal-cash-paid-badge.is-muted {
+  color: #555;
+  text-decoration: none;
+  font-size: 17pt;
+}
+
 .ic-renewal-cash-fee {
   display: flex;
   flex-direction: column;
+  border-inline-end: 3px double #111;
 }
+
 .ic-renewal-cash-fee-row {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2.5mm 3mm;
-  font-size: 13pt;
-  font-weight: 800;
-  text-align: center;
-}
-.ic-renewal-cash-fee-row + .ic-renewal-cash-fee-row {
-  border-top: 3px solid #222;
-}
-.ic-renewal-note-section {
-  text-align: center;
-  margin: 4mm 0;
-}
-.ic-renewal-note-title {
-  color: var(--ic-red);
+  gap: 1.5mm;
+  padding: 3mm 4mm;
   font-size: 14pt;
   font-weight: 800;
-  text-decoration: underline;
-  margin-bottom: 1.5mm;
+  text-align: center;
+  color: #111;
 }
+
+.ic-renewal-cash-fee-row--method {
+  color: var(--ic-red);
+  font-size: 16pt;
+}
+
+.ic-renewal-cash-fee-row+.ic-renewal-cash-fee-row {
+  border-top: 3px double #111;
+}
+
+.ic-renewal-note-section {
+  text-align: center;
+  margin: 4mm 0 2mm;
+  break-inside: avoid;
+}
+
+.ic-renewal-note-title {
+  color: var(--ic-red);
+  font-size: 15pt;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin-bottom: 2.5mm;
+}
+
 .ic-renewal-note-text {
   color: #1b7a2b;
-  font-size: 13pt;
+  font-size: 14pt;
   font-weight: 800;
 }
+
 .ic-renewal-signatures {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
   margin-top: auto;
-  padding: 4mm 6mm 2mm;
+  padding: 4mm 6mm 3mm;
+  break-inside: avoid;
 }
+
 .ic-renewal-signature-col {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2mm;
 }
+
 .ic-renewal-signature-col .ic-signature-role {
-  font-size: 13pt;
+  font-size: 14pt;
   font-weight: 800;
   color: #111;
 }
+
 .ic-renewal-signature-col .ic-signature-name {
-  font-size: 15pt;
+  font-size: 13.5pt;
   font-weight: 800;
   color: #111;
   font-family: Arial, Helvetica, sans-serif;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
 }
+
 .ic-renewal-signature-line {
-  width: 42mm;
-  min-height: 7mm;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 48mm;
+  min-height: 9mm;
+  padding-bottom: 0.8mm;
   border-bottom: 2px dotted #111;
 }
 
@@ -1302,9 +1525,8 @@
 .service-receipt .ic-frame {
   flex: 1;
 }
-.service-receipt .ic-header {
-  margin-bottom: 4mm;
-}
+
+
 .sr-meta {
   display: flex;
   justify-content: flex-start;
@@ -1316,11 +1538,13 @@
   padding: 1.5mm 1mm 2mm;
   margin-bottom: 2mm;
 }
+
 .sr-meta-date {
   direction: rtl;
   font-weight: 800;
   color: var(--ic-ink);
 }
+
 .sr-info-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1329,6 +1553,7 @@
   overflow: hidden;
   margin-bottom: 4mm;
 }
+
 .sr-info-cell {
   /* Fixed label column keeps every value on the same vertical edge. */
   display: grid;
@@ -1341,9 +1566,11 @@
   border: 0.6px solid #e4e4e4;
   background: var(--ic-gray1);
 }
+
 .sr-info-cell:nth-child(even) {
   background: var(--ic-gray2);
 }
+
 .sr-info-label {
   white-space: nowrap;
   color: #333;
@@ -1353,12 +1580,14 @@
   line-height: 1.15;
   padding-bottom: 0.55mm;
 }
+
 .sr-info-label::before {
   content: '◆';
   color: var(--ic-red);
   font-size: 9pt;
   margin-inline-end: 1.4mm;
 }
+
 .sr-dash {
   min-width: 0;
   width: 100%;
@@ -1376,6 +1605,7 @@
   overflow: hidden;
   white-space: nowrap;
 }
+
 .sr-work {
   position: relative;
   display: flex;
@@ -1390,6 +1620,7 @@
   overflow: hidden;
   background: #fff;
 }
+
 .sr-watermark {
   position: absolute;
   inset: 22% 14% 10%;
@@ -1404,11 +1635,13 @@
   z-index: 0;
   user-select: none;
 }
+
 .sr-work-title,
 .sr-proc-table {
   position: relative;
   z-index: 1;
 }
+
 .sr-work-title {
   margin: 0 0 3.5mm;
   width: 100%;
@@ -1426,6 +1659,7 @@
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+
 .sr-proc-table {
   display: table;
   width: calc(100% - 7mm);
@@ -1434,20 +1668,25 @@
   border-spacing: 0 3.2mm;
   table-layout: fixed;
 }
+
 .sr-proc-table tbody {
   display: table-row-group;
 }
+
 .sr-proc-table tr {
   display: table-row;
 }
+
 .sr-proc-table td {
   display: table-cell;
   vertical-align: middle;
   padding: 0;
 }
+
 .sr-proc-cell {
   width: 100%;
 }
+
 .sr-proc-line {
   display: grid;
   grid-template-columns: 36mm minmax(0, 1fr);
@@ -1455,6 +1694,7 @@
   column-gap: 2mm;
   width: 100%;
 }
+
 .sr-procedure-label {
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
   font-size: 17pt;
@@ -1464,6 +1704,7 @@
   padding-bottom: 0.45mm;
   color: var(--ic-ink);
 }
+
 .sr-procedure-notes {
   min-width: 0;
   width: 100%;
@@ -1478,6 +1719,7 @@
   overflow: hidden;
   white-space: nowrap;
 }
+
 .sr-fees {
   width: 100%;
   border-collapse: collapse;
@@ -1488,6 +1730,7 @@
   font-size: 12pt;
   font-weight: 700;
 }
+
 .sr-fees th {
   background: var(--ic-red);
   color: #fff;
@@ -1498,6 +1741,7 @@
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+
 .sr-fees td {
   border: 1.2px solid var(--ic-gray-bar);
   height: 8.5mm;
@@ -1506,6 +1750,7 @@
   vertical-align: middle;
   background: #fff;
 }
+
 .sr-pay {
   width: 100%;
   border-collapse: collapse;
@@ -1516,6 +1761,7 @@
   font-size: 11pt;
   font-weight: 700;
 }
+
 .sr-pay th,
 .sr-pay td {
   border: 1.2px solid var(--ic-gray-bar);
@@ -1523,6 +1769,7 @@
   text-align: center;
   vertical-align: middle;
 }
+
 .sr-pay th {
   width: 42%;
   background: #f8ecee;
@@ -1531,9 +1778,11 @@
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+
 .sr-pay td {
   background: #fff;
 }
+
 .sr-installments {
   width: 100%;
   border-collapse: collapse;
@@ -1544,6 +1793,7 @@
   font-size: 9pt;
   font-weight: 700;
 }
+
 .sr-installments th {
   background: var(--ic-red);
   color: #fff;
@@ -1554,16 +1804,19 @@
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+
 .sr-installments td {
   border: 1.1px solid var(--ic-gray-bar);
   padding: 0.9mm 1.4mm;
   text-align: center;
   vertical-align: middle;
 }
+
 .sr-installments th:first-child,
 .sr-installments td:first-child {
   width: 10mm;
 }
+
 .sr-sign {
   margin-top: 2.5mm;
   padding-top: 0;
@@ -1575,13 +1828,16 @@
   flex: 0 0 auto;
   color: var(--ic-ink);
 }
+
 .service-receipt .ic-footer {
   margin-top: auto;
 }
+
 .ownership-transfer-contract {
   --ic-red: #c1060f;
   --ic-red-d: #9a050c;
 }
+
 /* A4 frame: header/footer stay fixed; mid blocks flex-grow to fill leftover
    height so space is not a blank band under the signatures. */
 .ownership-transfer-contract .ic-frame {
@@ -1589,14 +1845,17 @@
   height: calc(297mm - 5mm);
   min-height: calc(297mm - 5mm);
 }
+
 .ownership-transfer-contract .ic-header,
 .ownership-transfer-contract .ic-footer {
   flex-shrink: 0;
 }
+
 .ownership-transfer-contract .ic-footer {
   /* Auto margin would swallow free space before flex-grow can distribute it. */
   margin-top: 0;
 }
+
 .ownership-transfer-contract .ic-ot-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1606,6 +1865,7 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+
 .ownership-transfer-contract .ic-ot-card {
   border: 1px solid #e4e4e4;
   border-radius: 2.4mm;
@@ -1613,6 +1873,7 @@
   background: #fff;
   margin-bottom: 2mm;
 }
+
 .ownership-transfer-contract .ic-ot-grid .ic-ot-card {
   margin-bottom: 0;
   height: 100%;
@@ -1620,6 +1881,7 @@
   flex-direction: column;
   min-height: 0;
 }
+
 .ownership-transfer-contract .ic-ot-card-title {
   position: relative;
   display: flex;
@@ -1636,6 +1898,7 @@
   font-size: 13pt;
   letter-spacing: 0.2px;
 }
+
 .ownership-transfer-contract .ic-ot-card-badge {
   position: absolute;
   inset-inline-end: 1.8mm;
@@ -1651,12 +1914,14 @@
   overflow: hidden;
   min-width: 0;
 }
+
 .ownership-transfer-contract .ic-ot-card-body {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
 }
+
 .ownership-transfer-contract .ic-ot-row {
   /* Fixed label column keeps every value on the same vertical edge. */
   display: grid;
@@ -1671,18 +1936,22 @@
   font-weight: 700;
   font-size: 13.5pt;
 }
+
 .ownership-transfer-contract .ic-ot-device .ic-ot-row,
 .ownership-transfer-contract .ic-ot-financial .ic-ot-row {
   /* Wide enough for «تاريخ انتهاء الاشتراك» on one line. */
   grid-template-columns: 6mm 33mm minmax(0, 1fr);
 }
+
 .ownership-transfer-contract .ic-ot-device .ic-ot-row-label,
 .ownership-transfer-contract .ic-ot-financial .ic-ot-row-label {
   white-space: nowrap;
 }
+
 .ownership-transfer-contract .ic-ot-row:nth-child(even) {
   background: #f8ecee;
 }
+
 .ownership-transfer-contract .ic-ot-row-icon {
   width: 6mm;
   height: 6mm;
@@ -1694,15 +1963,18 @@
   place-items: center;
   overflow: hidden;
 }
+
 .ownership-transfer-contract .ic-ot-row:nth-child(even) .ic-ot-row-icon {
   background: #fff;
 }
+
 .ownership-transfer-contract .ic-ot-row-label {
   white-space: nowrap;
   color: #333;
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
   font-weight: 700;
 }
+
 .ownership-transfer-contract .ic-ot-row-value {
   min-width: 0;
   /* Physical right = next to the label in RTL. Avoid text-align:start so
@@ -1717,16 +1989,20 @@
   overflow: visible;
   overflow-wrap: anywhere;
 }
+
 .ownership-transfer-contract .ic-ot-row.ic-ot-row--remaining {
   background: #f8d6d9;
 }
+
 .ownership-transfer-contract .ic-ot-row--remaining .ic-ot-row-value {
   color: var(--ic-red);
   font-weight: 800;
 }
+
 .ownership-transfer-contract .ic-ot-row--remaining .ic-ot-row-icon {
   background: #fff;
 }
+
 .ownership-transfer-contract .ic-ot-terms {
   display: flex;
   align-items: center;
@@ -1744,10 +2020,12 @@
   flex: 0.55 1 auto;
   min-height: 0;
 }
+
 .ownership-transfer-contract .ic-ot-terms p {
   flex: 1;
   margin: 0;
 }
+
 .ownership-transfer-contract .ic-ot-terms-icon {
   flex: none;
   width: 9mm;
@@ -1760,20 +2038,24 @@
   place-items: center;
   overflow: hidden;
 }
+
 .ic-signatures--triple {
   grid-template-columns: 1fr 1fr 1fr;
 }
-.ic-signatures--triple > div {
+
+.ic-signatures--triple>div {
   flex-direction: column;
   align-items: stretch;
   white-space: normal;
 }
+
 .ic-signatures--triple .ic-sign-line {
   flex: none;
   width: 100%;
   margin-inline-start: 0;
   margin-top: 8mm;
 }
+
 .ownership-transfer-contract .ic-signatures {
   margin: 0.4mm 0 1mm;
   flex: 1 1 auto;
@@ -1783,7 +2065,8 @@
   font-weight: 700;
   font-size: 13.5pt;
 }
-.ownership-transfer-contract .ic-signatures--triple > div {
+
+.ownership-transfer-contract .ic-signatures--triple>div {
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -1792,6 +2075,7 @@
   height: 100%;
   min-height: 0;
 }
+
 .ownership-transfer-contract .ic-signatures--triple .ic-sign-line {
   position: relative;
   display: block;
@@ -1802,6 +2086,7 @@
   margin: 1.5mm auto 0;
   border-bottom: 1.6px dashed #000;
 }
+
 .ownership-transfer-contract .ic-signatures--triple .ic-sign-name {
   position: absolute;
   inset-inline: 0;
@@ -1826,6 +2111,7 @@
 }
 
 @media print {
+
   html:has(.installment-contract-page),
   body:has(.installment-contract-page) {
     background: #fff !important;

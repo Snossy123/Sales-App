@@ -216,11 +216,36 @@ function CustomerCreateForm({
     },
   })
 
+  const [validationError, setValidationError] = useState<string | null>(null)
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
     e.stopPropagation()
     setSubmitAttempted(true)
-    if (!isEdit && isLegacyCustomer && !legacyDevicesAreComplete(legacyDevices)) return
+    setValidationError(null)
+    if (!form.name.trim()) {
+      setValidationError('يرجى إدخال اسم العميل.')
+      return
+    }
+    const primaryPhone = (phones[0]?.number ?? '').trim()
+    if (!/^01[0125][0-9]{8}$/.test(primaryPhone)) {
+      setValidationError('يرجى إدخال رقم هاتف مصري صحيح مكون من 11 رقمًا ويبدأ بـ 01.')
+      return
+    }
+    if (form.national_id.trim() && !/^[0-9]{14}$/.test(form.national_id.trim())) {
+      setValidationError('الرقم القومي يجب أن يتكون من 14 رقمًا بالضبط.')
+      return
+    }
+    if (withGuarantor && hasGuarantorData(guarantor)) {
+      if (!guarantor.name.trim() || !guarantor.phone.trim()) {
+        setValidationError('يرجى إكمال اسم ورقم هاتف الضامن أو اختيار «بدون ضامن».')
+        return
+      }
+    }
+    if (!isEdit && isLegacyCustomer && !legacyDevicesAreComplete(legacyDevices)) {
+      setValidationError('يرجى استكمال بيانات الأجهزة القديمة أو إيقاف خيار الجهاز القديم.')
+      return
+    }
     saveMutation.mutate()
   }
 
@@ -234,6 +259,7 @@ function CustomerCreateForm({
       size="lg"
     >
       <form
+        noValidate
         onSubmit={handleSubmit}
         onKeyDown={onEnterToNextField}
         className="max-h-[min(70vh,640px)] space-y-md overflow-y-auto pe-xs"
@@ -270,27 +296,27 @@ function CustomerCreateForm({
             </label>
             <label className="col-span-12 block text-sm sm:col-span-4">
               <span className="mb-xs block text-on-surface-variant">
-                الرقم القومي {isEdit ? '(14 رقم)' : ''}
-                {isEdit && missingSet.has('national_id') && <span className="ms-1 text-xs font-bold text-amber-800">ناقص</span>}
+                الرقم القومي (14 رقم — مطلوب للتعاقد)
+                {(isEdit || submitAttempted) && missingSet.has('national_id') && <span className="ms-1 text-xs font-bold text-amber-800">ناقص</span>}
               </span>
               <TextInput
                 mode="phone"
                 value={form.national_id}
                 onChange={(e) => setForm({ ...form, national_id: e.target.value })}
                 dir="ltr"
-                className={isEdit && missingSet.has('national_id') ? missingInputClass : inputClass}
+                className={(isEdit || submitAttempted) && missingSet.has('national_id') ? missingInputClass : inputClass}
               />
             </label>
             <label className="col-span-12 block text-sm sm:col-span-4">
               <span className="mb-xs block text-on-surface-variant">
-                العنوان
-                {isEdit && missingSet.has('address') && <span className="ms-1 text-xs font-bold text-amber-800">ناقص</span>}
+                العنوان (مطلوب للتعاقد)
+                {(isEdit || submitAttempted) && missingSet.has('address') && <span className="ms-1 text-xs font-bold text-amber-800">ناقص</span>}
               </span>
               <TextInput
                 mode="arabic"
                 value={form.address}
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
-                className={isEdit && missingSet.has('address') ? missingInputClass : inputClass}
+                className={(isEdit || submitAttempted) && missingSet.has('address') ? missingInputClass : inputClass}
               />
             </label>
             <CustomerPhoneFields phones={phones} onChange={setPhones} />
@@ -404,6 +430,11 @@ function CustomerCreateForm({
           onPendingChange={setPendingFiles}
         />
 
+        {validationError && (
+          <p role="alert" className="rounded-lg border border-error/40 bg-error/5 px-3 py-2 text-sm text-error">
+            {validationError}
+          </p>
+        )}
         {saveMutation.isError && (
           <p role="alert" className="rounded-lg border border-error/40 bg-error/5 px-3 py-2 text-sm text-error">
             {getErrorMessage(saveMutation.error)}

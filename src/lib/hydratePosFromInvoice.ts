@@ -83,6 +83,7 @@ export function deviceDraftsFromInvoice(
       chassisNumber: line.chassis_number ?? '',
       engineNumber: line.engine_number ?? '',
       renewalType: (line.renewal_type as RenewalType) || 'annual',
+      subscriptionRenewalDate: line.subscription_renewal_date?.slice(0, 10) || invoice.subscription_renewal_date?.slice(0, 10) || undefined,
     }
   })
 }

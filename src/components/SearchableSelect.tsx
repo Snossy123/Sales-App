@@ -108,6 +108,19 @@ export function SearchableSelect<T>({
           value={query}
           onChange={(e) => handleInputChange(e.target.value)}
           onFocus={() => setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              e.stopPropagation()
+              if (showDropdown && options.length === 1) {
+                handleSelect(options[0])
+              } else {
+                setOpen(false)
+              }
+            } else if (e.key === 'Escape') {
+              setOpen(false)
+            }
+          }}
           placeholder={placeholder}
           disabled={disabled}
           className={`${inputClass}${hasError ? ' border-error' : ''}`}

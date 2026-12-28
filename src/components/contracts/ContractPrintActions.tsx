@@ -1,6 +1,10 @@
 import { Link } from 'react-router-dom'
 import type { SalesInvoice, SalesInvoiceLine } from '../../api/types'
-import { usesCashContractTemplate } from '../../lib/contractFields'
+import {
+  collectionPaymentMethodLabel,
+  resolveCollectionPaymentMethod,
+  usesCashContractTemplate,
+} from '../../lib/contractFields'
 import { contractKindLabel } from '../../lib/contractKinds'
 import { contractPrintPath, isServiceInvoiceLine, ownershipTransferContractPrintPath, paymentTermLabel, serviceContractPrintPath, usesServiceContractPrint } from '../../lib/sales'
 import { Icon } from '../Icon'
@@ -14,20 +18,26 @@ function deviceLines(invoice: SalesInvoice): SalesInvoiceLine[] {
 
 function printLabel(line: SalesInvoiceLine, invoice: SalesInvoice, index: number, total: number): string {
   const cashTemplate = usesCashContractTemplate(line, invoice)
-  const typeLabel = cashTemplate ? 'كاش' : 'تقسيط'
+  const actualMethod = resolveCollectionPaymentMethod(invoice)
+  const methodLabel = cashTemplate
+    ? collectionPaymentMethodLabel(actualMethod, 'كاش')
+    : 'تقسيط'
   const isRenewal = invoice.contract_kind === 'subscription_renewal'
+  const isCancelled = invoice.contract_status === 'cancelled'
+  const isRejected = invoice.review_status === 'rejected'
+  const statusSuffix = isCancelled ? ' (ملغى)' : isRejected ? ' (مرفوض)' : ''
 
   if (isRenewal) {
     if (total === 1) {
-      return cashTemplate ? 'طباعة عقد تجديد — كاش' : 'طباعة عقد تجديد — تقسيط'
+      return `طباعة عقد تجديد — ${methodLabel}${statusSuffix}`
     }
-    return `طباعة عقد تجديد ${typeLabel} — جهاز ${index + 1}`
+    return `طباعة عقد تجديد ${methodLabel} — جهاز ${index + 1}${statusSuffix}`
   }
 
   if (total === 1) {
-    return cashTemplate ? 'طباعة عقد كاش' : 'طباعة عقد تقسيط'
+    return `طباعة عقد ${methodLabel}${statusSuffix}`
   }
-  return `طباعة عقد ${typeLabel} — جهاز ${index + 1}`
+  return `طباعة عقد ${methodLabel} — جهاز ${index + 1}${statusSuffix}`
 }
 
 interface ContractPrintActionsProps {

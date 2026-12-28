@@ -121,7 +121,7 @@ const TYPE_OPTIONS: { value: CaseType; label: string; description: string }[] = 
   { value: 'support', label: 'دعم فني', description: 'عطل جهاز، شريحة/شبكة، سوفت/تطبيق، تركيب، بيانات، شكوى، ضمان أو متابعة — يُنشئ مهمة دعم فني' },
   { value: 'exchange', label: 'استبدال', description: 'فقط عند تغيير الجهاز فعليًا بجهاز آخر بسيريال جديد مع نقل اليوزر والشريحة' },
   { value: 'return', label: 'استرجاع', description: 'إرجاع الجهاز للمخزون وإنهاء التعاقد بتسوية وأمر دفع/تحصيل إن لزم' },
-  { value: 'cancel', label: 'إلغاء التعاقد', description: 'إلغاء التعاقد قبل تنفيذ التركيب: إلغاء المهمة ورجوع الجهاز ورد المقدم' },
+  { value: 'cancel', label: 'إلغاء التعاقد', description: 'إلغاء التعاقد قبل تنفيذ التركيب واسترداد المبلغ المدفوع (مع إرجاع الجهاز للمخزن في العقود الجديدة فقط)' },
 ]
 
 const SUB_REASON_OPTIONS: Record<CaseType, string[]> = {
@@ -1457,16 +1457,22 @@ export function ContractProblemWizard({
         {step === 2 && caseType === 'cancel' && (
           <div className="space-y-md">
             {cancelPreviewQuery.isLoading ? (
-              <p className="text-sm text-on-surface-variant">جاري حساب المقدم…</p>
+              <p className="text-sm text-on-surface-variant">جاري حساب المبلغ المدفوع القابل للاسترداد…</p>
             ) : (
               <>
                 <p className="text-sm text-on-surface-variant">
-                  سيتم إلغاء مهمة الفني وإرجاع الجهاز للمخزن وتغيير حالة العقد إلى ملغى.
+                  {invoice.contract_kind === 'subscription_renewal'
+                    ? 'سيتم إلغاء عقد التجديد والتراجع عن تمديد الاشتراك واسترداد المبلغ المدفوع. يظل جهاز العميل مسجلًا لديه ولن يعود للمخزن.'
+                    : 'سيتم إلغاء مهمة الفني وإرجاع الجهاز للمخزن وتغيير حالة العقد إلى ملغى.'}
                 </p>
                 {downPaymentAmount > 0 ? (
                   <div className="space-y-sm rounded-lg border border-outline-variant bg-surface-container-low p-sm text-sm">
                     <div className="flex justify-between">
-                      <span className="text-on-surface-variant">المقدم المستحق للرد</span>
+                      <span className="text-on-surface-variant">
+                        {invoice.contract_kind === 'subscription_renewal'
+                          ? 'المبلغ المدفوع المستحق للاسترداد'
+                          : 'المبلغ المدفوع / المقدم المستحق للرد'}
+                      </span>
                       <span className="tabular-nums font-medium">
                         {downPaymentAmount.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
                       </span>
@@ -1480,7 +1486,7 @@ export function ContractProblemWizard({
                       ))}
                     </div>
                     <div>
-                      <p className="mb-xs text-on-surface-variant">وجهة رد المقدم</p>
+                      <p className="mb-xs text-on-surface-variant">وجهة رد المبلغ</p>
                       <div className="flex flex-wrap gap-sm">
                         <label className="flex items-center gap-1 text-sm">
                           <input
@@ -1535,7 +1541,9 @@ export function ContractProblemWizard({
                     </label>
                   </div>
                 ) : (
-                  <p className="text-sm text-on-surface-variant">لا يوجد مقدم للرد على هذا العقد.</p>
+                  <p className="text-sm text-on-surface-variant">
+                    لا توجد مدفوعات نشطة قابلة للاسترداد على هذا العقد.
+                  </p>
                 )}
               </>
             )}

@@ -307,6 +307,7 @@ export interface SubscriptionRenewalQueueItem {
   renewal_type?: string | null
   customer_name?: string | null
   customer_phone?: string | null
+  customer_phone_invalid?: boolean
   customer_phone_2?: string | null
   serial_number?: string | null
   sim_number?: string | null
@@ -756,6 +757,7 @@ export interface CustomerContractDevice {
   chassis_number?: string | null
   engine_number?: string | null
   renewal_type?: 'annual' | 'permanent' | null
+  subscription_renewal_date?: string | null
   remaining_installment_count?: number | null
   remaining_amount?: number | null
   product_model?: {
@@ -1723,6 +1725,7 @@ export interface CheckoutPayload {
   payment_method?: string
   collection_payment_account_id?: number
   sender_transfer_number?: string
+  confirm_extension?: boolean
   customer_id: number
   distributor_id?: number
   sales_user_id?: number

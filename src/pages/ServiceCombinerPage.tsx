@@ -1024,7 +1024,7 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
             : annualRenewalPrice
           setRenewalLine(
             applyContractDeviceIdentity(
-              createDeviceLine(price, undefined, { contractDate, minDownPercent }),
+              createDeviceLine(price, undefined, { contractDate, minDownPercent, defaultPaymentTerm: 'cash' }),
               currentDeviceIdentity(),
             ),
           )
@@ -1466,7 +1466,18 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
     >
       {isEditMode ? null : <PosContractTypeTabs onClear={resetServiceForm} />}
       <form
+        noValidate
         onSubmit={handleSubmit}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return
+          if (e.ctrlKey || e.metaKey) return
+          const target = e.target as HTMLElement | null
+          if (!target) return
+          if (target.tagName === 'TEXTAREA' || target.tagName === 'BUTTON') return
+          if (target.tagName === 'INPUT' || target.tagName === 'SELECT') {
+            e.preventDefault()
+          }
+        }}
         className="pos-form grid grid-cols-1 items-start gap-md lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]"
       >
         <div className="space-y-md">

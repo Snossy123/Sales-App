@@ -32,13 +32,15 @@ export function SubscriptionRenewalQueuePage() {
   const user = useAuthStore((s) => s.user)
   const canRenew = userHasPermission(user, 'sales.pos.new') || userHasPermission(user, 'sales.pos')
   const [dueStatusFilter, setDueStatusFilter] = useState<'overdue' | 'upcoming' | 'all'>('overdue')
+  const [search, setSearch] = useState('')
 
   const query = useQuery({
-    queryKey: ['review', 'subscription-renewals', dueStatusFilter],
+    queryKey: ['review', 'subscription-renewals', dueStatusFilter, search.trim()],
     queryFn: () =>
       listSubscriptionRenewals({
         due_status: dueStatusFilter,
         days_ahead: 30,
+        search: search.trim() || undefined,
       }),
   })
 
@@ -52,6 +54,9 @@ export function SubscriptionRenewalQueuePage() {
       />
 
       <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="ابحث بالعميل، الهاتف، السيريال، الشريحة أو رقم العقد..."
         selects={[
           {
             id: 'due_status',
@@ -77,11 +82,18 @@ export function SubscriptionRenewalQueuePage() {
               className: 'tabular-nums',
               render: (row) =>
                 row.customer_phone ? (
-                  <a href={`tel:${row.customer_phone}`} className="text-primary hover:underline">
-                    {row.customer_phone}
-                  </a>
+                  <div className="flex flex-col gap-0.5">
+                    <a href={`tel:${row.customer_phone}`} className="text-primary hover:underline" dir="ltr">
+                      {row.customer_phone}
+                    </a>
+                    {row.customer_phone_invalid ? (
+                      <span className="inline-flex w-fit rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                        رقم غير قياسي
+                      </span>
+                    ) : null}
+                  </div>
                 ) : (
-                  '—'
+                  <span className="text-xs text-amber-800">غير مسجّل</span>
                 ),
             },
             {

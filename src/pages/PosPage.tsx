@@ -283,6 +283,9 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     () => deviceDraft?.renewalUsername ?? deviceDraft?.deviceLines?.[0]?.username ?? '',
   )
   const [renewalCustomerLocked, setRenewalCustomerLocked] = useState(() => deviceDraft?.renewalCustomerLocked ?? false)
+  const [confirmExtension, setConfirmExtension] = useState(false)
+  const [staleDraftConfirmed, setStaleDraftConfirmed] = useState(false)
+  const [contractNotes, setContractNotes] = useState('')
   const [transactionSource, setTransactionSource] = useState<TransactionSource>(
     () => deviceDraft?.transactionSource ?? 'branch',
   )
@@ -498,6 +501,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     setApplyTransportationFee(transport > 0)
     setTransportationFee(transport)
     setFeeDiscountAmount(Number(invoice.discount_amount ?? 0))
+    setContractNotes(invoice.notes ?? '')
     if (invoice.source_invoice && invoice.contract_kind === 'ownership_transfer') {
       setSourceTransferInvoice(invoice.source_invoice)
     }
@@ -1193,7 +1197,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       : productQuery.data
       ? resolveGpsUnitPrice(productQuery.data, {
           contractKind: 'subscription_renewal',
-          paymentTerm: deviceLines[0]?.paymentTerm ?? 'installment',
+          paymentTerm: deviceLines[0]?.paymentTerm ?? 'cash',
           renewalType,
         })
       : renewalType === 'permanent'
@@ -1214,6 +1218,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     const identity = identityFromCustomerDevice(device)
     setSelectedCustomerDevice(device)
     setRenewalManualDevice(false)
+    setConfirmExtension(false)
     setRenewalSerial(identity.serialNumber)
     setRenewalPhysicalSerial(identity.physicalSerial)
     setRenewalSim(identity.simNumber)
@@ -1299,7 +1304,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     const price = productQuery.data
       ? resolveGpsUnitPrice(productQuery.data, {
           contractKind: 'subscription_renewal',
-          paymentTerm: deviceLines[0]?.paymentTerm ?? 'installment',
+          paymentTerm: deviceLines[0]?.paymentTerm ?? 'cash',
           renewalType,
         })
       : renewalType === 'permanent'
@@ -1952,6 +1957,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
           ? ownershipTransferFeePlan
           : undefined,
       lines,
+      ...(contractNotes.trim() ? { notes: contractNotes.trim() } : {}),
       ...checkoutPayment.paymentPayload(needsCheckoutPayment),
     }
 
@@ -1989,6 +1995,9 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
 
     if (contractKind === 'subscription_renewal' && sourceRenewalCandidate) {
       payload.source_sales_invoice_id = sourceRenewalCandidate.sales_invoice_id
+    }
+    if (contractKind === 'subscription_renewal' && activeDeviceNeedsExtensionConfirm && confirmExtension) {
+      payload.confirm_extension = true
     }
 
     checkoutMutation.mutate(payload)
@@ -2130,6 +2139,29 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       : undefined) ||
     undefined
 
+  const activeDeviceExpiry =
+    contractKind === 'subscription_renewal'
+      ? selectedCustomerDevice?.subscription_renewal_date?.slice(0, 10) ?? null
+      : null
+  const activeDeviceIsPermanent =
+    contractKind === 'subscription_renewal' && selectedCustomerDevice?.renewal_type === 'permanent'
+  const activeDeviceNeedsExtensionConfirm =
+    contractKind === 'subscription_renewal' &&
+    !isEditMode &&
+    !activeDeviceIsPermanent &&
+    (deviceLines[0]?.renewalType ?? 'annual') === 'annual' &&
+    Boolean(activeDeviceExpiry && activeDeviceExpiry >= contractDate)
+  const projectedNextExpiry = useMemo(() => {
+    if (contractKind !== 'subscription_renewal') return null
+    if ((deviceLines[0]?.renewalType ?? 'annual') === 'permanent') return null
+    const base = activeDeviceExpiry && activeDeviceExpiry >= contractDate
+      ? activeDeviceExpiry
+      : contractDate
+    return addDays(base, 365)
+  }, [contractKind, deviceLines, activeDeviceExpiry, contractDate])
+  const isStaleRestoredDraft =
+    Boolean(deviceDraft && !isEditMode && deviceDraft.contractDate && deviceDraft.contractDate < cairoTodayYmd())
+
   const submitDisabled = replacementIncomplete ||
     checkoutMutation.isPending || restoreBlocked ||
     !selectedCustomer ||
@@ -2137,6 +2169,9 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     deviceLines.length === 0 ||
     (isOwnershipTransfer && !hasTransferSource) ||
     (contractKind === 'subscription_renewal' && !renewalReady) ||
+    (contractKind === 'subscription_renewal' && activeDeviceIsPermanent && !isEditMode) ||
+    (activeDeviceNeedsExtensionConfirm && !confirmExtension) ||
+    (isStaleRestoredDraft && !staleDraftConfirmed) ||
     (!manualDeviceEntry && !warehouseId && !isEditMode) ||
     (!manualDeviceEntry && !allowNegativeInventory && !isEditMode && quantity > available) ||
     !allLinesValid || Boolean(checkoutPaymentError)
@@ -2195,6 +2230,54 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
         </div>
       )}
       {draftError && <p role="alert" className="mb-3 rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error">{draftError}</p>}
+      {deviceDraft && !isEditMode && (
+        <div
+          role="status"
+          className={`mb-3 flex flex-wrap items-center justify-between gap-sm rounded-lg border p-3 text-sm ${
+            isStaleRestoredDraft
+              ? 'border-amber-500/50 bg-amber-50 text-amber-950'
+              : 'border-primary/30 bg-primary/5 text-on-surface'
+          }`}
+        >
+          <div className="space-y-0.5">
+            <p className="font-bold">
+              {isStaleRestoredDraft
+                ? 'تم استرجاع مسودة قديمة من يوم سابق — راجع العميل والتاريخ قبل الحفظ'
+                : 'تم استرجاع مسودة تعاقد محفوظة'}
+            </p>
+            <p className="text-xs opacity-90">
+              {[
+                `النوع: ${contractKindLabel(deviceDraft.contractKind)}`,
+                deviceDraft.selectedCustomer?.name
+                  ? `العميل: ${deviceDraft.selectedCustomer.name}`
+                  : 'بدون عميل محدد',
+                deviceDraft.contractDate ? `التاريخ: ${deviceDraft.contractDate}` : null,
+                `عدد الأجهزة: ${deviceDraft.deviceLines?.length ?? 0}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            {isStaleRestoredDraft && (
+              <label className="mt-1 flex cursor-pointer items-center gap-xs text-xs font-semibold">
+                <input
+                  type="checkbox"
+                  checked={staleDraftConfirmed}
+                  onChange={(e) => setStaleDraftConfirmed(e.target.checked)}
+                  className="size-4 accent-amber-700"
+                />
+                <span>أؤكد أن هذه المسودة تخص العميل والتاريخ الحاليين</span>
+              </label>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={clearActiveForm}
+            className="shrink-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-1.5 text-xs font-bold text-error hover:bg-error/5"
+          >
+            بدء تعاقد جديد (مسح المسودة)
+          </button>
+        </div>
+      )}
       {deviceDraft && !isEditMode && (restoreChecking || restoreUnavailable || restoration.issues.length > 0 || restoration.priceWarnings.length > 0) && (
         <div className="mb-3 space-y-2 rounded-lg border border-tertiary/30 bg-tertiary/10 p-3 text-sm">
           {restoreChecking && <p>جارٍ التحقق من صلاحية بيانات التعاقد والمخزون والأسعار الحالية...</p>}
@@ -2278,7 +2361,19 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       )}
       <form
         id="pos-checkout-form"
+        noValidate
         onSubmit={handleCheckout}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return
+          if (e.ctrlKey || e.metaKey) return
+          const target = e.target as HTMLElement | null
+          if (!target) return
+          const tag = target.tagName
+          if (tag === 'TEXTAREA' || tag === 'BUTTON') return
+          if (tag === 'INPUT' || tag === 'SELECT') {
+            e.preventDefault()
+          }
+        }}
         onChangeCapture={() => setUserEdited(true)}
         className="pos-form w-full pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0"
       >
@@ -2460,6 +2555,34 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                 }
                 submitAttempted={submitAttempted}
                 />
+                {activeDeviceIsPermanent && !isEditMode && (
+                  <p role="alert" className="rounded-lg border border-error/40 bg-error/5 px-md py-sm text-sm font-medium text-error">
+                    هذا الجهاز لديه اشتراك مدى الحياة بالفعل ولا يحتاج إلى تجديد.
+                  </p>
+                )}
+                {activeDeviceNeedsExtensionConfirm && (
+                  <div
+                    role="alert"
+                    className="space-y-xs rounded-lg border border-amber-500/50 bg-amber-50 px-md py-sm text-sm text-amber-950"
+                  >
+                    <p className="font-bold">
+                      تنبيه: اشتراك هذا الجهاز سارٍ حاليًا حتى <span dir="ltr">{activeDeviceExpiry}</span>
+                    </p>
+                    <p className="text-xs">
+                      الموعد الجديد بعد التمديد (سنة إضافية): <strong dir="ltr">{projectedNextExpiry}</strong>.
+                      لن يتم حفظ التجديد إلا بعد تأكيد التمديد صراحةً.
+                    </p>
+                    <label className="mt-1 flex cursor-pointer items-center gap-xs text-xs font-bold">
+                      <input
+                        type="checkbox"
+                        checked={confirmExtension}
+                        onChange={(e) => setConfirmExtension(e.target.checked)}
+                        className="size-4 accent-amber-700"
+                      />
+                      <span>أؤكد تمديد الاشتراك النشط سنة إضافية حتى {projectedNextExpiry}</span>
+                    </label>
+                  </div>
+                )}
               </>
             )}
 
@@ -2555,6 +2678,19 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                 </p>
               )}
             </PosSectionCard>
+            <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-sm sm:p-md">
+              <label htmlFor="pos-contract-notes" className="mb-xs block text-xs font-bold text-on-surface">
+                ملاحظات التعاقد
+              </label>
+              <textarea
+                id="pos-contract-notes"
+                rows={2}
+                value={contractNotes}
+                onChange={(e) => setContractNotes(e.target.value)}
+                placeholder="ملاحظات اختيارية تُحفظ وتظهر في سجل التعاقد..."
+                className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-2 text-sm text-on-surface outline-none focus:border-primary"
+              />
+            </div>
             {needsCheckoutPayment && (
               <CheckoutPaymentSection
                 number={isOwnershipTransfer || contractKind === 'subscription_renewal' ? 4 : 3}

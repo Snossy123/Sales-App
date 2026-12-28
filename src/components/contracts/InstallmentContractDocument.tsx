@@ -13,12 +13,14 @@ import type { SalesInvoice } from '../../api/types'
 import {
   branchLabel,
   buildInstallmentRows,
+  collectionPaymentMethodLabel,
   fmtContractDate,
   fmtContractDateWithWeekday,
   fmtContractMoney,
   installmentTableColumnCount,
   type InstallmentTableCell,
   lineFinancialSummary,
+  resolveCollectionPaymentMethod,
   resolveInvoiceLine,
   resolveLineDiscountSummary,
   resolveLinePlan,
@@ -477,19 +479,58 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
 
   const isRenewal = invoice.contract_kind === 'subscription_renewal'
   const isPermanentRenewal = renewalType === 'permanent'
+  const isCancelledInvoice = invoice.contract_status === 'cancelled'
+  const isRejectedInvoice = invoice.review_status === 'rejected'
+  const actualCollectionMethod = resolveCollectionPaymentMethod(invoice)
+  const collectionMethodLabel = collectionPaymentMethodLabel(actualCollectionMethod, 'كاش')
+  const isWalletOrTransfer = Boolean(actualCollectionMethod && actualCollectionMethod !== 'cash')
   const renewalDisplay =
     renewalType === 'permanent'
       ? renewalTypeLabels.permanent
       : fmtDMY(renewalDate ?? undefined)
 
+  const renewalStatusSuffix = isCancelledInvoice
+    ? ' (ملغى)'
+    : isRejectedInvoice
+      ? ' (مرفوض)'
+      : ''
+
   const contractTitle = isRenewal
-    ? `تجديد الاشتراك ${isInstallment ? 'قسط' : 'كاش'}`
+    ? isInstallment
+      ? `تجديد إشتراك قسط${renewalStatusSuffix}`
+      : isWalletOrTransfer
+        ? `تجديد إشتراك — ${collectionMethodLabel}${renewalStatusSuffix}`
+        : `تجديد إشتراك كاش${renewalStatusSuffix}`
     : isInstallment
       ? `عقد تقسيط${deviceSuffix}`
-      : `عقد كاش${deviceSuffix}`
-  const renewalDateLabel = fmtDMY(
+      : isWalletOrTransfer
+        ? `عقد ${collectionMethodLabel}${deviceSuffix}`
+        : `عقد كاش${deviceSuffix}`
+  const renewalDateObj = new Date(
     renewalDate ?? invoice.invoice_date ?? new Date().toISOString().slice(0, 10),
   )
+  const renewalDateLabel = Number.isNaN(renewalDateObj.getTime())
+    ? fmtDMY(renewalDate ?? invoice.invoice_date ?? new Date().toISOString().slice(0, 10))
+    : `${renewalDateObj.getDate()} / ${renewalDateObj.getMonth() + 1} / ${renewalDateObj.getFullYear()}`
+  const renewalPaidFull =
+    !isCancelledInvoice &&
+    !isRejectedInvoice &&
+    (invoice.payment_status === 'paid' ||
+      (Number(invoice.total ?? 0) > 0 && Number(invoice.paid_amount ?? 0) + 0.009 >= Number(invoice.total ?? 0)))
+  const renewalPaidStatusLabel = isCancelledInvoice
+    ? '( ملغى )'
+    : isRejectedInvoice
+      ? '( مرفوض )'
+      : renewalPaidFull
+        ? '( خالص )'
+        : Number(invoice.paid_amount ?? 0) > 0
+          ? '( مدفوع جزئيًا )'
+          : '( غير مدفوع )'
+  const renewalPaidHeading = isCancelledInvoice || isRejectedInvoice
+    ? 'حالة التعاقد'
+    : renewalPaidFull
+      ? 'تم دفع المبلغ'
+      : 'حالة السداد'
   const renewalFeeAmount =
     line?.line_total != null && line.line_total !== ''
       ? line.line_total
@@ -568,7 +609,7 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
     <div className="ic-renewal-field">
       <span className="ic-renewal-field-label">{label}</span>
       <span className="ic-renewal-field-value" dir={opts?.dir}>
-        {value || '—'}
+        <span className="ic-renewal-field-text">{value || ''}</span>
       </span>
     </div>
   )
@@ -588,37 +629,43 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
           <div className="ic-renewal-container">
             <div className="ic-renewal-fields">
               {renewalField('السيد /', customer?.name ?? '')}
-              {renewalField('اسم المستخدم /', resolveUsername(line, customer))}
+              {renewalField('اسم المستخدم /', resolveUsername(line, customer), { dir: 'ltr' })}
               {hasChangedSerial ? (
                 <>
                   {renewalField('السيريال الأساسي /', physicalSerial, { dir: 'ltr' })}
                   {renewalField('السيريال الجديد /', currentSerial, { dir: 'ltr' })}
                 </>
               ) : (
-                renewalField('رقم السيريال /', currentSerial, { dir: 'ltr' })
+                renewalField('السيريال /', currentSerial, { dir: 'ltr' })
               )}
               {renewalField('الموبايل 1 /', customer?.phone ?? '', { dir: 'ltr' })}
               {renewalField('الموبايل 2 /', customer?.phone_2 ?? '', { dir: 'ltr' })}
-              <div className="ic-renewal-date-row">
-                <span className="ic-renewal-date-label">تاريخ تجديد الاشتراك :</span>
-                <span className="ic-renewal-date-value" dir="ltr">
-                  {renewalDateLabel}
-                </span>
-              </div>
+            </div>
+
+            <div className="ic-renewal-date-row">
+              <span className="ic-renewal-date-label">تاريخ تجديد الاشتراك :</span>
+              <span className="ic-renewal-date-value" dir="ltr">
+                {renewalDateLabel}
+              </span>
             </div>
 
             {!isInstallment ? (
               <div className="ic-renewal-cash-pay">
-                <div className="ic-renewal-cash-paid">
-                  <span>تم دفع المبلغ</span>
-                  <span>(خالص)</span>
-                </div>
                 <div className="ic-renewal-cash-fee">
-                  <div className="ic-renewal-cash-fee-row">تجديد اشتراك (كاش)</div>
-                  <div className="ic-renewal-cash-fee-row">
-                    رسوم تجديد الاشتراك (
-                    <span dir="ltr">{fmtAmount(renewalFeeAmount)}</span>)
+                  <div className="ic-renewal-cash-fee-row ic-renewal-cash-fee-row--method">
+                    تجديد اشتراك ( {collectionMethodLabel} )
                   </div>
+                  <div className="ic-renewal-cash-fee-row">
+                    <span>رسوم تجديد الاشتراك (</span>
+                    <span dir="ltr">{fmtAmount(renewalFeeAmount)}</span>
+                    <span>)</span>
+                  </div>
+                </div>
+                <div className="ic-renewal-cash-paid">
+                  <span className="ic-renewal-cash-paid-heading">{renewalPaidHeading}</span>
+                  <span className={`ic-renewal-cash-paid-badge${renewalPaidFull ? ' is-paid' : ' is-muted'}`}>
+                    {renewalPaidStatusLabel}
+                  </span>
                 </div>
               </div>
             ) : (
@@ -711,13 +758,13 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
             <div className="ic-renewal-signatures">
               <div className="ic-renewal-signature-col ic-renewal-signature-col--right">
                 <div className="ic-signature-role">امضاء المسئول</div>
-                <div className="ic-signature-name">{signerName || 'sama.khaled'}</div>
-                {!isInstallment ? <div className="ic-renewal-signature-line" /> : null}
+                <div className="ic-renewal-signature-line">
+                  {signerName ? <span className="ic-signature-name">{signerName}</span> : null}
+                </div>
               </div>
               <div className="ic-renewal-signature-col ic-renewal-signature-col--left">
                 <div className="ic-signature-role">مدير الفرع</div>
-                <div className="ic-signature-name">Hossam Eleraqy</div>
-                {!isInstallment ? <div className="ic-renewal-signature-line" /> : null}
+                <div className="ic-renewal-signature-line" />
               </div>
             </div>
           </div>

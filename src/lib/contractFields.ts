@@ -821,6 +821,59 @@ function cashDuePayments(
   return derivedCashPayments(schedule, invoice, plan, remainder)
 }
 
+export const COLLECTION_PAYMENT_METHOD_LABELS: Record<string, string> = {
+  cash: 'كاش',
+  wallet: 'محفظة',
+  instapay: 'إنستاباي',
+  bank_transfer: 'تحويل بنكي',
+  card: 'بطاقة',
+  distributor_balance: 'رصيد موزع',
+}
+
+export function resolveCollectionPaymentMethod(invoice: SalesInvoice): string | null {
+  const fromField = (invoice as SalesInvoice & { collection_payment_method?: string | null })
+    .collection_payment_method
+  if (typeof fromField === 'string' && fromField.trim() !== '') {
+    return fromField.trim()
+  }
+
+  const methods = (invoice.payment_transactions ?? [])
+    .filter(
+      (tx) =>
+        Number(tx.amount ?? 0) > 0 &&
+        !tx.refund_of_id &&
+        tx.status !== 'void' &&
+        tx.status !== 'voided' &&
+        Boolean(tx.payment_method?.trim()),
+    )
+    .map((tx) => tx.payment_method!.trim())
+
+  const unique = [...new Set(methods)]
+  if (unique.length > 0) {
+    return unique.join(',')
+  }
+
+  return null
+}
+
+export function collectionPaymentMethodLabel(
+  method?: string | null,
+  fallback = 'كاش',
+): string {
+  if (!method?.trim()) return fallback
+  const labels = method
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => COLLECTION_PAYMENT_METHOD_LABELS[part] ?? part)
+  return labels.length > 0 ? labels.join(' + ') : fallback
+}
+
+export function resolveCollectionMethodLabelForInvoice(invoice: SalesInvoice): string {
+  const method = resolveCollectionPaymentMethod(invoice)
+  return collectionPaymentMethodLabel(method, 'كاش')
+}
+
 export function cashReviewRows(invoice: SalesInvoice): { label: string; value: string }[] {
   const lines = (invoice.lines ?? []).filter(
     (line) => resolveLinePaymentTerm(line, invoice) === 'cash',
@@ -846,13 +899,17 @@ export function cashReviewRows(invoice: SalesInvoice): { label: string; value: s
     remainder += display.remainder
   }
 
+  const method = resolveCollectionPaymentMethod(invoice)
+  const methodLabel = method ? collectionPaymentMethodLabel(method) : null
   const uniqueSchedules = [...new Set(scheduleLabels)]
-  const rows = [
-    {
-      label: 'موعد الكاش',
-      value: uniqueSchedules.length === 1 ? uniqueSchedules[0] : uniqueSchedules.join(' · '),
-    },
-  ]
+  const rows: { label: string; value: string }[] = []
+  if (methodLabel) {
+    rows.push({ label: 'طريقة التحصيل', value: methodLabel })
+  }
+  rows.push({
+    label: methodLabel && method !== 'cash' ? 'موعد السداد' : 'موعد الكاش',
+    value: uniqueSchedules.length === 1 ? uniqueSchedules[0] : uniqueSchedules.join(' · '),
+  })
   if (downPayment > 0) rows.push({ label: 'المقدم', value: fmtContractMoney(downPayment) })
   if (remainder > 0) {
     rows.push({ label: 'المتبقي بعد المقدم', value: fmtContractMoney(remainder) })
@@ -964,7 +1021,9 @@ function lineDetailLabel(line: SalesInvoiceLine, invoice: SalesInvoice): string 
   const plan = resolveLinePlan(line, invoice)
 
   if (term === 'cash') {
-    const rows = [`كاش · ${payment.scheduleLabel ?? cashScheduleLabel(line.cash_schedule)}`]
+    const method = resolveCollectionPaymentMethod(invoice)
+    const methodLabel = collectionPaymentMethodLabel(method, 'كاش')
+    const rows = [`${methodLabel} · ${payment.scheduleLabel ?? cashScheduleLabel(line.cash_schedule)}`]
     if (payment.showDownPayment) {
       rows.push(`مقدم ${fmtContractMoney(payment.downPayment)}`)
       if (payment.remainder > 0) rows.push(`المتبقي ${fmtContractMoney(payment.remainder)}`)
@@ -992,7 +1051,12 @@ function uniformHeaderFields(
 ): ContractPaymentField[] {
   const term = resolveLinePaymentTerm(line, invoice)
 
-  if (term === 'cash') return []
+  if (term === 'cash') {
+    const method = resolveCollectionPaymentMethod(invoice)
+    return method && method !== 'cash'
+      ? [{ label: 'طريقة التحصيل', value: collectionPaymentMethodLabel(method) }]
+      : []
+  }
 
   const plan = resolveLinePlan(line, invoice)
   const fields: ContractPaymentField[] = [{ label: 'طريقة الدفع', value: 'تقسيط' }]

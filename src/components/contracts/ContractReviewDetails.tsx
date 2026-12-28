@@ -3,6 +3,7 @@ import type { SalesInvoice, SalesInvoiceLine } from '../../api/types'
 import {
   displayValue,
   cashScheduleLabel,
+  collectionPaymentMethodLabel,
   contractPaymentSummary,
   fmtContractDate,
   fmtContractMoney,
@@ -10,6 +11,7 @@ import {
   linePaymentDisplay,
   planIsSharedAcrossLines,
   type CashDuePayment,
+  resolveCollectionPaymentMethod,
   resolveInstallmentMethodLabel,
   resolveLinePlan,
   resolveProductModelName,
@@ -171,8 +173,9 @@ function DeviceIdentifiersTable({
 
 function shortPaymentLabel(line: SalesInvoiceLine, invoice: SalesInvoice): string {
   const term = line.payment_term ?? invoice.payment_term
-  const label = paymentTermLabel(term)
-  if (term !== 'cash') return label
+  if (term !== 'cash') return paymentTermLabel(term)
+  const method = resolveCollectionPaymentMethod(invoice)
+  const label = collectionPaymentMethodLabel(method, 'كاش')
   return `${label} · ${cashScheduleLabel(line.cash_schedule)}`
 }
 
@@ -315,7 +318,13 @@ function DeviceDetailCard({
     }
   }
 
-  cells.push({ label: 'طريقة الدفع', value: paymentTermLabel(paymentTerm) })
+  const actualMethod = resolveCollectionPaymentMethod(invoice)
+  cells.push({
+    label: 'طريقة الدفع',
+    value: paymentTerm === 'cash'
+      ? collectionPaymentMethodLabel(actualMethod, 'كاش')
+      : paymentTermLabel(paymentTerm),
+  })
 
   const payment = linePaymentDisplay(line, invoice)
   const sharedPlan = planIsSharedAcrossLines(resolveLinePlan(line, invoice), invoice)
@@ -393,7 +402,12 @@ function ServiceDetailCard({
     cells.push({ label: 'الخصم', value: fmtContractMoney(line.discount) })
   }
   cells.push({ label: 'الصافي', value: fmtContractMoney(line.line_total) })
-  cells.push({ label: 'طريقة الدفع', value: paymentTermLabel(line.payment_term) })
+  cells.push({
+    label: 'طريقة الدفع',
+    value: line.payment_term === 'cash'
+      ? collectionPaymentMethodLabel(resolveCollectionPaymentMethod(invoice), 'كاش')
+      : paymentTermLabel(line.payment_term),
+  })
 
   const payment = linePaymentDisplay(line, invoice)
   const sharedPlan = planIsSharedAcrossLines(resolveLinePlan(line, invoice), invoice)

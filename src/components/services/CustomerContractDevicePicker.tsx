@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { CustomerContractDevice, DeviceOrigin } from '../../api/types'
 import { describeDeviceSerials } from '../../lib/deviceSerials'
-import { normalizeScannedDigits } from '../../lib/scanner'
+import { normalizeScannedInput } from '../../lib/scanner'
+import { normalizeDigits } from '../../lib/normalizeDigits'
 import { isGpsUsernameComplete } from '../../lib/gpsUsername'
 import type { DeviceLineDraft } from '../pos/DeviceLineCard'
 import { GpsUsernameInput } from '../pos/GpsUsernameInput'
@@ -187,7 +188,9 @@ export function CustomerContractDevicePicker({
   const showPhysicalSerialField = Boolean(manual && onRegister && onPhysicalSerialChange)
   const serialError = showErrors && !serialNumber.trim()
   const physicalSerialError = showErrors && showPhysicalSerialField && !physicalSerial.trim()
-  const simError = showErrors && !simNumber.trim()
+  const simTrimmed = simNumber.trim()
+  const simHasNonDigits = simTrimmed !== '' && /\D/.test(simTrimmed)
+  const simError = showErrors && (!simTrimmed || simHasNonDigits)
   const usernameError = showErrors && !isGpsUsernameComplete(username)
 
   return (
@@ -224,6 +227,13 @@ export function CustomerContractDevicePicker({
         <div className="flex flex-wrap gap-x-md gap-y-xs text-xs text-on-surface-variant">
           <span>المصدر: {DEVICE_ORIGIN_LABELS[selectedDevice.origin ?? 'company_stock']}</span>
           <span dir="auto">{describeDeviceSerials(selectedDevice).label}</span>
+          {selectedDevice.renewal_type === 'permanent' ? (
+            <span className="font-semibold text-emerald-700">الاشتراك الحالي: مدى الحياة</span>
+          ) : selectedDevice.subscription_renewal_date ? (
+            <span className="font-semibold text-primary">
+              تاريخ الانتهاء الحالي: <span dir="ltr">{selectedDevice.subscription_renewal_date.slice(0, 10)}</span>
+            </span>
+          ) : null}
         </div>
       )}
 
@@ -258,11 +268,10 @@ export function CustomerContractDevicePicker({
             </label>
             <input
               value={serialNumber}
-              onChange={(e) => onSerialChange(normalizeScannedDigits(e.target.value))}
+              onChange={(e) => onSerialChange(normalizeDigits(normalizeScannedInput(e.target.value)))}
               placeholder="امسح أو أدخل السريال"
               className={`${posScanClass}${serialError ? ' border-error' : ''}`}
               dir="ltr"
-              inputMode="numeric"
               autoComplete="off"
               spellCheck={false}
               disabled={identityLocked && !allowSerialEdit}
@@ -274,11 +283,10 @@ export function CustomerContractDevicePicker({
               <label className={posLabelClass}>السريال الفعلي</label>
               <input
                 value={physicalSerial}
-                onChange={(e) => onPhysicalSerialChange?.(normalizeScannedDigits(e.target.value))}
+                onChange={(e) => onPhysicalSerialChange?.(normalizeDigits(normalizeScannedInput(e.target.value)))}
                 placeholder="امسح أو أدخل السريال الفعلي"
                 className={`${posScanClass}${physicalSerialError ? ' border-error' : ''}`}
                 dir="ltr"
-                inputMode="numeric"
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -289,16 +297,22 @@ export function CustomerContractDevicePicker({
             <label className={posLabelClass}>رقم الشريحة / الكارت</label>
             <input
               value={simNumber}
-              onChange={(e) => onSimChange(normalizeScannedDigits(e.target.value))}
+              onChange={(e) => onSimChange(normalizeDigits(normalizeScannedInput(e.target.value)))}
               placeholder="امسح أو أدخل رقم الشريحة"
-              className={`${posScanClass}${simError ? ' border-error' : ''}`}
+              className={`${posScanClass}${simError || simHasNonDigits ? ' border-error' : ''}`}
               dir="ltr"
               autoComplete="off"
               spellCheck={false}
               inputMode="numeric"
               disabled={identityLocked}
             />
-            {simError && <p className="mt-xs text-xs text-error">رقم الشريحة مطلوب</p>}
+            {simHasNonDigits ? (
+              <p className="mt-xs text-xs text-error">
+                رقم الشريحة يجب أن يحتوي على أرقام فقط (تم الاحتفاظ بما أدخلته للمراجعة).
+              </p>
+            ) : simError ? (
+              <p className="mt-xs text-xs text-error">رقم الشريحة مطلوب</p>
+            ) : null}
           </div>
           <div className={posRequiredWrap(usernameError)}>
             <label className={posLabelClass}>{allowUsernameEdit ? 'اسم المستخدم الجديد' : 'اسم المستخدم'}</label>

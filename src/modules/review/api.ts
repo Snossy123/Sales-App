@@ -123,6 +123,7 @@ export const SUBSCRIPTION_RENEWAL_STATUS_LABELS: Record<SubscriptionRenewalStatu
 export interface SubscriptionRenewalFilters {
   due_status?: 'overdue' | 'upcoming' | 'all' | ''
   days_ahead?: number
+  search?: string
   per_page?: number
 }
 
@@ -130,6 +131,7 @@ export async function listSubscriptionRenewals(filters: SubscriptionRenewalFilte
   const params: Record<string, string | number> = { per_page: filters.per_page ?? 50 }
   if (filters.due_status) params['filter[due_status]'] = filters.due_status
   if (filters.days_ahead != null) params['filter[days_ahead]'] = filters.days_ahead
+  if (filters.search?.trim()) params['filter[search]'] = filters.search.trim()
 
   const { data } = await api.get<PaginatedResponse<SubscriptionRenewalQueueItem>>(
     '/review/subscription-renewals',
