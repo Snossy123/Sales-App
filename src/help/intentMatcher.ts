@@ -153,15 +153,22 @@ const GENERIC_ACTION_TOKENS = new Set([
   'جهاز',
   'اجهزه',
   'عقد',
+  'بكره',
+  'اليوم',
+  'امس',
+  'كام',
+  'كله',
+  'عند',
+  'مش',
 ])
 
 function scoreIntentAgainstQuery(
   intent: HelpIntent,
   normalizedQuery: string,
   contentTokens: string[],
-): { rawScore: number; confidence: number } {
+): { rawScore: number; confidence: number; exactPhraseHit: boolean; exactPhraseWordCount: number } {
   if (!normalizedQuery || contentTokens.length === 0) {
-    return { rawScore: 0, confidence: 0 }
+    return { rawScore: 0, confidence: 0, exactPhraseHit: false, exactPhraseWordCount: 0 }
   }
 
   const titleNorm = normalizeHelpSearchText(intent.titleAr)
@@ -170,13 +177,19 @@ function scoreIntentAgainstQuery(
 
   let rawScore = 0
   let bestPhraseCoverage = 0
+  let exactPhraseHit = false
+  let exactPhraseWordCount = 0
 
   if (normalizedQuery === titleNorm || normalizedQuery === titleEnNorm) {
-    rawScore += 18
+    rawScore += 24
     bestPhraseCoverage = 1
+    exactPhraseHit = true
+    exactPhraseWordCount = Math.max(exactPhraseWordCount, titleNorm.split(' ').length)
   } else if (titleNorm && normalizedQuery.includes(titleNorm)) {
-    rawScore += 12
-    bestPhraseCoverage = Math.max(bestPhraseCoverage, 0.9)
+    rawScore += 15
+    bestPhraseCoverage = Math.max(bestPhraseCoverage, 0.92)
+    exactPhraseHit = true
+    exactPhraseWordCount = Math.max(exactPhraseWordCount, titleNorm.split(' ').length)
   }
 
   let matchedKeywordCount = 0
@@ -187,15 +200,36 @@ function scoreIntentAgainstQuery(
     if (!kwNorm) continue
 
     if (normalizedQuery === kwNorm) {
-      bestKeywordScore = Math.max(bestKeywordScore, 16)
+      bestKeywordScore = Math.max(bestKeywordScore, 22)
       bestPhraseCoverage = 1
+      exactPhraseHit = true
+      exactPhraseWordCount = Math.max(exactPhraseWordCount, kwNorm.split(' ').length)
       matchedKeywordCount++
       continue
     }
 
     if (kwNorm.includes(' ') && normalizedQuery.includes(kwNorm)) {
-      bestKeywordScore = Math.max(bestKeywordScore, 12 + Math.min(4, kwNorm.split(' ').length))
-      bestPhraseCoverage = Math.max(bestPhraseCoverage, 0.88)
+      const wordCount = kwNorm.split(' ').length
+      bestKeywordScore = Math.max(bestKeywordScore, 14 + Math.min(8, wordCount * 2))
+      bestPhraseCoverage = Math.max(bestPhraseCoverage, 0.9)
+      if (wordCount >= 2) {
+        exactPhraseHit = true
+        exactPhraseWordCount = Math.max(exactPhraseWordCount, wordCount)
+      }
+      matchedKeywordCount++
+      continue
+    }
+
+    // Check filler-stripped match (e.g. "أعمل تعاقد جديد إزاي" -> "اعمل تعاقد جديد" matches "اعمل تعاقد جديد ازاي" base)
+    const kwContentTokens = kwNorm.split(' ').filter((t) => t.length >= 2 && !QUERY_FILLERS.has(t))
+    if (
+      kwContentTokens.length >= 2 &&
+      kwContentTokens.join(' ') === contentTokens.join(' ')
+    ) {
+      bestKeywordScore = Math.max(bestKeywordScore, 22)
+      bestPhraseCoverage = 1
+      exactPhraseHit = true
+      exactPhraseWordCount = Math.max(exactPhraseWordCount, kwContentTokens.length)
       matchedKeywordCount++
       continue
     }
@@ -227,7 +261,7 @@ function scoreIntentAgainstQuery(
     } else {
       // Multi-word keyword partial token coverage
       const kwTokens = kwNorm.split(' ').filter((t) => t.length >= 2)
-      const hits = kwTokens.filter((kt) => {
+      const matchedTokens = kwTokens.filter((kt) => {
         const ktVars = stripArabicPrefix(kt)
         return expandedQueryTokens.some((qVars) =>
           qVars.some(
@@ -236,21 +270,16 @@ function scoreIntentAgainstQuery(
               (qv.length >= 3 && kt.length >= 3 && (qv.includes(kt) || kt.includes(qv))),
           ),
         )
-      }).length
+      })
+      const hits = matchedTokens.length
       if (hits > 0) {
-        // Weight domain-specific tokens higher than generic verbs like "تسجيل" / "إضافة" / "جديد".
-        const specificHits = kwTokens.filter((kt) => {
-          if (GENERIC_ACTION_TOKENS.has(kt)) return false
-          const ktVars = stripArabicPrefix(kt)
-          return expandedQueryTokens.some((qVars) =>
-            qVars.some(
-              (qv) =>
-                ktVars.includes(qv) ||
-                (qv.length >= 3 && kt.length >= 3 && (qv.includes(kt) || kt.includes(qv))),
-            ),
-          )
-        }).length
+        // Weight domain-specific tokens higher than generic verbs/time words.
+        const specificHits = matchedTokens.filter((kt) => !GENERIC_ACTION_TOKENS.has(kt)).length
         if (specificHits === 0) continue
+        // Avoid accidental single-word collisions inside long unrelated questions.
+        if (contentTokens.length >= 2 && kwTokens.length >= 2 && hits === 1 && specificHits === 1) {
+          continue
+        }
         const ratio = hits / kwTokens.length
         bestPhraseCoverage = Math.max(bestPhraseCoverage, ratio)
         bestKeywordScore = Math.max(bestKeywordScore, ratio * 11)
@@ -286,14 +315,14 @@ function scoreIntentAgainstQuery(
   }
 
   if (rawScore <= 0) {
-    return { rawScore: 0, confidence: 0 }
+    return { rawScore: 0, confidence: 0, exactPhraseHit: false, exactPhraseWordCount: 0 }
   }
 
   // Deterministic normalized confidence in [0, 1]
   const baseConfidence = Math.min(1, rawScore / 15)
   const confidence = Math.round(Math.max(baseConfidence, bestPhraseCoverage * 0.72) * 100) / 100
 
-  return { rawScore, confidence }
+  return { rawScore, confidence, exactPhraseHit, exactPhraseWordCount }
 }
 
 /**
@@ -318,19 +347,30 @@ export function resolveIntentDeterministic(
     }
   }
 
-  const allScored: Array<IntentCandidate & { allowed: boolean }> = HELP_INTENT_REGISTRY.map(
-    (intent) => {
-      const { rawScore, confidence } = scoreIntentAgainstQuery(intent, normalized, contentTokens)
-      return {
-        intent,
-        rawScore,
-        confidence,
-        allowed: canAccessIntent(intent, context),
-      }
-    },
-  )
+  const allScored: Array<
+    IntentCandidate & { allowed: boolean; exactPhraseHit: boolean; exactPhraseWordCount: number }
+  > = HELP_INTENT_REGISTRY.map((intent) => {
+    const { rawScore, confidence, exactPhraseHit, exactPhraseWordCount } = scoreIntentAgainstQuery(
+      intent,
+      normalized,
+      contentTokens,
+    )
+    return {
+      intent,
+      rawScore,
+      confidence,
+      exactPhraseHit,
+      exactPhraseWordCount,
+      allowed: canAccessIntent(intent, context),
+    }
+  })
     .filter((entry) => entry.rawScore > 0)
-    .sort((a, b) => b.rawScore - a.rawScore || a.intent.id.localeCompare(b.intent.id))
+    .sort(
+      (a, b) =>
+        b.exactPhraseWordCount - a.exactPhraseWordCount ||
+        b.rawScore - a.rawScore ||
+        a.intent.id.localeCompare(b.intent.id),
+    )
 
   const topAny = allScored[0]
   const permittedScored = allScored.filter((entry) => entry.allowed)
@@ -369,9 +409,18 @@ export function resolveIntentDeterministic(
   }
 
   const gap = secondPermitted ? topPermitted.confidence - secondPermitted.confidence : 1
+  const exactWinner =
+    Boolean(topPermitted.exactPhraseHit) &&
+    (!secondPermitted ||
+      !secondPermitted.exactPhraseHit ||
+      topPermitted.exactPhraseWordCount > secondPermitted.exactPhraseWordCount ||
+      topPermitted.rawScore >= secondPermitted.rawScore + 2)
   const isClearMatch =
     topPermitted.confidence >= HIGH_CONFIDENCE_THRESHOLD &&
-    (!secondPermitted || gap >= MIN_RUNNER_UP_GAP || topPermitted.rawScore >= secondPermitted.rawScore + 4)
+    (exactWinner ||
+      !secondPermitted ||
+      gap >= MIN_RUNNER_UP_GAP ||
+      topPermitted.rawScore >= secondPermitted.rawScore + 4)
 
   if (isClearMatch) {
     const related = topPermitted.intent.relatedIntentIds

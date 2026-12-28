@@ -130,6 +130,7 @@ export function PosContractHeader({
               {onAddCustomer ? (
                 <button
                   type="button"
+                  data-tour="pos-customer-add"
                   onClick={onAddCustomer}
                   className="text-xs font-bold text-primary hover:underline"
                 >
@@ -159,6 +160,7 @@ export function PosContractHeader({
                 {onEditCustomer && (
                   <button
                     type="button"
+                    data-tour="pos-customer-complete"
                     onClick={onEditCustomer}
                     className="mt-1 inline-flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
                   >
@@ -192,7 +194,7 @@ export function PosContractHeader({
         )}
 
         {sourceToggleOptions.length > 0 && (
-          <div>
+          <div data-tour="pos-source-type">
             <label className={posLabelClass}>مصدر التعاقد</label>
             <div className="flex gap-xs">
               {sourceToggleOptions.map((item) => (
@@ -209,7 +211,7 @@ export function PosContractHeader({
           </div>
         )}
 
-        <div className={posRequiredWrap(sourceError)}>
+        <div data-tour="pos-source-party" className={posRequiredWrap(sourceError)}>
           {transactionSource === 'sales' ? (
             <>
               <SearchableSelect
@@ -231,7 +233,7 @@ export function PosContractHeader({
               )}
             </>
           ) : transactionSource === 'branch' ? (
-            <>
+            <div data-tour="pos-branch">
               <SearchableSelect
                 data-tour="pos-source"
                 label="الفرع"
@@ -247,7 +249,7 @@ export function PosContractHeader({
                 hasError={sourceError}
               />
               {sourceError && <p className="mt-xs text-xs text-error">يجب اختيار الفرع</p>}
-            </>
+            </div>
           ) : transactionSource === 'distributor' ? (
             <>
               <SearchableSelect
@@ -271,7 +273,7 @@ export function PosContractHeader({
           ) : null}
         </div>
 
-        <div>
+        <div data-tour="pos-contract-date">
           <label className={posLabelClass}>تاريخ التعاقد</label>
           <div className="relative">
             <AppDatePicker

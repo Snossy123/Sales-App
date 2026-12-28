@@ -21,7 +21,7 @@ export function CheckoutPaymentSection({ payment, number, subtitle, showErrors, 
     <PosSectionCard number={number} title="طريقة تحصيل المبلغ عند التعاقد" subtitle={subtitle} contentClassName="space-y-sm p-sm sm:p-md">
       <label className="block text-sm">
         طريقة التحصيل
-        <select className="mt-xs w-full rounded-lg border border-outline-variant bg-surface px-sm py-2" value={checkoutPaymentMethod} onChange={(event) => {
+        <select data-tour="pos-payment-method" className="mt-xs w-full rounded-lg border border-outline-variant bg-surface px-sm py-2" value={checkoutPaymentMethod} onChange={(event) => {
           setCheckoutPaymentMethod(event.target.value)
           setCheckoutAccountId('')
           setCheckoutSenderNumber('')
@@ -35,7 +35,7 @@ export function CheckoutPaymentSection({ payment, number, subtitle, showErrors, 
       {isCheckoutTransfer && <>
         <label className="block text-sm">
           {checkoutPaymentMethod === 'bank_transfer' ? 'حساب البنك المفعل' : 'رقم المحفظة / انستا المفعل'}
-          <select className="mt-xs w-full rounded-lg border border-outline-variant bg-surface px-sm py-2" value={checkoutAccountId} onChange={(event) => setCheckoutAccountId(event.target.value ? Number(event.target.value) : '')}>
+          <select data-tour="pos-collection-account" className="mt-xs w-full rounded-lg border border-outline-variant bg-surface px-sm py-2" value={checkoutAccountId} onChange={(event) => setCheckoutAccountId(event.target.value ? Number(event.target.value) : '')}>
             <option value="">اختر الحساب</option>
             {(checkoutAccountsQuery.data ?? []).map((account) => <option key={account.id} value={account.id}>{account.beneficiary_name} — {account.account_number || account.phone}{account.bank_name ? ` (${account.bank_name})` : ''}</option>)}
           </select>
@@ -44,7 +44,7 @@ export function CheckoutPaymentSection({ payment, number, subtitle, showErrors, 
         {checkoutAccountsQuery.isError && <p role="alert" className="text-sm text-error">تعذر تحميل حسابات التحصيل. <button type="button" className="underline" onClick={() => void checkoutAccountsQuery.refetch()}>إعادة المحاولة</button></p>}
         <label className="block text-sm">
           رقم التحويل من العميل
-          <input className="mt-xs w-full rounded-lg border border-outline-variant bg-surface px-sm py-2" dir="ltr" maxLength={50} value={checkoutSenderNumber} onChange={(event) => setCheckoutSenderNumber(event.target.value)} placeholder="01xxxxxxxxx" />
+          <input data-tour="pos-transfer-reference" className="mt-xs w-full rounded-lg border border-outline-variant bg-surface px-sm py-2" dir="ltr" maxLength={50} value={checkoutSenderNumber} onChange={(event) => setCheckoutSenderNumber(event.target.value)} placeholder="01xxxxxxxxx" />
         </label>
       </>}
       {showErrors && error && <p role="alert" className="text-sm text-error">{error}</p>}

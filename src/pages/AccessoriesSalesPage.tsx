@@ -268,7 +268,7 @@ export function AccessoriesSalesPage() {
 
       <form onSubmit={onSubmit} className="grid grid-cols-1 gap-md lg:grid-cols-[1.2fr_1fr]">
         <div className="space-y-md">
-          <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
+          <section data-tour="pos-customer" className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
             <h2 className="mb-sm font-medium">العميل</h2>
             <div className="mb-sm">
               <div className="mb-xs flex items-center justify-between gap-sm">
@@ -318,7 +318,7 @@ export function AccessoriesSalesPage() {
             ) : null}
           </section>
 
-          <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
+          <section data-tour="pos-accessory-list" className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
             <h2 className="mb-sm font-medium">إكسسوارات</h2>
             <div className="grid grid-cols-1 gap-sm sm:grid-cols-2">
               {(accessoriesQuery.data ?? []).map((product) => {
@@ -371,7 +371,7 @@ export function AccessoriesSalesPage() {
           </section>
         </div>
 
-        <aside className="h-fit space-y-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-md lg:sticky lg:top-4">
+        <aside data-tour="pos-summary" className="h-fit space-y-sm rounded-xl border border-outline-variant bg-surface-container-lowest p-md lg:sticky lg:top-4">
           <h2 className="font-medium">السلة</h2>
           {cart.length === 0 && (
             <p className="text-sm text-on-surface-variant">أضف إكسسوار أو باكدج</p>
@@ -430,6 +430,7 @@ export function AccessoriesSalesPage() {
 
           <button
             type="submit"
+            data-tour="pos-submit"
             disabled={checkoutMutation.isPending || cart.length < 1 || warehouseId == null}
             className="flex w-full items-center justify-center gap-xs rounded-lg bg-primary py-2 text-sm text-on-primary"
           >

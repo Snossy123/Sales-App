@@ -6,7 +6,13 @@ import { recordHelpAnalyticsEvent } from '../help/intentAnalytics'
 import { canAccessIntent, getIntentByTourId } from '../help/intentRegistry'
 import { getTourLabels, resolveTourLocale } from '../tours/labels'
 import { getTourConfig } from '../tours/registry'
-import { evaluateStepValidation, resolveTourSteps, type ResolvedTourStep } from '../tours/resolveSteps'
+import {
+  evaluateStepStopGuardrail,
+  evaluateStepValidation,
+  focusStepTarget,
+  resolveTourSteps,
+  type ResolvedTourStep,
+} from '../tours/resolveSteps'
 import type { TourId, TourLocale } from '../tours/types'
 import { waitForElement } from '../tours/waitForElement'
 import { useAuthStore } from '../stores/authStore'
@@ -17,6 +23,7 @@ import { useTourStore } from '../stores/tourStore'
 export type StartTourOptions = {
   force?: boolean
   source?: 'chat' | 'guide' | 'deep_link' | 'button'
+  stepId?: string
 }
 
 let activeTour: Tour | null = null
@@ -45,19 +52,26 @@ function buildStepTextHtml(
   total: number,
   options: {
     sensitive: boolean
+    guardrailNotice?: string
+    stopOnGuardrail?: boolean
     hasWaitForAction: boolean
     validationMessage?: string
     labels: ReturnType<typeof getTourLabels>
   },
 ): string {
   const parts: string[] = [`<p>${content}</p>`]
+  if (options.guardrailNotice) {
+    parts.push(
+      `<div class="shepherd-guardrail-badge" role="alert" data-tour-guardrail>${options.guardrailNotice}</div>`,
+    )
+  }
   if (options.sensitive) {
     parts.push(`<div class="shepherd-sensitive-badge">${options.labels.sensitiveBadge}</div>`)
-  } else if (options.hasWaitForAction) {
+  } else if (options.hasWaitForAction && !options.stopOnGuardrail) {
     parts.push(`<p class="shepherd-action-hint">${options.labels.actionHint}</p>`)
   }
   parts.push(
-    `<div class="shepherd-validation-msg" data-tour-validation hidden>${options.validationMessage ?? options.labels.validationFallback}</div>`,
+    `<div class="shepherd-validation-msg" role="alert" data-tour-validation hidden>${options.validationMessage ?? options.labels.validationFallback}</div>`,
   )
   parts.push(`<span class="shepherd-step-counter">${options.labels.stepOf(stepNumber, total)}</span>`)
   return parts.join('')
@@ -131,10 +145,11 @@ async function buildShepherdTour(
     const stepNumber = index + 1
     const validationMsg = step.validationMessage ?? labels.validationFallback
 
-    const showValidationNotice = (visible: boolean) => {
+    const showValidationNotice = (visible: boolean, customMessage?: string) => {
       const currentEl = tour.getCurrentStep()?.getElement()
       const notice = currentEl?.querySelector('[data-tour-validation]') as HTMLElement | null
       if (notice) {
+        if (customMessage) notice.textContent = customMessage
         notice.hidden = !visible
       }
     }
@@ -144,6 +159,8 @@ async function buildShepherdTour(
       title: step.title,
       text: buildStepTextHtml(step.content, stepNumber, stepsWithElements.length, {
         sensitive: step.sensitive,
+        guardrailNotice: step.guardrailNotice,
+        stopOnGuardrail: step.stopOnGuardrail,
         hasWaitForAction: Boolean(step.waitForAction),
         validationMessage: validationMsg,
         labels,
@@ -162,6 +179,13 @@ async function buildShepherdTour(
         show: () => {
           cleanupActiveListeners()
           showValidationNotice(false)
+          if (!document.querySelector(step.target) && !step.optional) {
+            showValidationNotice(true, labels.missingTargetStop)
+          }
+          const runtimeStop = evaluateStepStopGuardrail(step, locale)
+          if (runtimeStop) {
+            showValidationNotice(true, runtimeStop)
+          }
           recordHelpAnalyticsEvent({
             type: 'tour_step_viewed',
             source,
@@ -176,6 +200,7 @@ async function buildShepherdTour(
             const targetEl = document.querySelector(actionSelector)
             if (targetEl) {
               const onAction = () => {
+                if (evaluateStepStopGuardrail(step, locale)) return
                 if (step.validate && !evaluateStepValidation(step.validate)) return
                 showValidationNotice(false)
               }
@@ -203,7 +228,7 @@ async function buildShepherdTour(
         ...(step.allowSkip
           ? [
               {
-                text: isLast ? labels.stop : labels.skip,
+                text: isLast || step.stopOnGuardrail ? labels.stop : labels.skip,
                 classes: 'shepherd-button shepherd-button-ghost',
                 action: () => {
                   const meta = getCurrentStepMeta(tour, stepsWithElements)
@@ -214,24 +239,39 @@ async function buildShepherdTour(
               },
             ]
           : []),
-        {
-          text: isLast ? labels.finish : labels.next,
-          classes: 'shepherd-button shepherd-button-primary',
-          action: () => {
-            if (step.validate && !evaluateStepValidation(step.validate)) {
-              showValidationNotice(true)
-              return
-            }
-            showValidationNotice(false)
-            if (isLast) {
-              finishedCleanly = true
-              tour.complete()
-              callbacks.onComplete()
-            } else {
-              tour.next()
-            }
-          },
-        },
+        ...(step.stopOnGuardrail
+          ? []
+          : [
+              {
+                text: isLast ? labels.finish : labels.next,
+                classes: 'shepherd-button shepherd-button-primary',
+                action: () => {
+                  if (!document.querySelector(step.target) && !step.optional) {
+                    showValidationNotice(true, labels.missingTargetStop)
+                    return
+                  }
+                  const runtimeStop = evaluateStepStopGuardrail(step, locale)
+                  if (runtimeStop) {
+                    showValidationNotice(true, runtimeStop)
+                    focusStepTarget(step.target)
+                    return
+                  }
+                  if (step.validate && !evaluateStepValidation(step.validate)) {
+                    showValidationNotice(true, validationMsg)
+                    focusStepTarget(step.validate.selector)
+                    return
+                  }
+                  showValidationNotice(false)
+                  if (isLast) {
+                    finishedCleanly = true
+                    tour.complete()
+                    callbacks.onComplete()
+                  } else {
+                    tour.next()
+                  }
+                },
+              },
+            ]),
       ],
     })
   }
@@ -258,6 +298,7 @@ export async function runTour(
   onComplete: () => void,
   options?: {
     source?: 'chat' | 'guide' | 'deep_link' | 'button'
+    stepId?: string
     onCancel?: (stepId: string | null, stepIndex: number | null) => void
   },
 ): Promise<boolean> {
@@ -299,15 +340,21 @@ export async function runTour(
   if (!built) return false
 
   activeTour = built.tour
+  const requestedStep = options?.stepId
+    ? built.steps.find((s) => s.id === options.stepId)
+    : undefined
   recordHelpAnalyticsEvent({
     type: 'tour_started',
     source,
     intent_id: linkedIntent?.id ?? null,
     tour_id: tourId,
-    step_id: built.steps[0]?.id ?? null,
-    step_index: 0,
+    step_id: requestedStep?.id ?? built.steps[0]?.id ?? null,
+    step_index: requestedStep ? built.steps.findIndex((s) => s.id === requestedStep.id) : 0,
   })
   built.tour.start()
+  if (requestedStep) {
+    built.tour.show(requestedStep.id)
+  }
   return true
 }
 
@@ -348,6 +395,7 @@ export function useTourRunner() {
         },
         {
           source: options?.source ?? 'button',
+          stepId: options?.stepId,
           onCancel: () => {
             markDismissed(tourId, user)
           },
@@ -373,17 +421,19 @@ export function useTourDeepLink() {
 
   useEffect(() => {
     const rawTourId = searchParams.get('tour')?.trim()
+    const rawStepId = searchParams.get('step')?.trim() || undefined
     if (!rawTourId || !user) return
 
     const config = getTourConfig(rawTourId)
     if (!config) return
 
-    const navKey = `${location.key}:${location.pathname}:${rawTourId}`
+    const navKey = `${location.key}:${location.pathname}:${rawTourId}:${rawStepId ?? ''}`
     if (handledDeepLinks.has(navKey)) return
 
     const stripTourParam = () => {
       const next = new URLSearchParams(searchParams)
       next.delete('tour')
+      next.delete('step')
       setSearchParams(next, { replace: true })
     }
 
@@ -393,7 +443,7 @@ export function useTourDeepLink() {
       // dev mount/unmount cycle never swallows a real ?tour= deep link.
       handledDeepLinks.add(navKey)
       lastDeepLinkStartedAt = Date.now()
-      void startTour(config.id, { force: true, source: 'deep_link' }).finally(() => {
+      void startTour(config.id, { force: true, source: 'deep_link', stepId: rawStepId }).finally(() => {
         stripTourParam()
       })
     }, 450)

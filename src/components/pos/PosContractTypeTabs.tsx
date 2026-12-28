@@ -19,19 +19,20 @@ export function PosContractTypeTabs({ onClear }: PosContractTypeTabsProps) {
   return (
     <div className="mb-md flex flex-wrap items-center justify-between gap-sm">
       <div className="flex flex-wrap gap-xs">
-        <NavLink to="/pos" end className={tabClass}>
+        <NavLink to="/pos" end data-tour="pos-tab-devices" className={tabClass}>
           تعاقد جديد (أجهزة)
         </NavLink>
-        <NavLink to="/pos/services" className={tabClass}>
+        <NavLink to="/pos/services" data-tour="pos-tab-services" className={tabClass}>
           تعاقد خدمات
         </NavLink>
-        <NavLink to="/sales/accessories" className={tabClass}>
+        <NavLink to="/sales/accessories" data-tour="pos-tab-accessories" className={tabClass}>
           بيع إكسسوار
         </NavLink>
       </div>
       {onClear ? (
         <button
           type="button"
+          data-tour="pos-clear"
           onClick={() => setConfirmOpen(true)}
           className="inline-flex items-center rounded-lg border border-outline-variant px-md py-2 text-sm font-bold text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
         >

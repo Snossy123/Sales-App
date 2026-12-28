@@ -141,7 +141,7 @@ export function BranchSwitcher() {
         </label>
       )}
 
-      <label className="flex items-center gap-xs text-xs sm:text-sm" title={BRANCH_SWITCHER_TOOLTIP}>
+      <label data-tour="pos-work-branch" className="flex items-center gap-xs text-xs sm:text-sm" title={BRANCH_SWITCHER_TOOLTIP}>
         <span className="inline-flex items-center gap-1 whitespace-nowrap text-on-surface-variant">
           <Icon name="store" size={16} className="text-primary no-flip" />
           <span>فرع العمل</span>

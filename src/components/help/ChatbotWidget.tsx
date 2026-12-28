@@ -277,18 +277,19 @@ export function ChatbotWidget({ placement = 'header' }: ChatbotWidgetProps) {
       setOpen(false)
 
       if (sameRoute && sameMode) {
-        void startTour(intent.tourId, { force: true, source: 'chat' })
+        void startTour(intent.tourId, { force: true, source: 'chat', stepId: intent.tourStepId })
         return
       }
 
       const targetUrl = buildIntentDeepLink(intent, {
         includeTour: true,
+        includeStep: true,
         branchId,
         departmentId,
       })
 
       if (replayOnly && sameRoute) {
-        void startTour(intent.tourId, { force: true, source: 'chat' })
+        void startTour(intent.tourId, { force: true, source: 'chat', stepId: intent.tourStepId })
         return
       }
 
@@ -312,6 +313,7 @@ export function ChatbotWidget({ placement = 'header' }: ChatbotWidgetProps) {
 
     if (bot.kind === 'matched' && bot.matched) {
       const { intent, goal } = bot.matched
+      const isBlockedGuardrail = intent.guardrailStatus === 'blocked'
       return (
         <div className="mt-2 space-y-2.5">
           {goal && (
@@ -320,21 +322,48 @@ export function ChatbotWidget({ placement = 'header' }: ChatbotWidgetProps) {
               {goal}
             </p>
           )}
+          {intent.guardrailWarningAr && (
+            <div
+              role="alert"
+              data-testid={`chat-guardrail-warning-${intent.id}`}
+              className={`rounded-lg border px-2.5 py-2 text-xs leading-relaxed ${
+                isBlockedGuardrail
+                  ? 'border-error/40 bg-error/10 text-error'
+                  : 'border-amber-500/50 bg-amber-50 text-amber-950'
+              }`}
+            >
+              {intent.guardrailWarningAr}
+            </div>
+          )}
+          {intent.startConditionAr && !isBlockedGuardrail && (
+            <p className="text-[11px] leading-relaxed text-on-surface-variant">
+              <strong className="font-semibold text-on-surface">شرط البدء: </strong>
+              {intent.startConditionAr}
+            </p>
+          )}
+          {intent.expectedResultAr && !isBlockedGuardrail && (
+            <p className="text-[11px] leading-relaxed text-on-surface-variant">
+              <strong className="font-semibold text-on-surface">النتيجة المتوقعة: </strong>
+              {intent.expectedResultAr}
+            </p>
+          )}
           <p className="flex items-center gap-1 text-[11px] text-on-surface-variant">
             <Icon name="alt_route" size={14} className="shrink-0 no-flip" />
             <span>{intent.breadcrumbAr}</span>
           </p>
 
           <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              data-testid={`chat-open-tour-${intent.id}`}
-              onClick={() => handleOpenAndStart(intent)}
-              className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Icon name="play_arrow" size={15} className="no-flip" />
-              افتح وابدأ معايا
-            </button>
+            {!isBlockedGuardrail && (
+              <button
+                type="button"
+                data-testid={`chat-open-tour-${intent.id}`}
+                onClick={() => handleOpenAndStart(intent)}
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Icon name="play_arrow" size={15} className="no-flip" />
+                افتح وابدأ معايا
+              </button>
+            )}
 
             <button
               type="button"
@@ -346,16 +375,18 @@ export function ChatbotWidget({ placement = 'header' }: ChatbotWidgetProps) {
               اقرأ الدليل
             </button>
 
-            <button
-              type="button"
-              data-testid={`chat-replay-tour-${intent.id}`}
-              onClick={() => handleOpenAndStart(intent, true)}
-              className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs font-medium text-on-surface-variant transition hover:border-primary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              title="إعادة تشغيل الجولة التفاعلية"
-            >
-              <Icon name="replay" size={14} className="no-flip" />
-              إعادة التور
-            </button>
+            {!isBlockedGuardrail && (
+              <button
+                type="button"
+                data-testid={`chat-replay-tour-${intent.id}`}
+                onClick={() => handleOpenAndStart(intent, true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface-container-lowest px-2.5 py-1.5 text-xs font-medium text-on-surface-variant transition hover:border-primary/40 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                title="إعادة تشغيل الجولة التفاعلية"
+              >
+                <Icon name="replay" size={14} className="no-flip" />
+                إعادة التور
+              </button>
+            )}
           </div>
 
           {bot.suggestions && bot.suggestions.length > 0 && (

@@ -150,6 +150,18 @@
   display: none;
 }
 
+.shepherd-guardrail-badge {
+  margin-top: 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgb(185 28 28 / 45%);
+  background: rgb(254 242 242 / 95%);
+  color: #7f1d1d;
+  padding: 0.5rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
 @media (max-width: 640px) {
   .shepherd-element {
     max-width: calc(100vw - 1.5rem);

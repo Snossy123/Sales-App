@@ -343,7 +343,7 @@ export function DeviceLineCard({
           {!lockedFromSource && (
             <>
               <div className={`grid grid-cols-1 ${fieldGap} sm:grid-cols-2 lg:grid-cols-3`}>
-                <div className={posRequiredWrap(Boolean(fieldErrors.serialNumber))}>
+                <div data-tour={index === 0 ? 'pos-device-serial' : undefined} className={posRequiredWrap(Boolean(fieldErrors.serialNumber))}>
                   <label className={posLabelClass}>السريال</label>
                   <input
                     ref={serialInputRef}
@@ -543,7 +543,7 @@ export function DeviceLineCard({
             </div>
           </div>
 
-          <div className="w-full min-w-0">
+          <div data-tour={index === 0 ? 'pos-discount' : undefined} className="w-full min-w-0">
             <OptionalDiscountFields
               label="خصم الجهاز"
               baseAmount={line.unitPrice}
@@ -610,7 +610,7 @@ export function DeviceLineCard({
             {line.paymentTerm === 'installment' ? (
               <div className={embedded ? 'space-y-md' : 'space-y-sm'}>
                 <div className={`grid grid-cols-1 ${fieldGap} sm:grid-cols-2 xl:grid-cols-4`}>
-                  <div>
+                  <div data-tour={index === 0 ? 'pos-down-payment' : undefined}>
                     <label className={posLabelClass}>المقدم</label>
                     <PosMoneyInput
                       min={0}
@@ -619,7 +619,7 @@ export function DeviceLineCard({
                       onChange={(e) => setDownPayment(e.target.value)}
                     />
                   </div>
-                  <div>
+                  <div data-tour={index === 0 ? 'pos-installment-amount' : undefined}>
                     <label className={posLabelClass}>قيمة القسط</label>
                     <PosMoneyInput
                       min={0}
@@ -628,7 +628,7 @@ export function DeviceLineCard({
                       onChange={(e) => setInstallmentAmount(e.target.value)}
                     />
                   </div>
-                  <div>
+                  <div data-tour={index === 0 ? 'pos-installment-count' : undefined}>
                     <label className={posLabelClass}>عدد الأقساط</label>
                     <div
                       className={`${posStaticFieldClass} bg-surface-container-low font-medium tabular-nums`}

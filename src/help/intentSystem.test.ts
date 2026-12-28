@@ -79,8 +79,8 @@ function makeCtx(user: AuthUser, enabledModules: string[] = ['crm', 'hrm', 'acco
 }
 
 describe('HELP_INTENT_REGISTRY integrity & parity', () => {
-  it('defines the 10 priority tasks with known permissions, valid tours, and paired AR/EN guide articles', () => {
-    expect(HELP_INTENT_REGISTRY).toHaveLength(10)
+  it('defines the 10 priority tasks plus 26 POS script intents with known permissions, valid tours, and paired AR/EN guide articles', () => {
+    expect(HELP_INTENT_REGISTRY).toHaveLength(36)
 
     const ids = new Set<string>()
     for (const intent of HELP_INTENT_REGISTRY) {

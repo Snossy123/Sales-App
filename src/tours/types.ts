@@ -19,6 +19,15 @@ export type TourId =
   | 'inventory-add'
   | 'leave-request'
   | 'payroll-monthly'
+  // POS primary & sub-tours from docs/gps-pos-sales-chatbot-guide-tour-script-2026-12-28.md
+  | 'tour-pos-contract-create'
+  | 'tour-pos-customer-add-complete'
+  | 'tour-pos-installments'
+  | 'tour-pos-wallet-payment'
+  | 'tour-pos-suspend-resume'
+  | 'tour-pos-renewal'
+  | 'tour-pos-accessory'
+  | 'tour-pos-review-result'
 
 export type TourLocale = 'ar' | 'en'
 
@@ -34,7 +43,7 @@ export interface TourStepWaitForAction {
 
 export interface TourStepValidation {
   selector: string
-  rule: 'exists' | 'nonEmpty' | 'checked' | 'selectedValue'
+  rule: 'exists' | 'nonEmpty' | 'checked' | 'selectedValue' | 'nonNegative' | 'absent'
 }
 
 export interface TourStepConfig {
@@ -51,6 +60,15 @@ export interface TourStepConfig {
   /** Deterministic DOM validation checked before advancing to the next step. */
   validate?: TourStepValidation
   validationMessage?: LocalizedText
+  /**
+   * Runtime broken-behavior guardrail (Section 8).
+   * Returns a localized stop message when the screen exhibits an unsafe/broken state.
+   */
+  stopIf?: (root: ParentNode) => LocalizedText | null
+  /** Explicit static warning displayed when a step touches an unverified/blocked behavior. */
+  guardrailNotice?: LocalizedText
+  /** When true, stop the tour immediately with guardrailNotice instead of continuing as normal. */
+  stopOnGuardrail?: boolean
   /** Marks payment / approval / delete / save steps so user always confirms manually. */
   sensitive?: boolean
   /** When true, skip step gracefully if target element is absent or hidden. */

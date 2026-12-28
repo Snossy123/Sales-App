@@ -12,6 +12,9 @@ export interface ResolvedTourStep {
   waitForAction?: TourStepWaitForAction
   validate?: TourStepValidation
   validationMessage?: string
+  stopIf?: TourStepConfig['stopIf']
+  guardrailNotice?: string
+  stopOnGuardrail: boolean
   sensitive: boolean
   optional: boolean
   allowSkip: boolean
@@ -55,6 +58,9 @@ export function resolveTourSteps(
       waitForAction: step.waitForAction,
       validate: step.validate,
       validationMessage: step.validationMessage?.[locale],
+      stopIf: step.stopIf,
+      guardrailNotice: step.guardrailNotice?.[locale],
+      stopOnGuardrail: Boolean(step.stopOnGuardrail),
       sensitive: Boolean(step.sensitive),
       optional: Boolean(step.optional),
       allowSkip: step.allowSkip !== false,
@@ -80,11 +86,29 @@ export function evaluateStepValidation(
     return false
   }
 
+  if (validation.rule === 'absent') {
+    return !el
+  }
+
   if (!el) return false
   if (validation.rule === 'exists') return true
 
   if (validation.rule === 'checked') {
     return el instanceof HTMLInputElement && el.checked
+  }
+
+  if (validation.rule === 'nonNegative') {
+    const input =
+      el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
+        ? el
+        : el.querySelector('input, textarea, select')
+    if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement || input instanceof HTMLSelectElement)) {
+      return true
+    }
+    const raw = input.value.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/,/g, '').trim()
+    if (!raw) return true
+    const num = Number(raw)
+    return Number.isFinite(num) && num >= 0
   }
 
   if (validation.rule === 'selectedValue') {
@@ -106,4 +130,28 @@ export function evaluateStepValidation(
   }
 
   return true
+}
+
+export function evaluateStepStopGuardrail(
+  step: Pick<TourStepConfig, 'stopIf'>,
+  locale: TourLocale,
+  root: ParentNode = document,
+): string | null {
+  if (!step.stopIf) return null
+  const result = step.stopIf(root)
+  return result ? result[locale] : null
+}
+
+export function focusStepTarget(selector: string, root: ParentNode = document): void {
+  try {
+    const el = root.querySelector(selector)
+    if (!el) return
+    const focusable =
+      el instanceof HTMLElement && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(el.tagName)
+        ? el
+        : el.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])')
+    focusable?.focus({ preventScroll: false })
+  } catch {
+    // Ignore invalid selectors cleanly.
+  }
 }

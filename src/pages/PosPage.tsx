@@ -2221,8 +2221,8 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
       actions={
         <>
           {!isEditMode ? <>
-            <button type="button" disabled={!draftMeaningful || checkoutMutation.isPending || !contextRestored} onClick={() => setSuspendConfirmOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-primary/30 px-3 py-2 text-sm text-primary disabled:opacity-50"><Icon name="pause_circle" size={20} />تعليق التعاقد</button>
-            <button type="button" disabled={checkoutMutation.isPending} onClick={() => setSuspendedOpen(true)} title="التعاقدات المعلّقة" aria-label={`التعاقدات المعلقة: ${suspended.length}`} className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary disabled:opacity-50"><Icon name="pending_actions" size={20} /><span>التعاقدات المعلّقة</span><span className="rounded-full bg-primary px-2 text-on-primary">{suspended.length}</span></button>
+            <button type="button" data-tour="pos-suspend" disabled={!draftMeaningful || checkoutMutation.isPending || !contextRestored} onClick={() => setSuspendConfirmOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-primary/30 px-3 py-2 text-sm text-primary disabled:opacity-50"><Icon name="pause_circle" size={20} />تعليق التعاقد</button>
+            <button type="button" data-tour="pos-suspended-list" disabled={checkoutMutation.isPending} onClick={() => setSuspendedOpen(true)} title="التعاقدات المعلّقة" aria-label={`التعاقدات المعلقة: ${suspended.length}`} className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary disabled:opacity-50"><Icon name="pending_actions" size={20} /><span>التعاقدات المعلّقة</span><span className="rounded-full bg-primary px-2 text-on-primary">{suspended.length}</span></button>
             <MyContractsButton />
           </> : null}
           <StartTourButton tourId="pos" />
@@ -2562,6 +2562,7 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
                 {activeDeviceNeedsExtensionConfirm && (
                   <div
                     role="alert"
+                    data-tour="pos-renewal-extension-confirm"
                     className="space-y-xs rounded-lg border border-amber-500/50 bg-amber-50 px-md py-sm text-sm text-amber-950"
                   >
                     <p className="font-bold">
@@ -2680,7 +2681,7 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
               )}
             </PosSectionCard>
             <div className="rounded-xl border border-outline-variant bg-surface-container-lowest p-sm sm:p-md">
-              <label htmlFor="pos-contract-notes" className="mb-xs block text-xs font-bold text-on-surface">
+              <label htmlFor="pos-contract-notes" data-tour="pos-contract-notes" className="mb-xs block text-xs font-bold text-on-surface">
                 ملاحظات التعاقد
               </label>
               <textarea
@@ -2724,7 +2725,7 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
             }
             successBlock={
               successMsg && lastInvoice ? (
-                <div className="rounded-lg bg-secondary/10 p-sm text-sm text-secondary">
+                <div data-tour="pos-result-status" className="rounded-lg bg-secondary/10 p-sm text-sm text-secondary">
                   <p>{successMsg}</p>
                   {lastInvoice.contract_kind === 'ownership_transfer' ? (
                     <p className="mt-sm rounded-lg border border-primary/30 bg-primary/5 p-sm text-on-surface-variant">
@@ -2738,6 +2739,7 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
                       <>
                         <Link
                           to={ownershipTransferContractPrintPath(lastInvoice.id)}
+                          data-tour="pos-print"
                           className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
                         >
                           <Icon name="print" size={18} />
@@ -2768,6 +2770,7 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
                           return (
                             <Link
                               key={line.id}
+                              data-tour={index === 0 ? 'pos-print' : undefined}
                               to={contractPrintPath(lastInvoice.id, {
                                 lineId: line.id,
                                 autoPrint: false,

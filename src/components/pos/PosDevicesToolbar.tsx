@@ -58,7 +58,7 @@ export function PosDevicesToolbar({
   return (
     <div data-tour="pos-product">
       <div className="grid grid-cols-1 items-start gap-md sm:grid-cols-2 xl:grid-cols-4">
-        <div>
+        <div data-tour="pos-device-count">
           <label className={posLabelClass}>عدد الأجهزة</label>
           <div className={posStepperClass}>
             <button
@@ -86,7 +86,7 @@ export function PosDevicesToolbar({
         </div>
 
         {enableInstallationFee ? (
-          <div>
+          <div data-tour="pos-installation-fee">
             <label className={`${posLabelClass} flex items-center gap-xs`}>
               {allowDisableFeeInSale ? (
                 <input
@@ -109,18 +109,20 @@ export function PosDevicesToolbar({
         ) : null}
 
         {enableInstallationFee ? (
-          <OptionalDiscountFields
-            label="خصم عام"
-            baseAmount={installationFeePerUnit}
-            amount={feeDiscountAmount}
-            percent={feeDiscountPercent}
-            disabled={feeFieldsDisabled}
-            onChange={onFeeDiscountChange}
-          />
+          <div data-tour="pos-general-discount">
+            <OptionalDiscountFields
+              label="خصم عام"
+              baseAmount={installationFeePerUnit}
+              amount={feeDiscountAmount}
+              percent={feeDiscountPercent}
+              disabled={feeFieldsDisabled}
+              onChange={onFeeDiscountChange}
+            />
+          </div>
         ) : null}
 
         {showTransport ? (
-          <div>
+          <div data-tour="pos-transport-fee">
             <label className={`${posLabelClass} flex items-center gap-xs`}>
               <input
                 type="checkbox"
