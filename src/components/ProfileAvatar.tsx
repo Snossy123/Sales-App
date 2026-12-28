@@ -1,18 +1,21 @@
+import { useState } from 'react'
 import { Icon } from './Icon'
 import { resolvePublicStorageUrl } from '../lib/storageUrl'
 
-export type ProfileAvatarVariant = 'customer' | 'distributor' | 'employee'
+export type ProfileAvatarVariant = 'customer' | 'distributor' | 'employee' | 'user'
 
 const variantIcons: Record<ProfileAvatarVariant, string> = {
   customer: 'person',
   distributor: 'local_shipping',
   employee: 'badge',
+  user: 'person',
 }
 
 const variantStyles: Record<ProfileAvatarVariant, string> = {
   customer: 'bg-primary/15 text-primary',
   distributor: 'bg-secondary/15 text-secondary',
   employee: 'bg-tertiary/15 text-tertiary',
+  user: 'bg-primary text-on-primary',
 }
 
 const sizeClasses = {
@@ -51,13 +54,15 @@ export function ProfileAvatar({
   className = '',
 }: ProfileAvatarProps) {
   const resolvedUrl = resolvePublicStorageUrl(photoUrl)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const sizeClass = sizeClasses[size]
 
-  if (resolvedUrl) {
+  if (resolvedUrl && failedUrl !== resolvedUrl) {
     return (
       <img
         src={resolvedUrl}
         alt={name}
+        onError={() => setFailedUrl(resolvedUrl)}
         className={`shrink-0 rounded-full object-cover ${sizeClass} ${className}`}
       />
     )
@@ -67,8 +72,9 @@ export function ProfileAvatar({
 
   return (
     <span
+      role="img"
+      aria-label={name || 'صورة الملف الشخصي'}
       className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${sizeClass} ${variantStyles[variant]} ${className}`}
-      aria-hidden={Boolean(initials)}
     >
       {initials.length >= 2 ? (
         initials

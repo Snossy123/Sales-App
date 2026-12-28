@@ -577,18 +577,53 @@
 }
 
 .ic-below .ic-pill--num-sm {
-  font-size: 13.5pt;
-  min-width: 16mm;
-  padding-inline: 3mm;
+  font-size: 12.5pt;
+  min-width: 14mm;
+  padding-inline: 2.5mm;
 }
 
-.ic-below .ic-srow--money>.ic-srow-item--amount {
-  flex: 1 1 0;
+.ic-below .ic-srow--meta {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2.5mm;
 }
 
-.ic-below .ic-srow--money>.ic-srow-item--amount .ic-pill--num-sm {
+.ic-below .ic-srow--meta > .ic-srow-item--tech {
+  min-width: 0;
   flex: 1 1 auto;
-  width: 100%;
+  justify-content: flex-end;
+}
+
+.ic-below .ic-srow--meta .ic-pill--sm {
+  max-width: 58mm;
+  min-width: 24mm;
+}
+
+.ic-below .ic-srow--money {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 2mm;
+  row-gap: 1.4mm;
+}
+
+.ic-below .ic-srow--money > .ic-srow-item--amount {
+  flex: 1 1 auto;
+  min-width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.2mm;
+}
+
+.ic-below .ic-srow--money > .ic-srow-item--amount .ic-pill--num-sm {
+  flex: 1 0 auto;
+  width: auto;
+  min-width: 14mm;
+  box-sizing: border-box;
+  overflow: visible;
 }
 
 .ic-below .ic-pill--schedule,
@@ -1873,12 +1908,14 @@
 
 .ownership-transfer-contract .ic-ot-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 2mm;
   margin-bottom: 2mm;
   align-items: stretch;
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .ownership-transfer-contract .ic-ot-card {
@@ -1887,6 +1924,8 @@
   overflow: hidden;
   background: #fff;
   margin-bottom: 2mm;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .ownership-transfer-contract .ic-ot-grid .ic-ot-card {
@@ -1954,8 +1993,8 @@
 
 .ownership-transfer-contract .ic-ot-device .ic-ot-row,
 .ownership-transfer-contract .ic-ot-financial .ic-ot-row {
-  /* Wide enough for «تاريخ انتهاء الاشتراك» on one line. */
-  grid-template-columns: 6mm 33mm minmax(0, 1fr);
+  /* Wide enough for «تاريخ انتهاء الاشتراك» on one line without pushing out of the card. */
+  grid-template-columns: 6mm minmax(0, 33mm) minmax(0, 1fr);
 }
 
 .ownership-transfer-contract .ic-ot-device .ic-ot-row-label,
@@ -2034,6 +2073,9 @@
   /* Grow less than grids/signatures so terms do not balloon. */
   flex: 0.55 1 auto;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .ownership-transfer-contract .ic-ot-terms p {

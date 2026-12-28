@@ -109,19 +109,19 @@ export function OwnershipTransferContractDocument({
             'بيانات المالك السابق',
             'person',
             <>
-              {infoRow('الاسم :', previousOwner?.name ?? '', 'person')}
-              {infoRow('الرقم القومي :', previousOwner?.national_id ?? '', 'badge', { dir: 'ltr' })}
-              {infoRow('رقم الهاتف :', previousOwner?.phone ?? '', 'call', { dir: 'ltr' })}
+              {infoRow('الاسم :', previousOwner?.name?.trim() || 'غير مسجل', 'person')}
+              {infoRow('الرقم القومي :', previousOwner?.national_id?.trim() || 'غير مسجل', 'badge', { dir: 'ltr' })}
+              {infoRow('رقم الهاتف :', previousOwner?.phone?.trim() || 'غير مسجل', 'call', { dir: 'ltr' })}
             </>,
           )}
           {card(
             'بيانات المالك الجديد',
             'person',
             <>
-              {infoRow('الاسم :', newOwner?.name ?? '', 'person')}
-              {infoRow('الرقم القومي :', newOwner?.national_id ?? '', 'badge', { dir: 'ltr' })}
-              {infoRow('رقم الهاتف :', newOwner?.phone ?? '', 'call', { dir: 'ltr' })}
-              {infoRow('رقم الهاتف 2 :', newOwner?.phone_2?.trim() || '-', 'call', { dir: 'ltr' })}
+              {infoRow('الاسم :', newOwner?.name?.trim() || 'غير مسجل', 'person')}
+              {infoRow('الرقم القومي :', newOwner?.national_id?.trim() || 'غير مسجل', 'badge', { dir: 'ltr' })}
+              {infoRow('رقم الهاتف :', newOwner?.phone?.trim() || 'غير مسجل', 'call', { dir: 'ltr' })}
+              {infoRow('رقم الهاتف 2 :', newOwner?.phone_2?.trim() || '—', 'call', { dir: 'ltr' })}
             </>,
           )}
         </div>
@@ -133,25 +133,25 @@ export function OwnershipTransferContractDocument({
             <>
               {infoRow(
                 'السريال :',
-                resolveSerial(deviceLine, newOwner as Customer | undefined),
+                resolveSerial(deviceLine, newOwner as Customer | undefined) || 'غير مسجل',
                 'barcode',
                 { dir: 'ltr' },
               )}
               {infoRow(
                 'رقم الشريحة :',
-                resolveSim(deviceLine, newOwner as Customer | undefined),
+                resolveSim(deviceLine, newOwner as Customer | undefined) || 'غير مسجل',
                 'sim_card',
                 { dir: 'ltr' },
               )}
               {infoRow(
                 'اسم المستخدم :',
-                resolveUsername(deviceLine, newOwner as Customer | undefined),
+                resolveUsername(deviceLine, newOwner as Customer | undefined) || 'غير مسجل',
                 'person',
               )}
-              {infoRow('المركبة :', vehicle, 'directions_car')}
+              {infoRow('المركبة :', vehicle || 'غير مسجل', 'directions_car')}
               {infoRow(
                 'تاريخ انتهاء الاشتراك :',
-                subscriptionExpiry === '—' ? '' : subscriptionExpiry,
+                subscriptionExpiry === '—' ? 'غير محدد' : subscriptionExpiry,
                 'calendar_month',
               )}
             </>,
@@ -162,7 +162,11 @@ export function OwnershipTransferContractDocument({
             'التفاصيل المالية',
             'payments',
             <>
-              {infoRow('تاريخ النقل', financial.transferDate, 'calendar_month')}
+              {infoRow(
+                'تاريخ النقل',
+                financial.transferDate === '—' ? 'غير محدد' : financial.transferDate,
+                'calendar_month',
+              )}
               {moneyRow('رسوم نقل الملكية', financial.ownershipTransferFee, 'payments')}
               {moneyRow('تجديد الاشتراك', financial.subscriptionRenewalFee, 'autorenew')}
               {moneyRow('أقساط متبقية', financial.remainingInstallmentsOnSource, 'receipt_long')}

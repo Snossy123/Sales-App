@@ -27,7 +27,6 @@ export function SidebarNavItem({
       <NavLink
         to={navTo}
         end={item.end}
-        title={item.label}
         aria-label={item.label}
         className={`relative flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-all ${
           isActive
@@ -45,7 +44,7 @@ export function SidebarNavItem({
     <NavLink
       to={navTo}
       end={item.end}
-      title={collapsed ? item.label : undefined}
+      aria-label={collapsed ? item.label : undefined}
       className={`flex items-center rounded-xl transition-all ${
         collapsed ? 'justify-center px-sm py-sm' : 'gap-base px-sm py-sm'
       } ${

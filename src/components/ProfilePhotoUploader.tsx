@@ -1,21 +1,32 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
+import type { AuthUser } from '../api/types'
 import { ProfileAvatar, type ProfileAvatarVariant } from './ProfileAvatar'
 import { ToastBanner } from './ToastBanner'
 
-type ProfileEntityType = 'customer' | 'employee'
+type ProfileEntityType = 'customer' | 'employee' | 'user'
+
+const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
+const MAX_BYTES = 2 * 1024 * 1024
+
+interface ProfilePhotoResponse {
+  profile_photo_url: string | null
+  user?: AuthUser
+}
 
 interface ProfilePhotoUploaderProps {
   entityType: ProfileEntityType
-  entityId: number
+  entityId?: number
   name: string
   photoUrl?: string | null
   variant: ProfileAvatarVariant
   canEdit?: boolean
+  canDelete?: boolean
   readOnlyHint?: string
+  helperNote?: string
   queryKeys?: string[][]
-  onUpdated?: (photoUrl: string | null) => void
+  onUpdated?: (photoUrl: string | null, user?: AuthUser) => void
   layout?: 'horizontal' | 'vertical'
 }
 
@@ -26,7 +37,9 @@ export function ProfilePhotoUploader({
   photoUrl,
   variant,
   canEdit = true,
+  canDelete = true,
   readOnlyHint,
+  helperNote,
   queryKeys = [],
   onUpdated,
   layout = 'horizontal',
@@ -35,45 +48,70 @@ export function ProfilePhotoUploader({
   const queryClient = useQueryClient()
   const [preview, setPreview] = useState<string | null>(null)
   const [toast, setToast] = useState('')
+  const [error, setError] = useState('')
 
-  const endpointBase = entityType === 'customer' ? `/customers/${entityId}` : `/employees/${entityId}`
+  const endpointBase =
+    entityType === 'user'
+      ? '/auth/me'
+      : entityType === 'customer'
+        ? `/customers/${entityId}`
+        : `/employees/${entityId}`
 
-  const invalidate = async (nextUrl: string | null) => {
+  const invalidate = async (nextUrl: string | null, updatedUser?: AuthUser) => {
     for (const key of queryKeys) {
       await queryClient.invalidateQueries({ queryKey: key })
     }
-    onUpdated?.(nextUrl)
+    onUpdated?.(nextUrl, updatedUser)
   }
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
       const formData = new FormData()
       formData.append('photo', file)
-      const { data } = await api.post<{ profile_photo_url: string }>(
+      const { data } = await api.post<ProfilePhotoResponse>(
         `${endpointBase}/profile-photo`,
         formData,
       )
-      return data.profile_photo_url
+      return data
     },
-    onSuccess: async (url) => {
+    onSuccess: async (data) => {
       setPreview(null)
-      await invalidate(url)
+      setError('')
+      await invalidate(data.profile_photo_url, data.user)
+      setToast('تم تحديث الصورة الشخصية بنجاح')
     },
-    onError: (err) => setToast(getErrorMessage(err)),
+    onError: (err) => {
+      setPreview(null)
+      setError(getErrorMessage(err))
+    },
   })
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
-      await api.delete(`${endpointBase}/profile-photo`)
+      const { data } = await api.delete<ProfilePhotoResponse>(`${endpointBase}/profile-photo`)
+      return data
     },
-    onSuccess: async () => {
+    onSuccess: async (data) => {
       setPreview(null)
-      await invalidate(null)
+      setError('')
+      await invalidate(null, data?.user)
+      setToast('تم حذف الصورة الشخصية')
     },
-    onError: (err) => setToast(getErrorMessage(err)),
+    onError: (err) => setError(getErrorMessage(err)),
   })
 
   const handleFile = (file: File) => {
+    setError('')
+    setToast('')
+    if (!ALLOWED_TYPES.has(file.type)) {
+      setError('نوع الملف غير مدعوم. يُسمح فقط بصور PNG أو JPG أو WEBP.')
+      return
+    }
+    if (file.size > MAX_BYTES) {
+      setError('حجم الصورة يتجاوز الحد الأقصى المسموح (2 ميجابايت).')
+      return
+    }
+
     const reader = new FileReader()
     reader.onload = () => setPreview(reader.result as string)
     reader.readAsDataURL(file)
@@ -93,7 +131,7 @@ export function ProfilePhotoUploader({
       <ProfileAvatar name={name} photoUrl={displayUrl} variant={variant} size="lg" />
 
       {canEdit ? (
-        <div>
+        <div className="min-w-0">
           <input
             ref={inputRef}
             type="file"
@@ -112,22 +150,34 @@ export function ProfilePhotoUploader({
               onClick={() => inputRef.current?.click()}
               className="rounded-lg bg-primary px-md py-1.5 text-xs font-bold text-on-primary transition-colors hover:opacity-90 disabled:opacity-50"
             >
-              {busy ? 'جاري الرفع...' : 'تغيير الصورة'}
+              {uploadMutation.isPending
+                ? 'جاري الرفع...'
+                : photoUrl
+                  ? 'استبدال الصورة'
+                  : 'رفع صورة'}
             </button>
-            {photoUrl && (
+            {photoUrl && canDelete && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => deleteMutation.mutate()}
                 className="rounded-lg border border-error/30 px-sm py-1.5 text-xs font-medium text-error transition-colors hover:bg-error/5 disabled:opacity-50"
               >
-                حذف
+                {deleteMutation.isPending ? 'جاري الحذف...' : 'حذف'}
               </button>
             )}
           </div>
           <p className="mt-1 text-[11px] leading-tight text-on-surface-variant">
-            PNG أو JPG، بحد أقصى 2MB
+            PNG أو JPG أو WEBP، بحد أقصى 2MB
           </p>
+          {helperNote && (
+            <p className="mt-1 text-[11px] leading-tight text-on-surface-variant">{helperNote}</p>
+          )}
+          {error && (
+            <p role="alert" className="mt-1 max-w-[240px] text-xs font-medium text-error">
+              {error}
+            </p>
+          )}
         </div>
       ) : readOnlyHint ? (
         <p className="text-sm text-on-surface-variant">{readOnlyHint}</p>

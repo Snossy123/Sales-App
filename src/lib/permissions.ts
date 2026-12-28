@@ -267,7 +267,7 @@ export const navEntries: NavEntry[] = [
         { to: '/admin/trash', icon: 'delete', label: 'سلة المهملات', roles: ['super_admin', 'admin'] },
         { to: '/admin/faq', icon: 'quiz', label: 'إدارة الأسئلة', roles: ['super_admin', 'admin'] },
         { to: '/admin/feedback', icon: 'rate_review', label: 'ملاحظات المستخدمين', roles: ['super_admin', 'admin'] },
-        { to: '/admin/settings', icon: 'settings', label: 'إعدادات النظام', roles: ['super_admin'] },
+        { to: '/admin/settings', icon: 'settings', label: 'إعدادات النظام', roles: ['super_admin', 'admin'] },
         { to: '/pricing/promotions', icon: 'local_offer', label: 'العروض', roles: ['super_admin', 'admin'] },
         { to: '/help/manual', icon: 'menu_book', label: 'دليل الاستخدام', roles: ['super_admin', 'admin'] },
         { to: '/help/faq', icon: 'help', label: 'المساعدة', roles: ['super_admin', 'admin', 'sales', 'reviewer', 'collector', 'call_center', 'crm', 'accountant', 'hr_manager'] },
@@ -361,7 +361,7 @@ const routeRoles: Record<string, DemoRole[]> = {
   '/admin/users': ['super_admin', 'admin'],
   '/admin/roles': ['super_admin', 'admin'],
   '/admin/activity-log': ['super_admin', 'admin'],
-  '/admin/settings': ['super_admin'],
+  '/admin/settings': ['super_admin', 'admin'],
   '/crm/ceo': ['super_admin', 'admin', 'crm'],
   '/crm/referrals': ['super_admin', 'admin', 'crm'],
   '/crm/referrals/add': ['super_admin', 'admin', 'crm'],
@@ -393,7 +393,7 @@ function resolveEnabledModules(
 function usesStrictPermissions(path: string): boolean {
   return /^\/(?:hrm|services|contract-templates)(?:\/|$)/.test(path)
     || path === '/sync-debug'
-    || path === '/admin/settings'
+    || /^\/admin\/settings(?:\/|$)/.test(path)
     || /^\/invoices\/(?:mine$|[^/]+\/(?:edit|contract-print|ownership-transfer-contract|service-contract|warranty-card)(?:\/|$))/.test(path)
     || path === '/invoices'
 }
@@ -465,7 +465,6 @@ export function canAccessRoute(
   const isSystemAdmin = user?.roles?.some(({ name }) => name === 'Admin') === true
   const isAdministrationManager = user?.roles?.some(({ name }) => name === 'AdministrationManager') === true
   if (isAdministrationManager && /^\/invoices\/[^/]+\/edit$/.test(normalized)) return true
-  if (normalized === '/admin/settings') return isSystemAdmin
   if (normalized === '/departments' || normalized === '/gps/management') {
     return Boolean(user) && routeRoles[normalized].includes(role)
   }
@@ -566,9 +565,6 @@ export function canAccessRoute(
 
   if (normalized.startsWith('/admin')) {
     const adminRoute = normalized === '/admin/users' ? '/admin/users' : (normalized.match(/^\/admin\/[^/]+/)?.[0] ?? '/admin/users')
-    if (adminRoute === '/admin/settings' && role !== 'super_admin') {
-      return false
-    }
     const allowed = routeRoles[adminRoute] ?? routeRoles['/admin/users']
     if (allowed?.includes(role)) return true
     return userHasPermission(user, 'users.manage')

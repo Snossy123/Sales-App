@@ -395,7 +395,7 @@ export function PosOwnershipTransferSection({
       )}
 
       {selectedSourceInvoice && (
-        <div className="rounded-lg border border-primary/30 bg-primary/5 p-md">
+        <div className="min-w-0 overflow-hidden rounded-lg border border-primary/30 bg-primary/5 p-md">
           <div className="mb-sm flex flex-wrap items-start justify-between gap-sm">
             <div>
               <p className="font-semibold text-on-surface">
@@ -433,10 +433,10 @@ export function PosOwnershipTransferSection({
             </div>
             <div>
               <dt className="text-on-surface-variant">تاريخ التعاقد</dt>
-              <dd className="font-medium">
+              <dd className="font-medium tabular-nums">
                 {selectedSourceInvoice.invoice_date
                   ? formatInvoiceDate(selectedSourceInvoice.invoice_date)
-                  : '—'}
+                  : 'غير محدد'}
               </dd>
             </div>
           </dl>
@@ -451,7 +451,7 @@ export function PosOwnershipTransferSection({
       )}
 
       {!selectedSourceInvoice && selectedSourceDevice && (
-        <div className="rounded-lg border border-primary/30 bg-primary/5 p-md">
+        <div className="min-w-0 overflow-hidden rounded-lg border border-primary/30 bg-primary/5 p-md">
           <div className="mb-sm flex flex-wrap items-start justify-between gap-sm">
             <div>
               <p className="font-semibold text-on-surface">

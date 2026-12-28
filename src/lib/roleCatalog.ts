@@ -21,7 +21,6 @@ export const ROLE_ASSIGNMENT_EXCLUDED = new Set(['Admin', 'AdministrationManager
 
 /** Permissions denied to AdministrationManager / BranchManager (denylist model). */
 export const MANAGER_DENIED_PERMISSIONS = new Set([
-  'system.settings.manage',
   'sync.manage',
   'scope.organization',
   'roles.manage',
@@ -30,13 +29,21 @@ export const MANAGER_DENIED_PERMISSIONS = new Set([
   'trash.force_delete',
 ])
 
-/** Build manager permission keys: all catalog keys except denylist + exclusive scope. */
+/** Permissions assigned to managers only explicitly (never auto-selected). */
+export const EXPLICIT_ONLY_MANAGER_PERMISSIONS = new Set([
+  'system.settings.manage',
+])
+
+/** Build manager permission keys: all catalog keys except denylist/explicit-only + exclusive scope. */
 export function buildManagerPermissionKeys(
   allKeys: string[],
   scope: 'scope.administration' | 'scope.branch',
 ): string[] {
   const base = allKeys.filter(
-    (key) => !MANAGER_DENIED_PERMISSIONS.has(key) && !key.startsWith('scope.'),
+    (key) =>
+      !MANAGER_DENIED_PERMISSIONS.has(key)
+      && !EXPLICIT_ONLY_MANAGER_PERMISSIONS.has(key)
+      && !key.startsWith('scope.'),
   )
   return [...base, scope]
 }

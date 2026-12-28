@@ -949,11 +949,18 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
 
             <div className="ic-below">
             <div className="ic-summary">
-              <div className="ic-srow ic-srow--money">
+              <div className="ic-srow ic-srow--meta">
                 <span className="ic-srow-item ic-srow-item--date">
                   <span className="ic-pill-label">تم التعاقد يوم</span>
                   <span className="ic-pill ic-pill--date">{fmtDMYWeekday(invoice.invoice_date)}</span>
                 </span>
+                <span className="ic-srow-item ic-srow-item--tech">
+                  <span className="ic-pill-label">الفني</span>
+                  <span className="ic-pill ic-pill--sm">{resolveTechnician(line, invoice)}</span>
+                </span>
+              </div>
+
+              <div className="ic-srow ic-srow--money">
                 <span className="ic-srow-item ic-srow-item--amount">
                   <span className="ic-pill-label">الإجمالي بالرسوم</span>
                   <span className="ic-pill ic-pill--num-sm">
@@ -976,13 +983,9 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
                     </span>
                   </span>
                 ) : null}
-                <span className="ic-srow-item ic-srow-item--grow">
+                <span className="ic-srow-item ic-srow-item--amount">
                   <span className="ic-pill-label">متبقى مبلغ</span>
-                  <span className="ic-pill">{fmtAmount(balanceDisplay)}</span>
-                </span>
-                <span className="ic-srow-item ic-srow-item--grow">
-                  <span className="ic-pill-label">الفني</span>
-                  <span className="ic-pill ic-pill--sm">{resolveTechnician(line, invoice)}</span>
+                  <span className="ic-pill ic-pill--num-sm">{fmtAmount(balanceDisplay)}</span>
                 </span>
               </div>
 

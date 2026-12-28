@@ -7,6 +7,7 @@ export interface DepartmentKpi {
   trendIcon: string
   trendText: string
   trendColor: string
+  to?: string
 }
 
 export interface DepartmentHealthCard {
@@ -19,6 +20,7 @@ export interface DepartmentHealthCard {
   valueColor: string
   icon: string
   iconColor: string
+  to?: string
 }
 
 export interface DepartmentBranchRow {
@@ -48,10 +50,19 @@ function formatPct(part: number, total: number): string {
   return `${formatNumber(Math.round((part / total) * 100))}%`
 }
 
+export interface DepartmentDashboardLinkResolver {
+  inventory?: boolean
+  invoices?: boolean
+  branches?: boolean
+  branchInventory?: boolean
+  movements?: boolean
+}
+
 export function buildDepartmentDashboard(
   dept: Department | Administration,
   branches: Branch[],
   inventoryRows: InventoryOverviewRow[] = [],
+  allowedLinks?: DepartmentDashboardLinkResolver,
 ): DepartmentDashboardData {
   const stock = dept.administration_stock
   const totalStock = stock?.quantity ?? 0
@@ -85,6 +96,13 @@ export function buildDepartmentDashboard(
   const distributionRateText = formatPct(distributed, totalStock)
   const sellThroughRateText = formatPct(soldTotal, distributed)
 
+  const adminId = dept.id
+  const canInv = allowedLinks?.inventory ?? false
+  const canInvoices = allowedLinks?.invoices ?? false
+  const canBranches = allowedLinks?.branches ?? false
+  const canBranchInv = allowedLinks?.branchInventory ?? false
+  const canMovements = allowedLinks?.movements ?? false
+
   const kpis: DepartmentKpi[] = [
     {
       label: 'إجمالي مخزون GPS',
@@ -92,6 +110,7 @@ export function buildDepartmentDashboard(
       trendIcon: 'inventory',
       trendText: branchSummaryText,
       trendColor: 'text-primary',
+      to: canInv ? `/inventory?department=${adminId}` : canBranches ? `/branches?department=${adminId}` : undefined,
     },
     {
       label: 'مخزون معلّق (مركزي)',
@@ -99,6 +118,7 @@ export function buildDepartmentDashboard(
       trendIcon: 'pending_actions',
       trendText: pending > 0 ? `${pendingRateText} من الإجمالي · بانتظار التوزيع` : 'لا يوجد مخزون معلّق',
       trendColor: pending > 0 ? 'text-[#FF9800]' : 'text-on-surface-variant',
+      to: canInv ? `/inventory?department=${adminId}&row_type=pending` : undefined,
     },
     {
       label: 'موزّع على الفروع',
@@ -106,6 +126,7 @@ export function buildDepartmentDashboard(
       trendIcon: 'local_shipping',
       trendText: totalStock > 0 ? `${distributionRateText} من الإجمالي` : 'لا يوجد مخزون',
       trendColor: 'text-on-surface-variant',
+      to: canInv ? `/inventory?department=${adminId}&row_type=branch` : canBranches ? `/branches?department=${adminId}` : undefined,
     },
     {
       label: 'معدل البيع والربط',
@@ -113,6 +134,7 @@ export function buildDepartmentDashboard(
       trendIcon: soldTotal > 0 ? 'trending_up' : 'sell',
       trendText: distributed > 0 ? 'نسبة المباع من الموزّع' : 'لا توجد مبيعات بعد',
       trendColor: soldTotal > 0 ? 'text-[#34A853]' : 'text-on-surface-variant',
+      to: canInvoices ? '/invoices?kind=new_contract' : canInv ? `/inventory?department=${adminId}&row_type=branch` : undefined,
     },
   ]
 
@@ -127,6 +149,7 @@ export function buildDepartmentDashboard(
       valueColor: 'text-[#0D47A1]',
       icon: 'storefront',
       iconColor: 'text-[#1976D2]',
+      to: canInv ? `/inventory?department=${adminId}&row_type=branch` : canBranchInv ? '/inventory/branch' : undefined,
     },
     {
       label: 'تم البيع والربط',
@@ -138,6 +161,7 @@ export function buildDepartmentDashboard(
       valueColor: 'text-[#155724]',
       icon: 'check_circle',
       iconColor: 'text-[#34A853]',
+      to: canInvoices ? '/invoices?kind=new_contract' : undefined,
     },
     {
       label: 'في العهدة',
@@ -149,6 +173,7 @@ export function buildDepartmentDashboard(
       valueColor: 'text-[#663C00]',
       icon: 'assignment_ind',
       iconColor: 'text-[#FF9800]',
+      to: canBranchInv ? '/inventory/branch' : undefined,
     },
     {
       label: 'قيد النقل / الصيانة',
@@ -160,6 +185,7 @@ export function buildDepartmentDashboard(
       valueColor: 'text-[#5F1919]',
       icon: 'build',
       iconColor: 'text-[#D32F2F]',
+      to: canMovements ? '/inventory/movements' : canBranchInv ? '/inventory/branch' : undefined,
     },
   ]
 
@@ -174,6 +200,7 @@ export function buildDepartmentDashboard(
       valueColor: 'text-on-surface',
       icon: 'inventory_2',
       iconColor: 'text-on-surface-variant',
+      to: canBranchInv ? '/inventory/branch' : canInv ? `/inventory?department=${adminId}` : undefined,
     })
   }
 

@@ -389,6 +389,46 @@ describe('scoped navigation', () => {
     expect(canAccessRoute('/contract-templates', settings)).toBe(false)
     expect(canAccessRoute('/admin/settings', settings)).toBe(false)
   })
+
+  it('controls /admin/settings route and nav strictly by system.settings.manage or Admin role', () => {
+    const managerWithoutPerm = user({
+      roles: [{ id: 2, name: 'AdministrationManager' }],
+      permissions: ['branches.manage', 'settings.manage'],
+    })
+    const managerWithPerm = user({
+      roles: [{ id: 2, name: 'AdministrationManager' }],
+      permissions: ['branches.manage', 'system.settings.manage'],
+    })
+    const systemAdmin = user({
+      roles: [{ id: 1, name: 'Admin' }],
+      permissions: [],
+    })
+    const demoOnlySuperAdmin = user({
+      demo_role: 'super_admin',
+      permissions: ['dashboard.view'],
+    })
+
+    expect(canAccessRoute('/admin/settings', managerWithoutPerm)).toBe(false)
+    expect(canAccessRoute('/admin/settings/branding', managerWithoutPerm)).toBe(false)
+    expect(navLabels(managerWithoutPerm)).not.toContain('إعدادات النظام')
+
+    expect(canAccessRoute('/admin/settings', managerWithPerm)).toBe(true)
+    expect(canAccessRoute('/admin/settings/', managerWithPerm)).toBe(true)
+    expect(canAccessRoute('/admin/settings/branding', managerWithPerm)).toBe(true)
+    expect(navLabels(managerWithPerm)).toContain('إعدادات النظام')
+
+    expect(canAccessRoute('/admin/settings', systemAdmin)).toBe(true)
+    expect(navLabels(systemAdmin)).toContain('إعدادات النظام')
+
+    expect(canAccessRoute('/admin/settings', demoOnlySuperAdmin)).toBe(false)
+    expect(navLabels(demoOnlySuperAdmin)).not.toContain('إعدادات النظام')
+
+    // Regression check: other /admin pages and strict routes remain unchanged for AdministrationManager
+    expect(canAccessRoute('/admin/users', managerWithoutPerm)).toBe(true)
+    expect(canAccessRoute('/admin/roles', managerWithoutPerm)).toBe(true)
+    expect(canAccessRoute('/departments', managerWithPerm)).toBe(false)
+    expect(canAccessRoute('/sync-debug', managerWithPerm)).toBe(false)
+  })
 })
 
 describe('module visibility', () => {

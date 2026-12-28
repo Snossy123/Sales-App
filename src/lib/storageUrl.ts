@@ -4,27 +4,38 @@ function getApiOrigin(): string | undefined {
   return apiUrl.replace(/\/api\/v1\/?$/, '').replace(/\/$/, '')
 }
 
-function ensureAbsoluteUrl(url: string): string {
+function ensureAbsoluteUrl(url: string): string | undefined {
+  const trimmed = url.trim()
+  if (!trimmed) return undefined
+
+  const lower = trimmed.toLowerCase()
+  if (lower.startsWith('javascript:') || lower.startsWith('vbscript:')) {
+    return undefined
+  }
+
+  if (lower.startsWith('data:')) {
+    return lower.startsWith('data:image/') ? trimmed : undefined
+  }
+
   if (
-    url.startsWith('blob:')
-    || url.startsWith('data:')
-    || url.startsWith('http://')
-    || url.startsWith('https://')
+    lower.startsWith('blob:')
+    || lower.startsWith('http://')
+    || lower.startsWith('https://')
   ) {
-    return url
+    return trimmed
   }
 
-  if (url.startsWith('//')) {
-    return `https:${url}`
+  if (trimmed.startsWith('//')) {
+    return `https:${trimmed}`
   }
 
-  if (url.startsWith('/')) {
+  if (trimmed.startsWith('/')) {
     const origin = getApiOrigin() ?? (typeof window !== 'undefined' ? window.location.origin : '')
-    return `${origin}${url}`
+    return `${origin}${trimmed}`
   }
 
   // API sometimes returns "domain.com/path" without a scheme — treat as absolute HTTPS.
-  return `https://${url.replace(/^\/+/, '')}`
+  return `https://${trimmed.replace(/^\/+/, '')}`
 }
 
 /**
@@ -34,7 +45,8 @@ function ensureAbsoluteUrl(url: string): string {
 export function resolvePublicStorageUrl(url?: string | null): string | undefined {
   if (!url) return undefined
 
-  let resolved = ensureAbsoluteUrl(url)
+  const resolved = ensureAbsoluteUrl(url)
+  if (!resolved) return undefined
 
   if (import.meta.env.VITE_STORAGE_USE_PUBLIC_PREFIX === 'true') {
     if (resolved.includes('/public/storage/')) return resolved

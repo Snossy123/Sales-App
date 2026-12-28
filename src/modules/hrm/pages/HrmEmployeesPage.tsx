@@ -604,7 +604,7 @@ export function HrmEmployeesPage() {
                 <span className="inline-flex items-center gap-sm">
                   <ProfileAvatar
                     name={row.name}
-                    photoUrl={row.profile_photo_url}
+                    photoUrl={row.profile_photo_url || row.user?.profile_photo_url}
                     variant="employee"
                     size="sm"
                   />

@@ -188,6 +188,24 @@ describe('Contextual Help Fail-Closed Access Control', () => {
     expect(allowedIds.has('collection-accounts')).toBe(false)
   })
 
+  it('grants system-settings help article to AdministrationManager only when system.settings.manage is present', () => {
+    const managerWithPerm = makeUser({
+      roles: [{ id: 2, name: 'AdministrationManager', name_ar: 'مدير الإدارة' }],
+      permissions: ['system.settings.manage'],
+    })
+    const managerWithoutPerm = makeUser({
+      roles: [{ id: 2, name: 'AdministrationManager', name_ar: 'مدير الإدارة' }],
+      permissions: ['branches.manage', 'settings.manage'],
+    })
+
+    for (const articles of [arArticles, enArticles]) {
+      const allowedWith = new Set(filterAccessibleHelpArticles(articles, { user: managerWithPerm }).map((a) => a.id))
+      const allowedWithout = new Set(filterAccessibleHelpArticles(articles, { user: managerWithoutPerm }).map((a) => a.id))
+      expect(allowedWith.has('system-settings')).toBe(true)
+      expect(allowedWithout.has('system-settings')).toBe(false)
+    }
+  })
+
   it('fails closed on missing enabledModules, missing/false flags, and unknown permissions/flags', () => {
     const fullAdmin = makeFullAdminUser()
 

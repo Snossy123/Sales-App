@@ -8,7 +8,6 @@ import { AsyncState } from '../../components/AsyncState'
 import { BranchPageHeader } from '../../components/enterprise/BranchPageHeader'
 import { BranchKpiGrid } from '../../components/enterprise/BranchKpiGrid'
 import { BranchInventoryTable } from '../../components/enterprise/BranchInventoryTable'
-import { BranchOperationsPanel } from '../../components/enterprise/BranchOperationsPanel'
 import { buildBranchDashboard, getBranchWarehouseId } from '../../lib/branchDashboard'
 import { useAuthStore } from '../../stores/authStore'
 import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
@@ -89,13 +88,8 @@ export function BranchDetailPage() {
 
           <BranchPageHeader branch={branch} />
           <BranchKpiGrid kpis={branch.kpis} />
-          <div className="grid grid-cols-1 gap-xl lg:grid-cols-12">
-            <div className="space-y-xl lg:col-span-8">
-              <BranchInventoryTable products={branch.products} />
-            </div>
-            <div className="space-y-xl lg:col-span-4">
-              <BranchOperationsPanel branch={branch} />
-            </div>
+          <div className="w-full">
+            <BranchInventoryTable products={branch.products} />
           </div>
         </div>
       )}

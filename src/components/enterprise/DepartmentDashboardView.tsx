@@ -11,6 +11,7 @@ import { GpsDeviceTable } from './GpsDeviceTable'
 import { buildDepartmentDashboard } from '../../lib/departmentDashboard'
 import { formatNumber } from '../../lib/format'
 import { userCanPerform } from '../../lib/access'
+import { canAccessRoute } from '../../lib/permissions'
 import { useAuthStore } from '../../stores/authStore'
 
 interface DepartmentDashboardViewProps {
@@ -84,8 +85,14 @@ export function DepartmentDashboardView({
 
   const dashboard = useMemo(() => {
     if (!administration) return null
-    return buildDepartmentDashboard(administration, branches)
-  }, [administration, branches])
+    return buildDepartmentDashboard(administration, branches, [], {
+      inventory: canAccessRoute('/inventory', user),
+      invoices: canAccessRoute('/invoices', user),
+      branches: canAccessRoute('/branches', user),
+      branchInventory: canAccessRoute('/inventory/branch', user),
+      movements: canAccessRoute('/inventory/movements', user),
+    })
+  }, [administration, branches, user])
 
   const adminName = administration?.name_ar || administration?.name || '...'
   const isLoading = administrationQuery.isLoading || branchesQuery.isLoading

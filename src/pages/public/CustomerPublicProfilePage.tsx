@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
+import { ProfileAvatar } from '../../components/ProfileAvatar'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
 
 const apiBaseUrl = import.meta.env.VITE_API_URL?.trim() || '/api/v1'
@@ -336,6 +337,13 @@ export function CustomerPublicProfilePage() {
                 <Icon name="verified_user" size={18} />
               </div>
             )}
+            <ProfileAvatar
+              name={customer.name}
+              photoUrl={customer.profile_photo_url}
+              variant="customer"
+              size="sm"
+              className="h-9 w-9 ring-1 ring-outline-variant"
+            />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-on-surface">{customer.name}</p>
               <div className="flex items-center gap-1.5 text-[11px] text-on-surface-variant">
@@ -842,7 +850,21 @@ export function CustomerPublicProfilePage() {
         {activeTab === 'info' && (
           <section className="grid grid-cols-1 gap-md sm:grid-cols-2">
             <div className="rounded-2xl border border-outline-variant bg-surface-container-lowest p-md shadow-xs">
-              <h3 className="mb-sm text-sm font-bold text-on-surface">بيانات العميل</h3>
+              <div className="mb-md flex items-center gap-sm border-b border-outline-variant/60 pb-sm">
+                <ProfileAvatar
+                  name={customer.name}
+                  photoUrl={customer.profile_photo_url}
+                  variant="customer"
+                  size="md"
+                  className="h-14 w-14 ring-2 ring-outline-variant"
+                />
+                <div className="min-w-0">
+                  <h3 className="truncate text-sm font-bold text-on-surface">{customer.name}</h3>
+                  <p className="text-xs text-on-surface-variant">
+                    {customer.status === 'blocked' ? 'حساب موقوف' : 'عميل نشط'}
+                  </p>
+                </div>
+              </div>
               <dl className="space-y-2 text-xs">
                 <div className="flex justify-between gap-2">
                   <dt className="text-on-surface-variant">الاسم</dt>

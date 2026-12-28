@@ -383,10 +383,16 @@ export function HrmEmployeeDetailPage() {
                     entityType="employee"
                     entityId={employee.id}
                     name={employee.name}
-                    photoUrl={employee.profile_photo_url}
+                    photoUrl={employee.profile_photo_url || employee.user?.profile_photo_url || null}
                     variant="employee"
                     layout="vertical"
-                    queryKeys={[['employee', id ?? ''], ['employees']]}
+                    canDelete={Boolean(employee.profile_photo_url)}
+                    helperNote={
+                      !employee.profile_photo_url && employee.user?.profile_photo_url
+                        ? 'تُعرض صورة حساب المستخدم المرتبط'
+                        : undefined
+                    }
+                    queryKeys={[['employee', id ?? ''], ['employees'], ['me', 'employee']]}
                   />
                 </div>
               </div>

@@ -97,8 +97,18 @@ export function CustomerOwnershipTransfersSection({
                 defaultOpen={false}
               >
                 <div className="space-y-md">
-                  <div className="rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm text-sm">
+                  <div className="min-w-0 overflow-hidden rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-sm text-sm">
                     <p>
+                      <span className="text-on-surface-variant">تاريخ النقل: </span>
+                      <span className="font-medium tabular-nums">
+                        {transfer.transferred_at
+                          ? formatInvoiceDate(transfer.transferred_at)
+                          : transfer.approved_at
+                            ? `اعتماد ${formatInvoiceDate(transfer.approved_at)}`
+                            : 'غير محدد'}
+                      </span>
+                    </p>
+                    <p className="mt-xs">
                       <span className="text-on-surface-variant">المالك الجديد: </span>
                       {transfer.to_customer ? (
                         <Link
@@ -162,11 +172,21 @@ export function CustomerOwnershipTransfersSection({
                 }
                 defaultOpen={transfersTo.length === 1}
               >
-                <div className="rounded-lg border border-primary/25 bg-primary/5 px-md py-sm text-sm">
+                <div className="min-w-0 overflow-hidden rounded-lg border border-primary/25 bg-primary/5 px-md py-sm text-sm">
                   <p className="text-on-surface-variant">
                     يشمل هذا التعاقد جدول الأقساط (المدفوع والمتبقي) — يظهر أيضاً في تبويب «التعاقدات».
                   </p>
                   <p className="mt-sm">
+                    <span className="text-on-surface-variant">تاريخ النقل: </span>
+                    <span className="font-medium tabular-nums">
+                      {transfer.transferred_at
+                        ? formatInvoiceDate(transfer.transferred_at)
+                        : transfer.approved_at
+                          ? `اعتماد ${formatInvoiceDate(transfer.approved_at)}`
+                          : 'غير محدد'}
+                    </span>
+                  </p>
+                  <p className="mt-xs">
                     <span className="text-on-surface-variant">المالك السابق: </span>
                     {transfer.from_customer ? (
                       <Link

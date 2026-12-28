@@ -285,7 +285,11 @@ export function buildOwnershipTransferFinancialBreakdown(
   const remainingBalance = Math.max(0, Math.round((charges - paidAmount) * 100) / 100)
 
   return {
-    transferDate: fmtContractDate(invoice.invoice_date),
+    transferDate: fmtContractDate(
+      invoice.ownership_transfer_record?.transferred_at ??
+        invoice.invoice_date ??
+        invoice.confirmed_at,
+    ),
     ownershipTransferFee,
     subscriptionRenewalFee,
     disassemblyInstallationFee,

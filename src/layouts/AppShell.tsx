@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ActiveRewardsBar } from '../components/ActiveRewardsBar'
 import { Icon } from '../components/Icon'
+import { ProfileAvatar } from '../components/ProfileAvatar'
 import { BranchSwitcher } from '../components/BranchSwitcher'
 import { MobileBottomNav } from '../components/MobileBottomNav'
 import { SidebarNav } from '../components/SidebarNav'
@@ -538,10 +539,17 @@ export function AppShell() {
             <div className="flex min-w-0 items-center gap-sm">
               <Link
                 to="/profile"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-on-primary hover:opacity-90"
+                className="shrink-0 rounded-full transition-opacity hover:opacity-90"
                 title="حسابي"
+                aria-label="حسابي"
               >
-                {user?.name?.charAt(0) ?? '؟'}
+                <ProfileAvatar
+                  name={user?.name ?? '؟'}
+                  photoUrl={user?.profile_photo_url}
+                  variant="user"
+                  size="md"
+                  className="h-10 w-10"
+                />
               </Link>
               <div className="min-w-0 max-w-[180px] text-right leading-snug">
                 <Link

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
 import { api } from '../api/client'
@@ -37,6 +37,7 @@ const PER_PAGE = 10
 export function InventoryPage() {
   const location = useLocation()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const user = useAuthStore((s) => s.user)
   const role = getUserRole(user)
   const isSuperAdmin = role === 'super_admin'
@@ -47,9 +48,12 @@ export function InventoryPage() {
   const canOpenReturn = userCanPerform(user, 'stock.return') || userCanPerform(user, 'stock.return.view')
   const canReturn = userCanPerform(user, 'stock.return')
   const canOpenAddStock = userCanPerform(user, 'inventory.stock.add') || userCanPerform(user, 'inventory.stock.receipts.view')
-  const [deptFilter, setDeptFilter] = useState('')
+  const [deptFilter, setDeptFilter] = useState(() => searchParams.get('department') ?? '')
   const [branchSearch, setBranchSearch] = useState('')
-  const [rowTypeFilter, setRowTypeFilter] = useState('')
+  const [rowTypeFilter, setRowTypeFilter] = useState(() => {
+    const raw = searchParams.get('row_type') ?? ''
+    return raw === 'pending' || raw === 'branch' ? raw : ''
+  })
   const [page, setPage] = useState(1)
   const [distributeOpen, setDistributeOpen] = useState(false)
   const [distributeDeptId, setDistributeDeptId] = useState<number | undefined>()

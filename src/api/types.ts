@@ -352,6 +352,7 @@ export interface AuthUser {
   demo_role?: DemoRole
   workflow_section?: UserSection
   must_change_password?: boolean
+  profile_photo_url?: string | null
 }
 
 export interface UserPreferences {
@@ -1709,7 +1710,7 @@ export interface Employee {
   branch?: Branch
   section?: { id: number; name: string; name_ar?: string }
   job?: HrmJob
-  user?: { id: number; name: string; email?: string }
+  user?: { id: number; name: string; email?: string; profile_photo_url?: string | null }
 }
 
 export interface Lead {

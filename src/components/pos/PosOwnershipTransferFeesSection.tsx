@@ -90,9 +90,9 @@ export function PosOwnershipTransferFeesSection({
       title="رسوم نقل الملكية والخدمات"
       subtitle="تحديد رسوم نقل الملكية، خدمات الفك والتركيب، وطريقة الدفع (كاش أو قسط إضافي)"
     >
-      <div className="space-y-md">
+      <div className="min-w-0 space-y-md overflow-hidden">
         {/* Fees summary table */}
-        <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
+        <div className="min-w-0 overflow-hidden rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
           <div className="flex items-center justify-between border-b border-outline-variant pb-sm">
             <span className="font-semibold text-on-surface">البند</span>
             <span className="font-semibold text-on-surface">المبلغ (ج.م)</span>
@@ -100,13 +100,13 @@ export function PosOwnershipTransferFeesSection({
 
           <div className="divide-y divide-outline-variant/60">
             {/* Ownership transfer base fee */}
-            <div className="flex items-center justify-between py-sm text-sm">
-              <div className="flex items-center gap-xs">
-                <Icon name="swap_horiz" size={18} className="text-primary" />
+            <div className="flex flex-wrap items-center justify-between gap-xs py-sm text-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-xs">
+                <Icon name="swap_horiz" size={18} className="shrink-0 text-primary" />
                 <span className="font-medium text-on-surface">{ownershipServiceName}</span>
                 <span className="text-xs text-on-surface-variant">(سحب تلقائي من الخدمات)</span>
               </div>
-              <span className="font-bold tabular-nums text-on-surface">
+              <span className="shrink-0 font-bold tabular-nums text-on-surface">
                 {Number(ownershipFee).toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م
               </span>
             </div>
@@ -184,7 +184,7 @@ export function PosOwnershipTransferFeesSection({
         </div>
 
         {/* Payment Term Selection */}
-        <div className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
+        <div className="min-w-0 overflow-hidden rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
           <label className={`${posLabelClass} mb-xs font-semibold`}>
             طريقة دفع الرسوم (تحديد مصير المبلغ):
           </label>
@@ -285,6 +285,11 @@ export function PosOwnershipTransferFeesSection({
                     onChange={(e) => onFirstDueDateChange(e)}
                     className={posInputClass}
                   />
+                  {!firstDueDate && (
+                    <p className="mt-xs text-xs font-medium text-error">
+                      يرجى تحديد تاريخ أول قسط بوضوح قبل إتمام النقل.
+                    </p>
+                  )}
                   {feeStartDate ? (
                     <p className="mt-xs text-xs text-on-surface-variant">
                       أقساط الرسوم تبدأ بعد آخر قسط قديم. أول استحقاق للرسوم{' '}

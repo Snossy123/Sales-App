@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Icon } from '../Icon'
 import { deviceHealthCards as defaultCards } from '../../data/enterpriseGpsMock'
 import type { DepartmentHealthCard } from '../../lib/departmentDashboard'
@@ -28,31 +29,50 @@ export function DeviceHealthCards({
         )}
       </div>
       <div className={gridColsClass}>
-        {cards.map((card) => (
-          <div
-            key={card.label}
-            className={`flex items-center justify-between gap-sm rounded-xl border shadow-sm ${
-              isFiveCards ? 'p-md' : 'p-lg'
-            } ${card.bg} ${card.border}`}
-          >
-            <div className="min-w-0">
-              <p className={`mb-1 font-label-md ${card.labelColor}`}>{card.label}</p>
-              <p className={`font-headline-md tabular-nums ${card.valueColor}`}>{card.value}</p>
-              {card.subtitle && (
-                <p className="mt-1 truncate font-body-sm text-xs text-on-surface-variant">
-                  {card.subtitle}
-                </p>
-              )}
+        {cards.map((card) => {
+          const content = (
+            <>
+              <div className="min-w-0">
+                <p className={`mb-1 font-label-md ${card.labelColor}`}>{card.label}</p>
+                <p className={`font-headline-md tabular-nums ${card.valueColor}`}>{card.value}</p>
+                {card.subtitle && (
+                  <p className="mt-1 truncate font-body-sm text-xs text-on-surface-variant">
+                    {card.subtitle}
+                  </p>
+                )}
+              </div>
+              <div
+                className={`shrink-0 rounded-full bg-white/50 shadow-inner ${
+                  isFiveCards ? 'p-sm' : 'p-md'
+                }`}
+              >
+                <Icon name={card.icon} className={`${card.iconColor} no-flip`} />
+              </div>
+            </>
+          )
+
+          const baseClass = `flex items-center justify-between gap-sm rounded-xl border shadow-sm ${
+            isFiveCards ? 'p-md' : 'p-lg'
+          } ${card.bg} ${card.border}`
+
+          if (card.to) {
+            return (
+              <Link
+                key={card.label}
+                to={card.to}
+                className={`${baseClass} text-inherit no-underline transition-all hover:shadow-md hover:brightness-[0.98] focus:outline-none focus:ring-2 focus:ring-primary/30`}
+              >
+                {content}
+              </Link>
+            )
+          }
+
+          return (
+            <div key={card.label} className={baseClass}>
+              {content}
             </div>
-            <div
-              className={`shrink-0 rounded-full bg-white/50 shadow-inner ${
-                isFiveCards ? 'p-sm' : 'p-md'
-              }`}
-            >
-              <Icon name={card.icon} className={`${card.iconColor} no-flip`} />
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </section>
   )

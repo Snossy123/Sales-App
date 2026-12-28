@@ -3,7 +3,7 @@ id: system-settings
 locale: en
 section: admin
 routes: ["/admin/settings"]
-roles: [super_admin]
+roles: []
 permissions: [system.settings.manage]
 permissionMode: all
 modules: []
@@ -12,7 +12,7 @@ keywords: ["system settings", "branding", "regional", "sales", "whatsapp messagi
 title: "System Settings & 6 Tabs"
 summary: "Manage branding, regional options, the contextual help (?) toggle, sales rules, WhatsApp templates, security, and modules."
 related: [admin-roles, departments-branches, account-and-help]
-updatedAt: "2026-12-22"
+updatedAt: "2026-12-28"
 ---
 
 ## Goal
@@ -38,6 +38,6 @@ Navigation, optional modules, and the `?` button update immediately after saving
 **Sales & Installments** settings impact future contracts and fee accrual calculations. Toggling the **?** help button is UI-only and never touches business data, money, or stock.
 
 ## Common Errors and Solutions
-- **Settings page blocked:** Cause: restricted to explicit system-settings management access; Fix: sign in as a system admin.
+- **Settings page blocked:** Cause: the account lacks the explicit `system.settings.manage` permission; Fix: ask a system admin to grant `system.settings.manage` to the role or sign in with an account that has it.
 - **Secrets or real customer details pasted in templates:** Cause: hardcoded values instead of placeholders; Fix: use template placeholders only.
 - **Help articles vanished after disabling a module:** Cause: strict fail-closed module filtering; Fix: re-enable the module only if needed.

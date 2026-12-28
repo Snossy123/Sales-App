@@ -480,52 +480,63 @@ function ContractKindReviewNotice({ invoice }: { invoice: SalesInvoice }) {
     // After transfer, source_invoice.customer is the NEW owner — use the transfer record.
     const previousOwner = resolveOwnershipTransferPreviousOwner(invoice)
     const newOwner = resolveOwnershipTransferNewOwner(invoice)
+    const transferDateRaw =
+      invoice.ownership_transfer_record?.transferred_at ??
+      invoice.invoice_date ??
+      invoice.confirmed_at
+    const transferDateDisplay = fmtContractDate(transferDateRaw)
     const remainingOnSource =
       invoice.ownership_transfer_record?.remaining_balance_at_transfer ??
       sourceInvoice?.balance_due
 
     return (
-      <div className="rounded-xl border border-primary/30 bg-primary/5 p-md">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-primary/30 bg-primary/5 p-md">
         <p className="font-semibold text-on-surface">{contractKindLabel(kind)}</p>
         <p className="mt-xs text-sm text-on-surface-variant">
           بعد الاعتماد يُنقل التعاقد الأصلي والأقساط المتبقية إلى المالك الجديد فوراً.
         </p>
-        {sourceInvoice ? (
-          <dl className="mt-md grid gap-sm text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-on-surface-variant">التعاقد الأصلي</dt>
-              <dd className="font-medium tabular-nums">
-                {sourceInvoice.invoice_number ?? `#${sourceInvoice.id}`}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-on-surface-variant">المالك السابق</dt>
-              <dd className="font-medium">
-                {previousOwner?.name ?? '—'}
-                {previousOwner?.phone ? ` — ${previousOwner.phone}` : ''}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-on-surface-variant">المالك الجديد</dt>
-              <dd className="font-medium">
-                {newOwner?.name ?? '—'}
-                {newOwner?.phone ? ` — ${newOwner.phone}` : ''}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-on-surface-variant">حالة السداد (الأصلي)</dt>
-              <dd className="font-medium">{paymentTermLabel(sourceInvoice.payment_term)}</dd>
-            </div>
-            <div>
-              <dt className="text-on-surface-variant">المتبقي على التعاقد الأصلي</dt>
-              <dd className="font-medium tabular-nums">
-                {fmtContractMoney(remainingOnSource)}
-              </dd>
-            </div>
-          </dl>
-        ) : (
-          <p className="mt-sm text-sm text-error">لم يُربط تعاقد أصلي — تحقق من بيانات نقطة البيع.</p>
-        )}
+        <dl className="mt-md grid gap-sm text-sm sm:grid-cols-2">
+          <div className="min-w-0">
+            <dt className="text-on-surface-variant">تاريخ النقل</dt>
+            <dd className="break-words font-medium tabular-nums">
+              {transferDateDisplay !== '—' ? transferDateDisplay : 'غير محدد'}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-on-surface-variant">التعاقد الأصلي</dt>
+            <dd className="break-words font-medium tabular-nums">
+              {sourceInvoice
+                ? (sourceInvoice.invoice_number ?? `#${sourceInvoice.id}`)
+                : 'غير مرتبط — تحقق من بيانات نقطة البيع'}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-on-surface-variant">المالك السابق</dt>
+            <dd className="break-words font-medium">
+              {previousOwner?.name ?? 'غير مسجل'}
+              {previousOwner?.phone ? ` — ${previousOwner.phone}` : ''}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-on-surface-variant">المالك الجديد</dt>
+            <dd className="break-words font-medium">
+              {newOwner?.name ?? 'غير مسجل'}
+              {newOwner?.phone ? ` — ${newOwner.phone}` : ''}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-on-surface-variant">حالة السداد (الأصلي)</dt>
+            <dd className="break-words font-medium">
+              {sourceInvoice ? paymentTermLabel(sourceInvoice.payment_term) : 'غير متوفر'}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-on-surface-variant">المتبقي على التعاقد الأصلي</dt>
+            <dd className="break-words font-medium tabular-nums">
+              {remainingOnSource != null ? fmtContractMoney(remainingOnSource) : 'غير متوفر'}
+            </dd>
+          </div>
+        </dl>
       </div>
     )
   }
@@ -535,25 +546,34 @@ function ContractKindReviewNotice({ invoice }: { invoice: SalesInvoice }) {
     const currentOwner = transfer?.to_customer
     const transferInvoiceId = transfer?.transfer_sales_invoice_id ?? transfer?.transfer_invoice?.id
     const transferInvoiceNumber = transfer?.transfer_invoice?.invoice_number
+    const transferDateDisplay = fmtContractDate(
+      transfer?.transferred_at ?? invoice.ownership_transferred_at,
+    )
 
     return (
-      <div className="rounded-xl border border-primary/30 bg-primary/5 p-md">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-primary/30 bg-primary/5 p-md">
         <p className="font-semibold text-on-surface">تم نقل ملكية هذا الجهاز</p>
         <p className="mt-xs text-sm text-on-surface-variant">
           هذا العقد سجل تاريخي للمالك السابق. التحصيل يتم من عقد النقل فقط.
         </p>
         <dl className="mt-md grid gap-sm text-sm sm:grid-cols-2">
-          <div>
+          <div className="min-w-0">
+            <dt className="text-on-surface-variant">تاريخ النقل</dt>
+            <dd className="break-words font-medium tabular-nums">
+              {transferDateDisplay !== '—' ? transferDateDisplay : 'غير محدد'}
+            </dd>
+          </div>
+          <div className="min-w-0">
             <dt className="text-on-surface-variant">المالك الحالي للجهاز</dt>
-            <dd className="font-medium">
-              {currentOwner?.name ?? '—'}
+            <dd className="break-words font-medium">
+              {currentOwner?.name ?? 'غير مسجل'}
               {currentOwner?.phone ? ` — ${currentOwner.phone}` : ''}
             </dd>
           </div>
           {transferInvoiceId ? (
-            <div>
+            <div className="min-w-0">
               <dt className="text-on-surface-variant">عقد النقل</dt>
-              <dd>
+              <dd className="break-words">
                 <Link to={`/contracts/${transferInvoiceId}`} className="font-medium text-primary hover:underline">
                   {transferInvoiceNumber ?? `عقد #${transferInvoiceId}`}
                 </Link>
