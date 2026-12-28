@@ -2195,8 +2195,13 @@
     margin-top: 0 !important;
   }
 
+  .ic-head-en-main {
+    font-size: 23pt !important;
+    white-space: nowrap !important;
+  }
+
   .ic-head-ar-main {
-    font-size: 27pt !important;
+    font-size: 31.62pt !important;
     white-space: nowrap !important;
   }
 

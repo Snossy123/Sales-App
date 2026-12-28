@@ -214,10 +214,10 @@ describe('Subscription renewal print and payment method labels', () => {
     const html = renderToStaticMarkup(
       createElement(InstallmentContractDocument, { invoice: sixInstallment }),
     )
-    // Shared fixed header contact details
-    expect(html).toContain('www.eleraqytrading.com')
-    expect(html).toContain('eleraqytrading.est@gmail.com')
-    expect(html).toContain('01128070070 - 0236766256')
+    // Shared fixed header English block
+    expect(html).toContain('Company')
+    expect(html).toContain('Eleraqy Trading')
+    expect(html).toContain('Security Systems')
     // Renewal execution date (NOT stacked 2028 expiry)
     expect(html).toContain('28 / 12 / 2026')
     expect(html).not.toContain('28 / 12 / 2028')

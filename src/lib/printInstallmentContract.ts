@@ -141,7 +141,7 @@ function buildPrintDocument(contractHtml: string): string {
       white-space: nowrap !important;
     }
     .ic-head-ar-main {
-      font-size: 27pt !important;
+      font-size: 31.62pt !important;
       white-space: nowrap !important;
     }
     .installment-contract--renewal {
