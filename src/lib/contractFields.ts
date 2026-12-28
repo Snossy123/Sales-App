@@ -837,23 +837,50 @@ export function resolveCollectionPaymentMethod(invoice: SalesInvoice): string | 
     return fromField.trim()
   }
 
-  const methods = (invoice.payment_transactions ?? [])
-    .filter(
-      (tx) =>
-        Number(tx.amount ?? 0) > 0 &&
-        !tx.refund_of_id &&
-        tx.status !== 'void' &&
-        tx.status !== 'voided' &&
-        Boolean(tx.payment_method?.trim()),
-    )
+  const positiveReceipts = (invoice.payment_transactions ?? []).filter(
+    (tx) => Number(tx.amount ?? 0) > 0 && !tx.refund_of_id && Boolean(tx.payment_method?.trim()),
+  )
+  const activeMethods = positiveReceipts
+    .filter((tx) => tx.status !== 'void' && tx.status !== 'voided')
     .map((tx) => tx.payment_method!.trim())
 
-  const unique = [...new Set(methods)]
+  const sourceMethods = activeMethods.length > 0
+    ? activeMethods
+    : positiveReceipts.map((tx) => tx.payment_method!.trim())
+
+  const unique = [...new Set(sourceMethods)]
   if (unique.length > 0) {
     return unique.join(',')
   }
 
   return null
+}
+
+export function convertToInstallmentLabel(invoice: SalesInvoice): string {
+  const method = resolveCollectionPaymentMethod(invoice)
+  const methodLabel = collectionPaymentMethodLabel(method, 'كاش')
+  return `تحويل من ${methodLabel} لقسط`
+}
+
+export function reversedPaidTotal(invoice: SalesInvoice): number {
+  const explicitVoided = Number(invoice.voided_paid_total ?? 0)
+  const explicitRefunded = Number(invoice.refunded_paid_total ?? 0)
+  if (explicitVoided > 0 || explicitRefunded > 0) {
+    return Math.round(Math.max(explicitVoided, explicitRefunded) * 100) / 100
+  }
+  const txs = invoice.payment_transactions ?? []
+  const voided = txs
+    .filter(
+      (tx) =>
+        Number(tx.amount ?? 0) > 0 &&
+        !tx.refund_of_id &&
+        (tx.status === 'void' || tx.status === 'voided'),
+    )
+    .reduce((sum, tx) => sum + Number(tx.amount ?? 0), 0)
+  const refunded = txs
+    .filter((tx) => Number(tx.amount ?? 0) < 0 || Boolean(tx.refund_of_id))
+    .reduce((sum, tx) => sum + Math.abs(Number(tx.amount ?? 0)), 0)
+  return Math.round(Math.max(voided, refunded) * 100) / 100
 }
 
 export function collectionPaymentMethodLabel(

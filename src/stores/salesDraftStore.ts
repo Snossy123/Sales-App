@@ -14,7 +14,6 @@ import type { DeviceLineDraft } from '../components/pos/DeviceLineCard'
 import type { TransactionSource } from '../components/pos/PosContractHeader'
 import type { ServicePaymentState } from '../components/services/ServicePaymentSection'
 import type { CombinerAccessoryLine, CombinerChipId, FeeLineInstance } from '../lib/serviceCombiner'
-import { PROCEDURE_DRAFT_IDS, readProcedureDraft } from './procedureDraftStore'
 
 export interface DeviceContractDraft extends CheckoutPaymentDraft {
   userEdited?: boolean
@@ -88,7 +87,6 @@ export interface ServiceContractDraft extends CheckoutPaymentDraft {
   newSoftwareSerial?: string
   newProgrammingSim?: string
   renewalLine: DeviceLineDraft | null
-  /** @deprecated خارج الشركة removed from combiner; kept optional for old drafts */
   externalLine?: DeviceLineDraft | null
   feeLines: FeeLineInstance[]
   accessoryLines?: CombinerAccessoryLine[]
@@ -116,17 +114,4 @@ export interface AccessoriesDraft {
   warehouseId: number | ''
   cart: AccessoriesCartLine[]
   notes: string
-}
-
-export function readDeviceDraft(userId: number | null, isEditMode = false): DeviceContractDraft | null {
-  if (isEditMode) return null
-  return readProcedureDraft<DeviceContractDraft>(PROCEDURE_DRAFT_IDS.posDevice, userId)
-}
-
-export function readServiceDraft(userId: number | null): ServiceContractDraft | null {
-  return readProcedureDraft<ServiceContractDraft>(PROCEDURE_DRAFT_IDS.posService, userId)
-}
-
-export function readAccessoriesDraft(userId: number | null): AccessoriesDraft | null {
-  return readProcedureDraft<AccessoriesDraft>(PROCEDURE_DRAFT_IDS.accessories, userId)
 }

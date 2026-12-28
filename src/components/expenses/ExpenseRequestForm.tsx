@@ -1,10 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useProcedureDraft } from '../../hooks/useProcedureDraft'
-import {
-  PROCEDURE_DRAFT_IDS,
-  readProcedureDraft,
-  useProcedureDraftStore,
-} from '../../stores/procedureDraftStore'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../api/client'
 import type { Branch, Customer, CustomerReferralRewards, Distributor, Employee, PaginatedResponse } from '../../api/types'
@@ -68,64 +62,40 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const activeBranchId = useAuthStore((s) => s.branchId)
-  const userId = user?.id ?? null
-  const saved: ExpenseDraft | null = expense ? {
+  const initialExpense: ExpenseDraft | null = expense ? {
     expenseType: expense.expense_type, amount: String(expense.amount), notes: expense.notes ?? '',
     branchId: expense.branch_id, distributorId: expense.distributor_id ?? '', employeeId: expense.employee_id ?? '',
     customerId: '', drawFromBalance: false,
     contractIds: expense.contract_ids ?? [],
-  } : readProcedureDraft<ExpenseDraft>(PROCEDURE_DRAFT_IDS.expense, userId)
+  } : null
   const [expenseType, setExpenseType] = useState(() =>
-    saved?.expenseType === 'operating' || saved?.expenseType === 'distributor_payout'
+    initialExpense?.expenseType === 'operating' || initialExpense?.expenseType === 'distributor_payout'
       ? (expense ? 'distributor_payout' : 'customer_reward_payout')
-      : saved?.expenseType === 'employee_debt' ? 'employee_advance'
-      : (saved?.expenseType ?? 'petty_cash'),
+      : initialExpense?.expenseType === 'employee_debt' ? 'employee_advance'
+      : (initialExpense?.expenseType ?? 'petty_cash'),
   )
   const expenseTypeOptions = expense && (expense.expense_type === 'operating' || expense.expense_type === 'distributor_payout')
     ? [...EXPENSE_TYPES, { value: 'distributor_payout', label: 'صرف عمولة الموزع' }]
     : EXPENSE_TYPES
-  const [amount, setAmount] = useState(() => initialAmount ?? saved?.amount ?? '')
-  const [notes, setNotes] = useState(() => saved?.notes ?? '')
+  const [amount, setAmount] = useState(() => initialAmount ?? initialExpense?.amount ?? '')
+  const [notes, setNotes] = useState(() => initialExpense?.notes ?? '')
   const [branchId, setBranchId] = useState<number | ''>(
-    () => initialBranchId ?? saved?.branchId ?? activeBranchId ?? user?.branch_id ?? '',
+    () => initialBranchId ?? initialExpense?.branchId ?? activeBranchId ?? user?.branch_id ?? '',
   )
-  const [distributorId, setDistributorId] = useState<number | ''>(() => saved?.distributorId ?? '')
-  const [employeeId, setEmployeeId] = useState<number | ''>(() => saved?.employeeId ?? '')
-  const [customerId, setCustomerId] = useState<number | ''>(() => saved?.customerId ?? '')
+  const [distributorId, setDistributorId] = useState<number | ''>(() => initialExpense?.distributorId ?? '')
+  const [employeeId, setEmployeeId] = useState<number | ''>(() => initialExpense?.employeeId ?? '')
+  const [customerId, setCustomerId] = useState<number | ''>(() => initialExpense?.customerId ?? '')
   const [customerSearch, setCustomerSearch] = useState('')
   const [customerMenuOpen, setCustomerMenuOpen] = useState(false)
-  const [drawFromBalance, setDrawFromBalance] = useState(() => saved?.drawFromBalance ?? false)
+  const [drawFromBalance, setDrawFromBalance] = useState(() => initialExpense?.drawFromBalance ?? false)
 
-  const [contractIds, setContractIds] = useState<number[]>(() => saved?.contractIds ?? [])
-
-  const expenseDraftSnapshot = useMemo<ExpenseDraft>(
-    () => ({ expenseType, amount, notes, branchId, distributorId, employeeId, customerId, drawFromBalance, contractIds }),
-    [expenseType, amount, notes, branchId, distributorId, employeeId, customerId, drawFromBalance, contractIds],
-  )
+  const [contractIds, setContractIds] = useState<number[]>(() => initialExpense?.contractIds ?? [])
 
   useEffect(() => {
     if (open && !branchId && activeBranchId) {
       setBranchId(activeBranchId)
     }
   }, [open, branchId, activeBranchId])
-
-  useProcedureDraft({
-    id: PROCEDURE_DRAFT_IDS.expense,
-    userId,
-    titleAr: 'طلب مصروف',
-    resumePath: '/expenses/new',
-    snapshot: expenseDraftSnapshot,
-    isMeaningful: Boolean(
-      amount.trim() ||
-        notes.trim() ||
-        distributorId ||
-        employeeId ||
-        customerId ||
-        contractIds.length > 0 ||
-        expenseType !== 'petty_cash',
-    ),
-    enabled: open && !expense,
-  })
 
   const editOptionsQuery = useQuery({
     queryKey: ['expense-edit-options', expense?.id, branchId, expenseType],
@@ -259,7 +229,6 @@ export function ExpenseRequestForm({ open, onClose, onSuccess, expense, initialB
         void queryClient.invalidateQueries({ queryKey: ['hrm', 'debts'] })
       }
       if (expense) void queryClient.invalidateQueries({ queryKey: ['review-expense', String(expense.id)] })
-      if (!expense) useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.expense, userId)
       setExpenseType('petty_cash')
       setAmount('')
       setNotes('')

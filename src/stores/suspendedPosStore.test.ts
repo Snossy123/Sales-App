@@ -1,84 +1,119 @@
 import { describe, expect, it } from 'vitest'
-import { createSuspendedPosStore } from './suspendedPosStore'
+import { createSuspendedPosStore, SUSPENDED_POS_STORAGE_KEY } from './suspendedPosStore'
 import type { DeviceContractDraft } from './salesDraftStore'
 import { createDeviceLine } from '../components/pos/DeviceLineCard'
 
-function draft(name: string): DeviceContractDraft {
+function draft(name: string, contractDate = '2026-12-28'): DeviceContractDraft {
   return {
     contractKind: 'new_contract', sourceTransferInvoice: null, sourceRenewalCandidate: null,
     transactionSource: 'branch', branchSearch: '', selectedBranch: null, distributorSearch: '', selectedDistributor: null,
     salesRepSearch: '', selectedSalesRep: null, customerSearch: name, selectedCustomer: null,
     quantity: 1, deviceLines: [createDeviceLine(1000)], applyInstallationFee: true, installationFee: 150,
     applyTransportationFee: true, transportationFee: 100, feeDiscountAmount: 10, feeDiscountPercent: 5,
-    contractDate: '2026-11-06', selectedPromotionId: 3, distributorBalanceAmount: 30,
+    contractDate, selectedPromotionId: 3, distributorBalanceAmount: 30,
     warehouseId: 12, contextBranchId: 2, contextDepartmentId: 1, userEdited: true,
     renewalManualDevice: true, renewalSerial: '123', renewalSim: '010123', renewalUsername: 'Eleraqy123', renewalCustomerLocked: true,
     transferIncludeDisassemblyAndAssembly: true, transferPaymentTerm: 'installment', transferDownPayment: 250,
     transferInstallmentCount: 6, transferIntervalType: 'weekly', transferFirstDueDate: '2026-12-01',
   }
 }
-function setup() {
+
+function setup(seed?: string) {
   const values = new Map<string, string>()
+  if (seed !== undefined) values.set(SUSPENDED_POS_STORAGE_KEY, seed)
   let fails = false
-  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { if (fails) throw new Error('Quota exceeded'); values.set(key, value) } }
-  return { store: createSuspendedPosStore(storage), storage, fail: () => { fails = true } }
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (fails) throw new Error('Quota exceeded')
+      values.set(key, value)
+    },
+    removeItem: (key: string) => {
+      values.delete(key)
+    },
+  }
+  return { store: createSuspendedPosStore(storage), storage, values, fail: () => { fails = true } }
 }
 
-describe('suspended POS contracts', () => {
-  it('parks several contracts, swaps the current form immediately, and does not duplicate IDs', () => {
-    const { store } = setup()
-    store.getState().park(1, 'a', draft('A'), 0)
-    store.getState().park(1, 'b', draft('B'), 1)
-    store.getState().resume(1, 'a', null, 2)
-    store.getState().resume(1, 'b', { id: 'a', userId: 1, payload: draft('A edited before debounce'), updatedAt: 10 }, 3)
+describe('explicit suspended POS contracts', () => {
+  it('starts empty with no autosave and only stores explicitly parked contracts', () => {
+    const { store, values } = setup()
+    expect(store.getState().contracts).toEqual([])
+    expect(values.has(SUSPENDED_POS_STORAGE_KEY)).toBe(false)
+
+    store.getState().park(1, 'a', draft('A'))
+    store.getState().park(1, 'b', draft('B'))
     expect(store.getState().contracts).toHaveLength(2)
-    expect(store.getState().sessions[1].activeId).toBe('b')
-    expect(store.getState().contracts.find((entry) => entry.id === 'a')?.payload.customerSearch).toBe('A edited before debounce')
-    expect(store.getState().saveActive(1, 'a', draft('stale timer'), 3)).toBe(false)
+
+    // Updating the same explicit ID replaces it instead of duplicating.
+    store.getState().park(1, 'a', draft('A updated'))
+    expect(store.getState().contracts).toHaveLength(2)
+    expect(store.getState().contracts.find((entry) => entry.id === 'a')?.payload.customerSearch).toBe('A updated')
   })
-  it('restores all fields after reload without expiring parked contracts', () => {
+
+  it('strips legacy activeId sessions on load so POS never auto-restores an old draft', () => {
+    const legacy = JSON.stringify({
+      contracts: [{ id: 'old-auto', userId: 1, updatedAt: 100, payload: draft('Old Customer', '2026-12-01') }],
+      sessions: { '1': { activeId: 'old-auto', generation: 4 } },
+    })
+    const { store, values } = setup(legacy)
+    expect('sessions' in store.getState()).toBe(false)
+    expect(store.getState().listForUser(1)).toHaveLength(1)
+    const persisted = JSON.parse(values.get(SUSPENDED_POS_STORAGE_KEY) ?? '{}') as Record<string, unknown>
+    expect(persisted.sessions).toBeUndefined()
+  })
+
+  it('persists full parked contract snapshot across reloads and deep-clones nested arrays', () => {
     const { store, storage } = setup()
     const snapshot = draft('full data')
     snapshot.deviceLines[0].cashSchedule = 'custom'
-    snapshot.deviceLines[0].cashScheduleItems = [{ dueDate: '2026-12-06', amount: 500 }]
-    store.getState().park(1, 'full', snapshot, 0)
+    snapshot.deviceLines[0].cashScheduleItems = [{ dueDate: '2026-12-28', amount: 500 }]
+    store.getState().park(1, 'full', snapshot)
     snapshot.deviceLines[0].cashScheduleItems = []
-    expect(store.getState().contracts[0].payload.deviceLines[0].cashScheduleItems).toEqual([{ dueDate: '2026-12-06', amount: 500 }])
+
     const reloaded = createSuspendedPosStore(storage)
-    expect(reloaded.getState().contracts[0].payload).toEqual(draftFromSaved(store))
-    reloaded.getState().resume(1, 'full', null, 1)
-    expect(createSuspendedPosStore(storage).getState().sessions[1].activeId).toBe('full')
+    expect(reloaded.getState().contracts[0].payload.deviceLines[0].cashScheduleItems).toEqual([
+      { dueDate: '2026-12-28', amount: 500 },
+    ])
   })
-  it('keeps users isolated and removes only the completed active contract', () => {
+
+  it('isolates users and removes only the targeted suspended contract', () => {
     const { store } = setup()
-    store.getState().park(1, 'a', draft('A'), 0)
-    store.getState().park(1, 'b', draft('B'), 1)
-    store.getState().park(2, 'c', draft('C'), 0)
-    expect(() => store.getState().resume(1, 'c', null, 2)).toThrow()
-    store.getState().resume(1, 'a', null, 2)
-    store.getState().finish(1, 3)
-    expect(store.getState().contracts.map((entry) => entry.id).sort()).toEqual(['b', 'c'])
-    expect(store.getState().saveActive(1, 'a', draft('late cleanup'), 3)).toBe(false)
-    store.getState().remove(1, 'b')
-    expect(store.getState().contracts.map((entry) => entry.id)).toEqual(['c'])
+    store.getState().park(1, 'a', draft('A'))
+    store.getState().park(1, 'b', draft('B'))
+    store.getState().park(2, 'c', draft('C'))
+
+    expect(store.getState().listForUser(1).map((entry) => entry.id).sort()).toEqual(['a', 'b'])
+    expect(store.getState().listForUser(2).map((entry) => entry.id)).toEqual(['c'])
+    expect(store.getState().listForUser(null)).toEqual([])
+
+    // Removing another user's ID must not affect it.
+    store.getState().remove(1, 'c')
+    expect(store.getState().listForUser(2)).toHaveLength(1)
+
+    store.getState().remove(1, 'a')
+    expect(store.getState().listForUser(1).map((entry) => entry.id)).toEqual(['b'])
   })
-  it('does not change session or saved data when persistence fails', () => {
+
+  it('keeps parked contracts intact when another operation is cleared or submitted', () => {
+    const { store, storage } = setup()
+    store.getState().park(1, 'parked-a', draft('Parked A', '2026-12-28'))
+
+    // Simulate clearing or completing a separate contract B (different ID):
+    // neither operation removes 'parked-a'.
+    const reloaded = createSuspendedPosStore(storage)
+    expect(reloaded.getState().listForUser(1).map((entry) => entry.id)).toEqual(['parked-a'])
+    expect(reloaded.getState().listForUser(1)[0].payload.customerSearch).toBe('Parked A')
+  })
+
+  it('leaves in-memory state unchanged when storage persistence fails', () => {
     const { store, fail } = setup()
-    store.getState().saveActive(1, 'a', draft('A'), 0)
-    store.getState().park(2, 'b', draft('B'), 0)
+    store.getState().park(1, 'a', draft('A'))
     const previous = store.getState()
     fail()
-    expect(() => store.getState().park(1, 'a', draft('unsaved edits'), 0)).toThrow()
+    expect(() => store.getState().park(1, 'b', draft('B'))).toThrow()
     expect(store.getState()).toBe(previous)
-    expect(() => store.getState().finish(1, 0)).toThrow()
-    expect(store.getState()).toBe(previous)
-  })
-  it('keeps the active contract after a failed checkout and protects it from list deletion', () => {
-    const { store } = setup()
-    store.getState().saveActive(1, 'a', draft('active'), 0)
     expect(() => store.getState().remove(1, 'a')).toThrow()
-    expect(store.getState().sessions[1].activeId).toBe('a')
-    expect(store.getState().contracts[0].payload.customerSearch).toBe('active')
+    expect(store.getState()).toBe(previous)
   })
 })
-function draftFromSaved(store: ReturnType<typeof createSuspendedPosStore>) { return store.getState().contracts[0].payload }

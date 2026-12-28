@@ -77,14 +77,26 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
   const ledger = useMemo(() => reconcileContractLedger(ledgerSource), [ledgerSource])
 
   const payments = useMemo(() => {
-    return (ledgerSource.payment_transactions ?? [])
-      .filter((payment) => payment.status !== 'void' && payment.status !== 'voided')
-      .sort((a, b) => {
-        const dateA = a.paid_at ? new Date(a.paid_at).getTime() : 0
-        const dateB = b.paid_at ? new Date(b.paid_at).getTime() : 0
-        return dateB - dateA
-      })
+    return [...(ledgerSource.payment_transactions ?? [])].sort((a, b) => {
+      const dateA = a.paid_at ? new Date(a.paid_at).getTime() : 0
+      const dateB = b.paid_at ? new Date(b.paid_at).getTime() : 0
+      return dateB - dateA
+    })
   }, [ledgerSource.payment_transactions])
+  const reversedTotal = useMemo(() => {
+    const voided = payments
+      .filter(
+        (payment) =>
+          Number(payment.amount ?? 0) > 0 &&
+          !payment.refund_of_id &&
+          (payment.status === 'void' || payment.status === 'voided'),
+      )
+      .reduce((sum, payment) => sum + Number(payment.amount ?? 0), 0)
+    const refunded = payments
+      .filter((payment) => Number(payment.amount ?? 0) < 0 || Boolean(payment.refund_of_id))
+      .reduce((sum, payment) => sum + Math.abs(Number(payment.amount ?? 0)), 0)
+    return Math.round(Math.max(voided, refunded) * 100) / 100
+  }, [payments])
 
   const legacyCredits = ledger.legacyCredits
   const discounts = invoice.installment_discounts ?? []
@@ -96,6 +108,11 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
         isError={shouldFetchFallback && fallbackQuery.isError}
         error={fallbackQuery.error}
       >
+        {reversedTotal > 0 ? (
+          <div className="mb-sm rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm text-error">
+            إجمالي المبالغ المعكوسة / المستردة على هذا العقد: <strong>{formatContractMoney(reversedTotal)}</strong>
+          </div>
+        ) : null}
         <DataTable<PaymentTransaction>
           data={payments}
           keyExtractor={(row) => row.id}
@@ -131,8 +148,13 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
             },
             {
               key: 'notes',
-              header: 'ملاحظات',
-              render: (row) => [row.notes?.trim(), row.refund_of_id && row.reference ? `مرجع الصرف ${row.reference}` : null].filter(Boolean).join(' · ') || '—',
+              header: 'ملاحظات / الحالة',
+              render: (row) => [
+                row.status === 'void' || row.status === 'voided' ? 'ملغى / معكوس' : null,
+                row.refund_of_id ? 'استرداد' : null,
+                row.notes?.trim(),
+                row.refund_of_id && row.reference ? `مرجع الصرف ${row.reference}` : null,
+              ].filter(Boolean).join(' · ') || '—',
             },
             {
               key: 'actions',

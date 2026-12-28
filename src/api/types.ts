@@ -236,6 +236,11 @@ export interface SupportTask {
   customer_name?: string | null
   customer_phone?: string | null
   invoice_number?: string | null
+  review_status?: 'pending' | 'approved' | 'rejected' | null
+  contract_status?: string | null
+  is_expired?: boolean | null
+  subscription_status?: 'active' | 'expired' | 'permanent' | 'pending_review' | 'rejected' | 'cancelled' | null
+  subscription_status_label?: string | null
   serial_number?: string | null
   vehicle_info?: string | null
   vehicle_type?: string | null
@@ -747,6 +752,11 @@ export interface CustomerContractDevice {
   sales_invoice_id?: number | null
   sales_invoice_line_id?: number | null
   invoice_number?: string | null
+  review_status?: 'pending' | 'approved' | 'rejected' | null
+  contract_status?: string | null
+  is_expired?: boolean | null
+  subscription_status?: 'active' | 'expired' | 'permanent' | 'pending_review' | 'rejected' | 'cancelled' | null
+  subscription_status_label?: string | null
   serial_number?: string | null
   physical_serial?: string | null
   sim_number?: string | null
@@ -1102,6 +1112,10 @@ export interface SalesInvoice {
   balance_due: string | number
   payment_term: string
   payment_status: string
+  collection_payment_method?: string | null
+  collection_payment_methods?: string[] | null
+  voided_paid_total?: number | null
+  refunded_paid_total?: number | null
   status?: InvoiceStatus | string
   review_status?: 'pending' | 'approved' | 'rejected'
   sale_category?: 'accessories' | 'maintenance' | string

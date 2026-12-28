@@ -39,8 +39,6 @@ import {
   deriveCombinerContractKind,
   newAccessoryLineKey,
   newFeeLineKey,
-  normalizeAccessoryLines,
-  normalizeFeeLineInstances,
   type CombinerAccessoryLine,
   type CombinerChipId,
   type FeeLineInstance,
@@ -86,16 +84,9 @@ import {
   type ServicePaymentState,
 } from '../components/services/ServicePaymentSection'
 import { posRequiredWrap, posSourceToggle } from '../components/pos/posFormStyles'
-import { useProcedureDraft } from '../hooks/useProcedureDraft'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useAuthStore } from '../stores/authStore'
 import { useOrgSettingsStore } from '../stores/orgSettingsStore'
-import { isServiceContractDraftMeaningful } from '../lib/procedureDrafts'
-import { PROCEDURE_DRAFT_IDS, useProcedureDraftStore } from '../stores/procedureDraftStore'
-import {
-  readServiceDraft,
-  type ServiceContractDraft,
-} from '../stores/salesDraftStore'
 import { NumericInput } from '../components/ui/NumericInput'
 import { UninstallDeviceHandoverModal } from '../components/UninstallDeviceHandoverModal'
 import { canEditContract, isClosedContract } from '../lib/contractEdit'
@@ -223,8 +214,6 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
   const maxInstallmentCount = salesSettings?.max_installment_months ?? 24
 
   const user = useAuthStore((s) => s.user)
-  const draftUserId = user?.id ?? null
-  const serviceDraft = isEditMode ? null : readServiceDraft(draftUserId)
 
   const editInvoiceQuery = useQuery({
     queryKey: ['sales-invoice', 'combiner-edit', editInvoiceId],
@@ -240,86 +229,51 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
     enabled: isEditMode,
   })
 
-  const [selectedChips, setSelectedChips] = useState<Set<CombinerChipId>>(
-    () =>
-      new Set(
-        isEditMode
-          ? []
-          : (serviceDraft?.selectedChips ?? []).filter(
-              (chip): chip is CombinerChipId => chip === 'annual_renewal',
-            ),
-      ),
-  )
-  const [transactionSource, setTransactionSource] = useState<TransactionSource>(
-    () => serviceDraft?.transactionSource ?? 'branch',
-  )
-  const [branchSearch, setBranchSearch] = useState(() => serviceDraft?.branchSearch ?? '')
-  const [selectedBranch, setSelectedBranch] = useState<Branch | null>(
-    () => serviceDraft?.selectedBranch ?? null,
-  )
-  const [distributorSearch, setDistributorSearch] = useState(() => serviceDraft?.distributorSearch ?? '')
-  const [selectedDistributor, setSelectedDistributor] = useState<Distributor | null>(
-    () => serviceDraft?.selectedDistributor ?? null,
-  )
-  const [salesRepSearch, setSalesRepSearch] = useState(() => serviceDraft?.salesRepSearch ?? '')
-  const [selectedSalesRep, setSelectedSalesRep] = useState<SalesRep | null>(
-    () => serviceDraft?.selectedSalesRep ?? null,
-  )
-  const [customerSearch, setCustomerSearch] = useState(() => serviceDraft?.customerSearch ?? '')
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(
-    () => serviceDraft?.selectedCustomer ?? null,
-  )
-  const [contractDate, setContractDate] = useState(
-    () => serviceDraft?.contractDate ?? new Date().toISOString().split('T')[0],
-  )
-  const [notes, setNotes] = useState(() => serviceDraft?.notes ?? '')
+  const [selectedChips, setSelectedChips] = useState<Set<CombinerChipId>>(() => new Set())
+  const [transactionSource, setTransactionSource] = useState<TransactionSource>('branch')
+  const [branchSearch, setBranchSearch] = useState('')
+  const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null)
+  const [distributorSearch, setDistributorSearch] = useState('')
+  const [selectedDistributor, setSelectedDistributor] = useState<Distributor | null>(null)
+  const [salesRepSearch, setSalesRepSearch] = useState('')
+  const [selectedSalesRep, setSelectedSalesRep] = useState<SalesRep | null>(null)
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
+  const [contractDate, setContractDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [notes, setNotes] = useState('')
   const [selectedCustomerDevice, setSelectedCustomerDevice] =
-    useState<CustomerContractDevice | null>(() => serviceDraft?.selectedCustomerDevice ?? null)
-  const [manualDeviceEntry, setManualDeviceEntry] = useState(
-    () => serviceDraft?.manualDeviceEntry ?? false,
-  )
+    useState<CustomerContractDevice | null>(null)
+  const [manualDeviceEntry, setManualDeviceEntry] = useState(false)
   const [registerOrigin, setRegisterOrigin] = useState<'legacy' | 'external'>('legacy')
-  const [contractSerial, setContractSerial] = useState(() => serviceDraft?.contractSerial ?? '')
-  const [contractSim, setContractSim] = useState(() => serviceDraft?.contractSim ?? '')
-  const [contractUsername, setContractUsername] = useState(() => serviceDraft?.contractUsername ?? '')
-  const [newServiceUsername, setNewServiceUsername] = useState(() => serviceDraft?.newServiceUsername ?? '')
-  const [newSoftwareSerial, setNewSoftwareSerial] = useState(() => serviceDraft?.newSoftwareSerial ?? '')
-  const [newProgrammingSim, setNewProgrammingSim] = useState(() => serviceDraft?.newProgrammingSim ?? '')
-  const [renewalLine, setRenewalLine] = useState<DeviceLineDraft | null>(
-    () => serviceDraft?.renewalLine ?? null,
-  )
-  const [feeLines, setFeeLines] = useState<FeeLineInstance[]>(() =>
-    normalizeFeeLineInstances(serviceDraft?.feeLines),
-  )
-  const [accessoryLines, setAccessoryLines] = useState<CombinerAccessoryLine[]>(() =>
-    normalizeAccessoryLines(serviceDraft?.accessoryLines),
-  )
+  const [contractSerial, setContractSerial] = useState('')
+  const [contractSim, setContractSim] = useState('')
+  const [contractUsername, setContractUsername] = useState('')
+  const [newServiceUsername, setNewServiceUsername] = useState('')
+  const [newSoftwareSerial, setNewSoftwareSerial] = useState('')
+  const [newProgrammingSim, setNewProgrammingSim] = useState('')
+  const [renewalLine, setRenewalLine] = useState<DeviceLineDraft | null>(null)
+  const [feeLines, setFeeLines] = useState<FeeLineInstance[]>([])
+  const [accessoryLines, setAccessoryLines] = useState<CombinerAccessoryLine[]>([])
   const warehouseId = useAuthStore((s) => s.warehouseId)
   const [submitAttempted, setSubmitAttempted] = useState(false)
   const [successMsg, setSuccessMsg] = useState('')
   const [lastInvoice, setLastInvoice] = useState<SalesInvoice | null>(null)
   const [uninstallInvoice, setUninstallInvoice] = useState<SalesInvoice | null>(null)
   const [lastInstallmentSale, setLastInstallmentSale] = useState(false)
-  const checkoutPayment = useCheckoutPayment(serviceDraft)
+  const checkoutPayment = useCheckoutPayment(null)
   const {
-    checkoutPaymentMethod, setCheckoutPaymentMethod,
-    checkoutAccountId, setCheckoutAccountId,
-    checkoutSenderNumber, setCheckoutSenderNumber,
+    setCheckoutPaymentMethod,
+    setCheckoutAccountId,
+    setCheckoutSenderNumber,
   } = checkoutPayment
 
-  const [distributorBalanceAmount, setDistributorBalanceAmount] = useState(
-    () => serviceDraft?.distributorBalanceAmount ?? 0,
+  const [distributorBalanceAmount, setDistributorBalanceAmount] = useState(0)
+  const [collectionScope, setCollectionScope] = useState<'contract' | 'service'>('contract')
+  const [contractPayment, setContractPayment] = useState<ServicePaymentState>(() =>
+    createDefaultServicePayment(0, minDownPercent),
   )
-  const [collectionScope, setCollectionScope] = useState<'contract' | 'service'>(
-    () => serviceDraft?.collectionScope ?? 'contract',
-  )
-  const [contractPayment, setContractPayment] = useState<ServicePaymentState>(
-    () => serviceDraft?.contractPayment ?? createDefaultServicePayment(0, minDownPercent),
-  )
-  const [feeTechnician, setFeeTechnician] = useState<Employee | null>(
-    () => serviceDraft?.feeTechnician ?? null,
-  )
-  const [technicianSearch, setTechnicianSearch] = useState(() => serviceDraft?.technicianSearch ?? '')
+  const [feeTechnician, setFeeTechnician] = useState<Employee | null>(null)
+  const [technicianSearch, setTechnicianSearch] = useState('')
   const [addCustomerOpen, setAddCustomerOpen] = useState(false)
 
   useEffect(() => {
@@ -383,84 +337,6 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
   }, [editInvoiceQuery.data, editInvoiceId, minDownPercent, setCheckoutPaymentMethod, setCheckoutAccountId, setCheckoutSenderNumber])
 
 
-  const serviceDraftSnapshot = useMemo<ServiceContractDraft>(
-    () => ({
-      selectedChips: Array.from(selectedChips),
-      transactionSource,
-      branchSearch,
-      selectedBranch,
-      distributorSearch,
-      selectedDistributor,
-      salesRepSearch,
-      selectedSalesRep,
-      customerSearch,
-      selectedCustomer,
-      contractDate,
-      notes,
-      selectedCustomerDevice,
-      manualDeviceEntry,
-      contractSerial,
-      contractSim,
-      contractUsername,
-      newServiceUsername,
-      newSoftwareSerial,
-      newProgrammingSim,
-      renewalLine,
-      feeLines,
-      accessoryLines,
-      distributorBalanceAmount,
-      checkoutPaymentMethod,
-      checkoutAccountId,
-      checkoutSenderNumber,
-      collectionScope,
-      contractPayment,
-      feeTechnician,
-      technicianSearch,
-    }),
-    [
-      selectedChips,
-      transactionSource,
-      branchSearch,
-      selectedBranch,
-      distributorSearch,
-      selectedDistributor,
-      salesRepSearch,
-      selectedSalesRep,
-      customerSearch,
-      selectedCustomer,
-      contractDate,
-      notes,
-      selectedCustomerDevice,
-      manualDeviceEntry,
-      contractSerial,
-      contractSim,
-      contractUsername,
-      newServiceUsername,
-      newSoftwareSerial,
-      newProgrammingSim,
-      renewalLine,
-      feeLines,
-      accessoryLines,
-      distributorBalanceAmount,
-      checkoutPaymentMethod,
-      checkoutAccountId,
-      checkoutSenderNumber,
-      collectionScope,
-      contractPayment,
-      feeTechnician,
-      technicianSearch,
-    ],
-  )
-
-  useProcedureDraft({
-    id: PROCEDURE_DRAFT_IDS.posService,
-    userId: isEditMode ? null : draftUserId,
-    titleAr: 'تعاقد خدمات',
-    resumePath: '/pos/services',
-    snapshot: serviceDraftSnapshot,
-    isMeaningful: !isEditMode && isServiceContractDraftMeaningful(serviceDraftSnapshot),
-  })
-
   const resetServiceForm = () => {
     setSelectedChips(new Set())
     setTransactionSource('branch')
@@ -498,7 +374,6 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
     setContractPayment(createDefaultServicePayment(0, minDownPercent))
     setFeeTechnician(null)
     setTechnicianSearch('')
-    useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.posService, draftUserId)
   }
 
   const debouncedDistributorSearch = useDebouncedValue(distributorSearch, 300)
@@ -529,6 +404,7 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
     setCheckoutPaymentMethod('cash')
     setCheckoutAccountId('')
     setCheckoutSenderNumber('')
+    setRenewalLine(null)
     resetContractDevice()
 
     if (!customer) {
@@ -538,7 +414,7 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
       setBranchSearch('')
       setDistributorSearch('')
       setSalesRepSearch('')
-      setTransactionSource('distributor')
+      setTransactionSource('branch')
       return
     }
 
@@ -1692,7 +1568,7 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
             )}
             {missingFeeService && (
               <p className="mt-sm text-sm text-error">
-                إحدى خدمات المسودة لم تعد نشطة — احذفها أو أعد تفعيلها من صفحة الخدمات.
+                إحدى الخدمات المختارة لم تعد نشطة — احذفها أو أعد تفعيلها من صفحة الخدمات.
               </p>
             )}
           </PosSectionCard>

@@ -5,7 +5,9 @@ import type { SalesInvoice } from '../../api/types'
 import { InstallmentContractDocument } from './InstallmentContractDocument'
 import {
   collectionPaymentMethodLabel,
+  convertToInstallmentLabel,
   resolveCollectionPaymentMethod,
+  reversedPaidTotal,
 } from '../../lib/contractFields'
 
 function makeRenewalInvoice(overrides: Partial<SalesInvoice> = {}): SalesInvoice {
@@ -227,5 +229,40 @@ describe('Subscription renewal print and payment method labels', () => {
     expect(html).toContain('ic-renewal-grid-boxes--dense')
     expect(html).toContain('القسط 1')
     expect(html).toContain('القسط 6')
+  })
+
+  it('preserves wallet label on voided receipts, formats convert label dynamically, and exposes reversal total', () => {
+    const rejectedWallet = makeRenewalInvoice({
+      review_status: 'rejected',
+      contract_status: 'cancelled',
+      paid_amount: 0,
+      payment_status: 'unpaid',
+      payment_transactions: [
+        {
+          id: 77,
+          amount: 825,
+          payment_method: 'wallet',
+          status: 'voided',
+          paid_at: '2026-12-28T10:00:00Z',
+        } as unknown as NonNullable<SalesInvoice['payment_transactions']>[number],
+      ],
+    })
+    expect(resolveCollectionPaymentMethod(rejectedWallet)).toBe('wallet')
+    expect(collectionPaymentMethodLabel(resolveCollectionPaymentMethod(rejectedWallet))).toBe('محفظة')
+    expect(convertToInstallmentLabel(rejectedWallet)).toBe('تحويل من محفظة لقسط')
+    expect(reversedPaidTotal(rejectedWallet)).toBe(825)
+
+    const cashInvoice = makeRenewalInvoice({
+      payment_transactions: [
+        {
+          id: 78,
+          amount: 825,
+          payment_method: 'cash',
+          status: 'active',
+          paid_at: '2026-12-28T10:00:00Z',
+        } as unknown as NonNullable<SalesInvoice['payment_transactions']>[number],
+      ],
+    })
+    expect(convertToInstallmentLabel(cashInvoice)).toBe('تحويل من كاش لقسط')
   })
 })

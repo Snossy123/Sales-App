@@ -52,9 +52,9 @@ describe('device catalog price refresh', () => {
     const store = createSuspendedPosStore(storage)
     const line = repriceDeviceLine(createDeviceLine(825), 8100, 10, 24)
     const draft = { deviceLines: [line] } as DeviceContractDraft
-    store.getState().saveActive(1, 'corrected', draft, 0)
+    store.getState().park(1, 'corrected', draft)
     const restored = createSuspendedPosStore(storage).getState()
-    expect(restored.sessions[1].activeId).toBe('corrected')
+    expect(restored.listForUser(1)[0].id).toBe('corrected')
     expect(restored.contracts[0].payload.deviceLines[0]).toMatchObject({ unitPrice: 8100, downPayment: 810, installmentAmount: 1215 })
   })
 })

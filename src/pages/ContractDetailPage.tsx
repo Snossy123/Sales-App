@@ -35,7 +35,15 @@ import { InstallationReservationNotice } from '../components/contracts/Installat
 import { StatusBadge } from '../components/StatusBadge'
 import { useAuthStore } from '../stores/authStore'
 import { userCanPerform } from '../lib/access'
-import { contractSourceLabel, fmtInvoiceContractDateTime } from '../lib/contractFields'
+import {
+  collectionPaymentMethodLabel,
+  contractSourceLabel,
+  convertToInstallmentLabel,
+  fmtContractMoney,
+  fmtInvoiceContractDateTime,
+  resolveCollectionPaymentMethod,
+  reversedPaidTotal,
+} from '../lib/contractFields'
 import { contractKindLabel } from '../lib/contractKinds'
 import {
   canCancelContract,
@@ -301,11 +309,42 @@ export function ContractDetailPage() {
                 label={reviewStatusLabel(invoice.review_status)}
               />
             ) : null}
-            <StatusBadge
-              status={invoice.contract_status ?? 'active'}
-              label={contractStatusLabel(invoice.contract_status)}
-            />
-            {invoice.contract_status !== 'returned' && invoice.payment_status ? (
+            {(() => {
+              const reversed = reversedPaidTotal(invoice)
+              if (invoice.review_status === 'rejected' || invoice.contract_status === 'cancelled') {
+                return reversed > 0 ? (
+                  <StatusBadge
+                    status="cancelled"
+                    label={`تم عكس/استرداد ${fmtContractMoney(reversed)}`}
+                  />
+                ) : (
+                  <StatusBadge
+                    status="cancelled"
+                    label={invoice.review_status === 'rejected' ? 'ملغى بعد الرفض' : 'ملغى'}
+                  />
+                )
+              }
+              if (invoice.review_status === 'pending') {
+                if (
+                  invoice.contract_kind === 'subscription_renewal' &&
+                  invoice.payment_term === 'installment' &&
+                  Number(invoice.paid_amount ?? 0) <= 0
+                ) {
+                  return <StatusBadge status="pending" label="بانتظار سداد أول قسط/المقدم" />
+                }
+                return null
+              }
+              return (
+                <StatusBadge
+                  status={invoice.contract_status ?? 'active'}
+                  label={contractStatusLabel(invoice.contract_status)}
+                />
+              )
+            })()}
+            {invoice.contract_status !== 'returned' &&
+            invoice.contract_status !== 'cancelled' &&
+            invoice.review_status !== 'rejected' &&
+            invoice.payment_status ? (
               <StatusBadge status={invoice.payment_status} />
             ) : null}
             <InstallationReservationNotice invoice={invoice} />
@@ -404,7 +443,7 @@ export function ContractDetailPage() {
                         className="flex w-full items-center gap-2 px-3 py-2 text-start text-[13px] text-on-surface hover:bg-surface-container-low"
                       >
                         <Icon name="payments" size={16} className="text-on-surface-variant" />
-                        تحويل من كاش لقسط
+                        {convertToInstallmentLabel(invoice)}
                       </button>
                     ) : null}
                     {canReject ? (
@@ -538,10 +577,20 @@ export function ContractDetailPage() {
                   ) : null}
                 </div>
               </div>
-            ) : invoice.rejection_reason ? (
-              <div className="mb-md rounded-xl border border-outline-variant bg-surface-container-low px-md py-sm text-[13px] text-on-surface">
-                <span className="font-semibold">سبب الرفض: </span>
-                {invoice.rejection_reason}
+            ) : invoice.rejection_reason || invoice.contract_status === 'cancelled' || invoice.review_status === 'rejected' ? (
+              <div className="mb-md space-y-1 rounded-xl border border-error/30 bg-error/5 px-md py-sm text-[13px] text-on-surface">
+                {invoice.rejection_reason ? (
+                  <p>
+                    <span className="font-semibold text-error">سبب الرفض: </span>
+                    {invoice.rejection_reason}
+                  </p>
+                ) : null}
+                {reversedPaidTotal(invoice) > 0 ? (
+                  <p className="font-medium text-error">
+                    تم إلغاء وعكس مبلغ <strong>{fmtContractMoney(reversedPaidTotal(invoice))}</strong>
+                    {' '}({collectionPaymentMethodLabel(resolveCollectionPaymentMethod(invoice), 'كاش')}) وإلغاء جميع المعاملات المرتبطة.
+                  </p>
+                ) : null}
               </div>
             ) : null}
 

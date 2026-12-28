@@ -2,13 +2,6 @@ import { AppDateTimePicker } from '../AppDateTimePicker'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../api/client'
-import { useProcedureDraft } from '../../hooks/useProcedureDraft'
-import { useAuthStore } from '../../stores/authStore'
-import {
-  PROCEDURE_DRAFT_IDS,
-  readProcedureDraft,
-  useProcedureDraftStore,
-} from '../../stores/procedureDraftStore'
 import type { CollectionPaymentAccount, Employee, PaginatedResponse, ProductUnit, SalesInvoice } from '../../api/types'
 import { Icon } from '../Icon'
 import { NumericInput } from '../ui/NumericInput'
@@ -153,91 +146,6 @@ function originalPaymentLabel(payment: CancelPreviewPayment): string {
   return PAYMENT_METHOD_LABELS[payment.payment_method] ?? payment.payment_method ?? 'نقدي'
 }
 
-type WizardDraft = {
-  step: number
-  caseType: CaseType | null
-  reason: string
-  subReason?: string
-  executionStage?: 'preliminary' | 'finalized'
-  notes: string
-  openedCase: ContractCaseRecord | null
-  deviceDebt: string
-  newSerial: string
-  physicalSerial: string
-  disposition: 'good' | 'faulty'
-  employeeId: number | ''
-  scheduledAt: string
-  refundVia: 'cash' | 'account'
-  refundAccountId: number | ''
-  settlementTerm: ReturnSettlementTerm
-  debtPaymentMethod: 'cash' | 'wallet' | 'instapay' | 'bank_transfer'
-  debtAccountId: number | ''
-  senderTransferNumber: string
-  cashSchedule: CashSchedule
-  cashScheduleItems: CashScheduleItem[]
-  downPayment: string
-  installmentAmount: string
-  intervalType: ReturnIntervalType
-  firstDueDate: string
-}
-
-function applyWizardDraft(
-  draft: WizardDraft,
-  setters: {
-    setStep: (value: number) => void
-    setCaseType: (value: CaseType | null) => void
-    setReason: (value: string) => void
-    setSubReason: (value: string) => void
-    setExecutionStage: (value: 'preliminary' | 'finalized') => void
-    setNotes: (value: string) => void
-    setOpenedCase: (value: ContractCaseRecord | null) => void
-    setDeviceDebt: (value: string) => void
-    setNewSerial: (value: string) => void
-    setPhysicalSerial: (value: string) => void
-    setDisposition: (value: 'good' | 'faulty') => void
-    setEmployeeId: (value: number | '') => void
-    setScheduledAt: (value: string) => void
-    setRefundVia: (value: 'cash' | 'account') => void
-    setRefundAccountId: (value: number | '') => void
-    setSettlementTerm: (value: ReturnSettlementTerm) => void
-    setDebtPaymentMethod: (value: 'cash' | 'wallet' | 'instapay' | 'bank_transfer') => void
-    setDebtAccountId: (value: number | '') => void
-    setSenderTransferNumber: (value: string) => void
-    setCashSchedule: (value: CashSchedule) => void
-    setCashScheduleItems: (value: CashScheduleItem[]) => void
-    setDownPayment: (value: string) => void
-    setInstallmentAmount: (value: string) => void
-    setIntervalType: (value: ReturnIntervalType) => void
-    setFirstDueDate: (value: string) => void
-  },
-) {
-  setters.setStep(draft.step)
-  setters.setCaseType(draft.caseType)
-  setters.setReason(draft.reason)
-  setters.setSubReason(draft.subReason ?? '')
-  setters.setExecutionStage(draft.executionStage ?? 'finalized')
-  setters.setNotes(draft.notes)
-  setters.setOpenedCase(draft.openedCase)
-  setters.setDeviceDebt(draft.deviceDebt)
-  setters.setNewSerial(draft.newSerial ?? '')
-  setters.setPhysicalSerial(draft.physicalSerial ?? '')
-  setters.setDisposition(draft.disposition)
-  setters.setEmployeeId(draft.employeeId)
-  setters.setScheduledAt(draft.scheduledAt)
-  setters.setRefundVia(draft.refundVia)
-  setters.setRefundAccountId(draft.refundAccountId)
-  setters.setSettlementTerm(draft.settlementTerm ?? 'cash')
-  setters.setDebtPaymentMethod(draft.debtPaymentMethod ?? 'cash')
-  setters.setDebtAccountId(draft.debtAccountId ?? '')
-  setters.setSenderTransferNumber(draft.senderTransferNumber ?? '')
-  setters.setCashSchedule(draft.cashSchedule ?? 'immediate')
-  setters.setCashScheduleItems(draft.cashScheduleItems ?? [])
-  setters.setDownPayment(draft.downPayment ?? '')
-  setters.setInstallmentAmount(draft.installmentAmount ?? '')
-  setters.setIntervalType(draft.intervalType ?? 'monthly')
-  setters.setFirstDueDate(draft.firstDueDate ?? '')
-}
-
 export function ContractProblemWizard({
   invoice,
   open,
@@ -245,8 +153,6 @@ export function ContractProblemWizard({
   onComplete,
   initialCaseType = null,
 }: ContractProblemWizardProps) {
-  const userId = useAuthStore((s) => s.user?.id ?? null)
-  const draftId = PROCEDURE_DRAFT_IDS.contractProblem(invoice.id)
   const [step, setStep] = useState(0)
   const [caseType, setCaseType] = useState<CaseType | null>(null)
   const [reason, setReason] = useState('')
@@ -298,51 +204,12 @@ export function ContractProblemWizard({
       initializedOpen.current = false
       return
     }
-    if (initializedOpen.current || userId == null) return
+    if (initializedOpen.current) return
     if (progressRef.current.openedCaseId || progressRef.current.step >= 2) {
       initializedOpen.current = true
       return
     }
     initializedOpen.current = true
-    const saved = readProcedureDraft<WizardDraft>(draftId, userId)
-    const draftMatchesRequested =
-      saved &&
-      (!initialCaseType || saved.caseType === initialCaseType) &&
-      (!saved.openedCase || (saved.openedCase.status !== 'cancelled' && saved.openedCase.execution_stage !== 'cancelled'))
-
-    if (saved && draftMatchesRequested) {
-      applyWizardDraft(saved, {
-        setStep,
-        setCaseType,
-        setReason,
-        setSubReason,
-        setExecutionStage,
-        setNotes,
-        setOpenedCase,
-        setDeviceDebt,
-        setNewSerial,
-        setPhysicalSerial,
-        setDisposition,
-        setEmployeeId,
-        setScheduledAt,
-        setRefundVia,
-        setRefundAccountId,
-        setSettlementTerm,
-        setDebtPaymentMethod,
-        setDebtAccountId,
-        setSenderTransferNumber,
-        setCashSchedule,
-        setCashScheduleItems,
-        setDownPayment,
-        setInstallmentAmount,
-        setIntervalType,
-        setFirstDueDate,
-      })
-      return
-    }
-    if (saved && !draftMatchesRequested) {
-      useProcedureDraftStore.getState().clearDraft(draftId, userId)
-    }
     setReason('')
     setSubReason('')
     setExecutionStage('finalized')
@@ -374,79 +241,9 @@ export function ContractProblemWizard({
     }
     setStep(0)
     setCaseType(null)
-  }, [draftId, initialCaseType, open, userId])
-
-  const wizardDraftSnapshot = useMemo<WizardDraft>(
-    () => ({
-      step,
-      caseType,
-      reason,
-      subReason,
-      executionStage,
-      notes,
-      openedCase,
-      deviceDebt,
-      newSerial,
-      physicalSerial,
-      disposition,
-      employeeId,
-      scheduledAt,
-      refundVia,
-      refundAccountId,
-      settlementTerm,
-      debtPaymentMethod,
-      debtAccountId,
-      senderTransferNumber,
-      cashSchedule,
-      cashScheduleItems,
-      downPayment,
-      installmentAmount,
-      intervalType,
-      firstDueDate,
-    }),
-    [
-      step,
-      caseType,
-      reason,
-      subReason,
-      executionStage,
-      notes,
-      openedCase,
-      deviceDebt,
-      newSerial,
-      physicalSerial,
-      disposition,
-      employeeId,
-      scheduledAt,
-      refundVia,
-      refundAccountId,
-      settlementTerm,
-      debtPaymentMethod,
-      debtAccountId,
-      senderTransferNumber,
-      cashSchedule,
-      cashScheduleItems,
-      downPayment,
-      installmentAmount,
-      intervalType,
-      firstDueDate,
-    ],
-  )
-
-  useProcedureDraft({
-    id: draftId,
-    userId,
-    titleAr: invoice.customer?.name
-      ? `مشكلة عقد — ${invoice.customer.name}`
-      : `مشكلة عقد #${invoice.invoice_number ?? invoice.id}`,
-    resumePath: `/contracts/${invoice.id}?resume=problem`,
-    snapshot: wizardDraftSnapshot,
-    isMeaningful: Boolean(caseType || reason.trim() || notes.trim() || openedCase),
-    enabled: open,
-  })
+  }, [initialCaseType, open])
 
   const finishWizard = () => {
-    useProcedureDraftStore.getState().clearDraft(draftId, userId)
     onComplete()
   }
 
@@ -620,22 +417,6 @@ export function ContractProblemWizard({
       }
       setOpenedCase(record)
       setStep(2)
-      if (userId != null) {
-        useProcedureDraftStore.getState().upsertDraft({
-          id: draftId,
-          userId,
-          titleAr: invoice.customer?.name
-            ? `مشكلة عقد — ${invoice.customer.name}`
-            : `مشكلة عقد #${invoice.invoice_number ?? invoice.id}`,
-          resumePath: `/contracts/${invoice.id}?resume=problem`,
-          payload: {
-            ...wizardDraftSnapshot,
-            step: 2,
-            caseType,
-            openedCase: record,
-          },
-        })
-      }
     },
   })
 

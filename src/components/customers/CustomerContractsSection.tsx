@@ -17,6 +17,7 @@ import { ConvertCashToInstallmentModal } from '../contracts/ConvertCashToInstall
 import { ContractPrintActions } from '../contracts/ContractPrintActions'
 import { ContractProblemWizard } from '../contracts/ContractProblemWizard'
 import { contractKindLabel } from '../../lib/contractKinds'
+import { convertToInstallmentLabel } from '../../lib/contractFields'
 import {
   buildContractSummary,
   buildContractSummaryLine,
@@ -177,7 +178,7 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                         className="inline-flex items-center gap-1 rounded-lg border border-primary px-md py-sm text-sm font-medium text-primary hover:bg-primary/5"
                       >
                         <Icon name="payments" size={18} />
-                        تحويل من كاش لقسط
+                        {convertToInstallmentLabel(invoice)}
                       </button>
                     )}
                     {canOperate && (

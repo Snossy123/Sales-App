@@ -1,5 +1,5 @@
 import type { InstallmentItem, InstallmentPlan, PaymentTransaction, SalesInvoice } from '../api/types'
-import { resolveLinePlan } from './contractFields'
+import { collectionPaymentMethodLabel, resolveCollectionPaymentMethod, resolveLinePlan } from './contractFields'
 import { formatNumber } from './format'
 import { installmentDueDate } from './installmentSchedule'
 import { formatInvoiceDate } from './sales'
@@ -557,10 +557,14 @@ export function buildContractSummaryLine(invoice: SalesInvoice): string {
     0,
     Number(invoice.total ?? 0) - Number(invoice.transportation_fee ?? 0),
   )
+  const actualMethodLabel =
+    invoice.payment_term === 'installment'
+      ? formatPaymentTerm(invoice.payment_term)
+      : collectionPaymentMethodLabel(resolveCollectionPaymentMethod(invoice), 'كاش')
   const parts = [
     formatInvoiceDate(invoice.invoice_date),
     formatContractMoney(contractAmount),
-    formatPaymentTerm(invoice.payment_term),
+    actualMethodLabel,
   ]
 
   if (invoice.payment_term === 'installment') {

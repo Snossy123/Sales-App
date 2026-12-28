@@ -16,16 +16,8 @@ import { Icon } from '../components/Icon'
 import { PageHeader } from '../components/PageHeader'
 import { PosContractTypeTabs } from '../components/pos/PosContractTypeTabs'
 import { ToastBanner } from '../components/ToastBanner'
-import { useProcedureDraft } from '../hooks/useProcedureDraft'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useAuthStore } from '../stores/authStore'
-import { isAccessoriesDraftMeaningful } from '../lib/procedureDrafts'
-import { PROCEDURE_DRAFT_IDS, useProcedureDraftStore } from '../stores/procedureDraftStore'
-import {
-  readAccessoriesDraft,
-  type AccessoriesCartLine,
-  type AccessoriesDraft,
-} from '../stores/salesDraftStore'
 import { NumericInput } from '../components/ui/NumericInput'
 
 
@@ -49,91 +41,20 @@ type CartLine =
       unit_price: number
     }
 
-function cartFromDraft(draft: AccessoriesDraft | null): CartLine[] {
-  if (!draft) return []
-  const lines: CartLine[] = []
-  for (const line of draft.cart) {
-    if (line.line_type === 'accessory' && line.product_model_id != null) {
-      lines.push({
-        key: line.key,
-        line_type: 'accessory',
-        product_model_id: line.product_model_id,
-        name: line.name,
-        quantity: line.quantity,
-        unit_price: line.unit_price,
-      })
-    } else if (line.line_type === 'package' && line.accessory_package_id != null) {
-      lines.push({
-        key: line.key,
-        line_type: 'package',
-        accessory_package_id: line.accessory_package_id,
-        name: line.name,
-        quantity: line.quantity,
-        unit_price: line.unit_price,
-      })
-    }
-  }
-  return lines
-}
-
 export function AccessoriesSalesPage() {
   const queryClient = useQueryClient()
   const contextBranchId = useAuthStore((s) => s.branchId)
   const warehouseId = useAuthStore((s) => s.warehouseId)
-  const draftUserId = useAuthStore((s) => s.user?.id ?? null)
-  const accessoriesDraft = readAccessoriesDraft(draftUserId)
 
-  const [customerSearch, setCustomerSearch] = useState(() => accessoriesDraft?.customerSearch ?? '')
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(
-    () => accessoriesDraft?.selectedCustomer ?? null,
-  )
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null)
   const branchId = contextBranchId ?? ''
-  const [cart, setCart] = useState<CartLine[]>(() => cartFromDraft(accessoriesDraft))
-  const [notes, setNotes] = useState(() => accessoriesDraft?.notes ?? '')
+  const [cart, setCart] = useState<CartLine[]>([])
+  const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [lastInvoice, setLastInvoice] = useState<SalesInvoice | null>(null)
   const [addCustomerOpen, setAddCustomerOpen] = useState(false)
-
-  const accessoriesDraftSnapshot = useMemo<AccessoriesDraft>(
-    () => ({
-      customerSearch,
-      selectedCustomer,
-      branchId: branchId === '' ? '' : branchId,
-      warehouseId: warehouseId ?? '',
-      cart: cart.map(
-        (line): AccessoriesCartLine =>
-          line.line_type === 'accessory'
-            ? {
-                key: line.key,
-                line_type: 'accessory',
-                product_model_id: line.product_model_id,
-                name: line.name,
-                quantity: line.quantity,
-                unit_price: line.unit_price,
-              }
-            : {
-                key: line.key,
-                line_type: 'package',
-                accessory_package_id: line.accessory_package_id,
-                name: line.name,
-                quantity: line.quantity,
-                unit_price: line.unit_price,
-              },
-      ),
-      notes,
-    }),
-    [customerSearch, selectedCustomer, branchId, warehouseId, cart, notes],
-  )
-
-  useProcedureDraft({
-    id: PROCEDURE_DRAFT_IDS.accessories,
-    userId: draftUserId,
-    titleAr: 'بيع إكسسوار',
-    resumePath: '/sales/accessories',
-    snapshot: accessoriesDraftSnapshot,
-    isMeaningful: isAccessoriesDraftMeaningful(accessoriesDraftSnapshot),
-  })
 
   const resetAccessoriesForm = () => {
     setCustomerSearch('')
@@ -143,7 +64,6 @@ export function AccessoriesSalesPage() {
     setError('')
     setSuccess('')
     setLastInvoice(null)
-    useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.accessories, draftUserId)
   }
 
   const debouncedCustomerSearch = useDebouncedValue(customerSearch, 300)

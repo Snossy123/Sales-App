@@ -17,9 +17,17 @@ import { SalesPageShell } from '../components/SalesPageShell'
 import { InstallationReservationNotice } from '../components/contracts/InstallationReservationNotice'
 import { StatusBadge } from '../components/StatusBadge'
 import { useAuthStore } from '../stores/authStore'
-import { contractSourceLabel, fmtInvoiceContractDateTime } from '../lib/contractFields'
+import {
+  collectionPaymentMethodLabel,
+  contractSourceLabel,
+  convertToInstallmentLabel,
+  fmtContractMoney,
+  fmtInvoiceContractDateTime,
+  resolveCollectionPaymentMethod,
+  reversedPaidTotal,
+} from '../lib/contractFields'
 import { contractKindLabel, reviewApproveLabel } from '../lib/contractKinds'
-import { canExchangeContract } from '../lib/contractCases'
+import { canCancelContract, canExchangeContract } from '../lib/contractCases'
 import { canConvertCashToInstallment, canEditContract, contractEditPath } from '../lib/contractEdit'
 import { reviewStatusForBadge, reviewStatusLabel } from '../lib/sales'
 
@@ -31,6 +39,7 @@ export function InvoiceReviewDetailPage() {
   const [customerDataReviewedOverride, setCustomerDataReviewedOverride] = useState<boolean | null>(null)
   const [customerAppPasswordUpdatedOverride, setCustomerAppPasswordUpdatedOverride] = useState<boolean | null>(null)
   const [exchangeOpen, setExchangeOpen] = useState(false)
+  const [cancelOpen, setCancelOpen] = useState(false)
   const [convertOpen, setConvertOpen] = useState(false)
   const [correctCustomerOpen, setCorrectCustomerOpen] = useState(false)
   const user = useAuthStore((s) => s.user)
@@ -143,7 +152,16 @@ export function InvoiceReviewDetailPage() {
               status={reviewStatusForBadge(invoice.review_status)}
               label={reviewStatusLabel(invoice.review_status)}
             />
-            {invoice.payment_status ? <StatusBadge status={invoice.payment_status} /> : null}
+            {invoice.review_status === 'rejected' || invoice.contract_status === 'cancelled' ? (
+              reversedPaidTotal(invoice) > 0 ? (
+                <StatusBadge
+                  status="cancelled"
+                  label={`تم عكس/استرداد ${fmtContractMoney(reversedPaidTotal(invoice))}`}
+                />
+              ) : null
+            ) : invoice.payment_status ? (
+              <StatusBadge status={invoice.payment_status} />
+            ) : null}
             <InstallationReservationNotice invoice={invoice} />
           </div>
         ) : undefined
@@ -176,7 +194,17 @@ export function InvoiceReviewDetailPage() {
               className="inline-flex items-center gap-xs rounded-lg border border-primary px-md py-sm text-sm font-medium text-primary hover:bg-primary/5"
             >
               <Icon name="payments" size={18} />
-              تحويل من كاش لقسط
+              {convertToInstallmentLabel(invoice)}
+            </button>
+          ) : null}
+          {invoice && !isLockedClosed && canCancelContract(user, invoice) ? (
+            <button
+              type="button"
+              onClick={() => setCancelOpen(true)}
+              className="inline-flex items-center gap-xs rounded-lg border border-error px-md py-sm text-sm font-medium text-error hover:bg-error/5"
+            >
+              <Icon name="cancel" size={18} />
+              إلغاء واسترداد
             </button>
           ) : null}
           {invoice && !isLockedClosed && canExchangeContract(user, invoice) ? (
@@ -210,10 +238,20 @@ export function InvoiceReviewDetailPage() {
                     : 'تم إلغاء هذا العقد — الاعتماد والرفض والتعديل مقفولة، والعقد للقراءة فقط.'}
                 </div>
               ) : null}
-              {invoice.rejection_reason ? (
-                <div className="rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm">
-                  <span className="font-medium text-error">سبب الرفض: </span>
-                  {invoice.rejection_reason}
+              {invoice.rejection_reason || (isLockedClosed && reversedPaidTotal(invoice) > 0) ? (
+                <div className="space-y-1 rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm">
+                  {invoice.rejection_reason ? (
+                    <p>
+                      <span className="font-medium text-error">سبب الرفض: </span>
+                      {invoice.rejection_reason}
+                    </p>
+                  ) : null}
+                  {reversedPaidTotal(invoice) > 0 ? (
+                    <p className="font-medium text-error">
+                      تم عكس/إلغاء مبلغ <strong>{fmtContractMoney(reversedPaidTotal(invoice))}</strong>
+                      {' '}({collectionPaymentMethodLabel(resolveCollectionPaymentMethod(invoice), 'كاش')}) وإثبات إلغاء المعاملات في سجل المدفوعات.
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
               <ContractReviewDetails invoice={invoice} />
@@ -348,6 +386,20 @@ export function InvoiceReviewDetailPage() {
           onComplete={() => {
             setExchangeOpen(false)
             queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'review', id] })
+            queryClient.invalidateQueries({ queryKey: ['contract-cases'] })
+          }}
+        />
+      )}
+      {invoice && cancelOpen && (
+        <ContractProblemWizard
+          invoice={invoice}
+          open
+          initialCaseType="cancel"
+          onClose={() => setCancelOpen(false)}
+          onComplete={() => {
+            setCancelOpen(false)
+            queryClient.invalidateQueries({ queryKey: ['sales-invoice'] })
+            queryClient.invalidateQueries({ queryKey: ['sales-invoices'] })
             queryClient.invalidateQueries({ queryKey: ['contract-cases'] })
           }}
         />

@@ -6,6 +6,7 @@ import { StatusBadge } from '../StatusBadge'
 import {
   contractSourceLabel,
   contractSortTimestamp,
+  convertToInstallmentLabel,
   fmtContractDate,
   fmtContractDateTime,
   fmtContractMoney,
@@ -225,7 +226,7 @@ export function defaultContractListActions(
           onClick={() => onConvertCash(row)}
           className="text-sm font-medium text-primary hover:underline whitespace-nowrap"
         >
-          تحويل من كاش لقسط
+          {convertToInstallmentLabel(row)}
         </button>
       )}
       {canEditContract(user ?? null, row) && (
@@ -323,7 +324,7 @@ export function reviewOnlyContractListActions(
           onClick={() => onConvertCash(row)}
           className="text-sm font-medium text-primary hover:underline whitespace-nowrap"
         >
-          تحويل من كاش لقسط
+          {convertToInstallmentLabel(row)}
         </button>
       )}
       {canEditContract(user ?? null, row) && (

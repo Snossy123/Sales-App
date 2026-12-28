@@ -5,7 +5,6 @@ import { api, getErrorMessage } from '../../api/client'
 import type { CustomerContractDevice, SalesInvoice } from '../../api/types'
 import { DEVICE_ORIGIN_LABELS } from '../services/CustomerContractDevicePicker'
 import { renewalTypeLabels } from '../../lib/contractFields'
-import { contractStatusLabel } from '../../lib/contractStatus'
 import { StatusBadge } from '../StatusBadge'
 import { Icon } from '../Icon'
 import { describeDeviceSerials } from '../../lib/deviceSerials'
@@ -64,8 +63,39 @@ export function CustomerDeviceHistorySection({
     },
   })
 
-  const listed = devicesQuery.data ?? []
+  const rawListed = devicesQuery.data ?? []
   const invoiceById = new Map(invoices.map((invoice) => [invoice.id, invoice]))
+  const listed = (() => {
+    const seen = new Set<string>()
+    return rawListed.filter((device) => {
+      const serialKey = device.serial_number?.trim().toLowerCase()
+      const unitKey = device.product_unit_id ? `unit:${device.product_unit_id}` : null
+      if ((unitKey && seen.has(unitKey)) || (serialKey && seen.has(`serial:${serialKey}`))) {
+        return false
+      }
+      if (unitKey) seen.add(unitKey)
+      if (serialKey) seen.add(`serial:${serialKey}`)
+      return true
+    })
+  })()
+  const todayYmd = new Date().toISOString().slice(0, 10)
+
+  const resolveDeviceBadge = (device: CustomerContractDevice, invoice?: SalesInvoice) => {
+    const reviewStatus = device.review_status ?? invoice?.review_status
+    const contractStatus = device.contract_status ?? invoice?.contract_status
+    const expiry = device.subscription_renewal_date ?? invoice?.subscription_renewal_date
+    const renewalType = device.renewal_type ?? invoice?.renewal_type
+
+    if (contractStatus === 'cancelled') return { status: 'cancelled', label: 'ملغى' }
+    if (contractStatus === 'returned') return { status: 'cancelled', label: 'مسترجع' }
+    if (reviewStatus === 'rejected') return { status: 'rejected', label: 'مرفوض' }
+    if (reviewStatus === 'pending') return { status: 'pending', label: 'بانتظار المراجعة' }
+    if (renewalType === 'permanent') return { status: 'active', label: 'مدى الحياة' }
+    if (device.is_expired || (expiry && expiry.slice(0, 10) < todayYmd)) {
+      return { status: 'expired', label: 'منتهي' }
+    }
+    return { status: contractStatus ?? 'active', label: device.subscription_status_label ?? 'نشط' }
+  }
 
   return (
     <section id="customer-devices" className="mb-md scroll-mt-24">
@@ -185,6 +215,9 @@ export function CustomerDeviceHistorySection({
                   {device.renewal_type && (
                     <span className="text-on-surface-variant">
                       · {renewalTypeLabels[device.renewal_type]}
+                      {device.renewal_type !== 'permanent' && device.subscription_renewal_date
+                        ? ` (ينتهي: ${device.subscription_renewal_date.slice(0, 10)})`
+                        : ''}
                     </span>
                   )}
                   {(device.remaining_installment_count ?? 0) > 0 && (
@@ -192,12 +225,10 @@ export function CustomerDeviceHistorySection({
                       · متبقي {device.remaining_installment_count} أقساط
                     </span>
                   )}
-                  {invoice && (
-                    <StatusBadge
-                      status={invoice.contract_status ?? 'active'}
-                      label={contractStatusLabel(invoice.contract_status)}
-                    />
-                  )}
+                  {(() => {
+                    const badge = resolveDeviceBadge(device, invoice)
+                    return <StatusBadge status={badge.status} label={badge.label} />
+                  })()}
                 </li>
               )
             })}

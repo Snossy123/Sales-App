@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../api/client'
 import type { ConvertToInstallmentPreview, SalesInvoice } from '../../api/types'
 import { formatAccountingMoney, formatDate } from '../../lib/format'
+import { convertToInstallmentLabel } from '../../lib/contractFields'
 import { computeInstallmentCount, installmentCountExceedsMaxMessage } from '../../lib/sales'
 import { Modal } from '../Modal'
 import { NumericInput } from '../ui/NumericInput'
@@ -70,7 +71,7 @@ export function ConvertCashToInstallmentModal({ invoice, open, onClose, onSucces
   })
 
   return (
-    <Modal open={open} onClose={onClose} title="تحويل من كاش لقسط" size="md">
+    <Modal open={open} onClose={onClose} title={invoice ? convertToInstallmentLabel(invoice) : 'تحويل من كاش لقسط'} size="md">
       <AsyncState
         isLoading={previewQuery.isLoading}
         isError={previewQuery.isError}

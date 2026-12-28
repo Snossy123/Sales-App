@@ -35,5 +35,5 @@ Final confirmation creates a **real contract, deducts stock, and records financi
 
 ## Common Errors and Solutions
 - **Cannot advance to the next step:** Cause: missing required field or invalid serial/down payment; Fix: address the highlighted validation message.
-- **Draft restored unexpectedly:** Cause: an incomplete prior flow draft exists; Fix: finish or clear the draft.
+- **No autosaved drafts:** This screen always opens clean with no automatic draft restore. If you need to pause a contract and return later, use the explicit **تعليق التعاقد (Suspend Contract)** button inside the main POS screen (`/pos`).
 - **Stock looks wrong:** Cause: wrong working branch selected; Fix: check the header BranchSwitcher.

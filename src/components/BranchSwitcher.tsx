@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useContextStore } from '../stores/contextStore'
 import { useAuthStore } from '../stores/authStore'
-import { selectUserDrafts, useProcedureDraftStore } from '../stores/procedureDraftStore'
 import { canPickAdministration, canPickBranch } from '../lib/dataScope'
 import { persistActiveBranch } from '../lib/activeBranch'
 import { Icon } from './Icon'
@@ -75,8 +74,6 @@ export function BranchSwitcher() {
 
   const selectedBranchValue =
     branchId != null && visibleBranches.some((b) => b.id === branchId) ? branchId : ''
-
-  const activeDraftCount = selectUserDrafts(useProcedureDraftStore.getState().drafts, user?.id ?? null).length
 
   const requestAdministrationChange = (nextAdminId: number) => {
     if (nextAdminId === activeDepartmentId) return
@@ -187,11 +184,6 @@ export function BranchSwitcher() {
         <p className="mb-sm text-xs text-on-surface-variant">
           يؤثر تبديل فرع العمل على عمليات البيع والمخزون والتعاقد والبيانات المقيدة بالفرع، بينما يبقى إجمالي العملاء على نطاق الشركة أو الإدارة حسب صلاحيتك.
         </p>
-        {activeDraftCount > 0 ? (
-          <p className="mb-md rounded-lg border border-warning/40 bg-warning/10 px-sm py-xs text-xs text-on-surface">
-            يوجد {activeDraftCount} مسودة إدخال غير مكتملة؛ قد تحتاج لمراجعة الفرع المختار بعد التبديل.
-          </p>
-        ) : null}
         <div className="flex justify-end gap-xs">
           <button
             type="button"

@@ -2,12 +2,6 @@ import { refreshCollectionData } from '../lib/collectionRefresh'
 import { isAxiosError } from 'axios'
 import { Modal } from '../components/Modal'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useProcedureDraft } from '../hooks/useProcedureDraft'
-import {
-  PROCEDURE_DRAFT_IDS,
-  readProcedureDraft,
-  useProcedureDraftStore,
-} from '../stores/procedureDraftStore'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
@@ -185,28 +179,6 @@ function collectionListEmptyMessage(filter: ContractTierFilter) {
   }
 }
 
-type InstallmentDraft = {
-  selectedBranchId: number | null
-  selectedId: number | null
-  amount: number
-  paymentMethod: string
-  accountId: number | ''
-  senderNumber: string
-  collectionStatus: string
-  collectionReminderAt: string
-  collectionNotes: string
-  deferDate: string
-  deferNotes: string
-  dueDateEdits: Record<number, string>
-  dueDatesNotes: string
-  showReconcile: boolean
-  responsibleUserId: number | ''
-  reconcileNotes: string
-  adjustNextDueDate: boolean
-  dueDateShiftDays: number
-  distributorBalanceAmount: number
-}
-
 function BranchInstallmentCard({
   stats,
   selected,
@@ -327,17 +299,15 @@ export function InstallmentCollectionPage() {
   const user = useAuthStore((s) => s.user)
   const canAssignCollectors = userHasPermission(user, 'installments.assign')
   const canChooseCollector = userCanPerform(user, 'installments.assign')
-  const savedDraft = readProcedureDraft<InstallmentDraft>(PROCEDURE_DRAFT_IDS.installments, userId)
-  const restoredRef = useRef(false)
   const [collectionFocus] = useState(() => readInstallmentCollectionFocus())
   const [selectedBranchId, setSelectedBranchId] = useState<number | null>(
-    () => savedDraft?.selectedBranchId ?? collectionFocus?.selectedBranchId ?? null,
+    () => collectionFocus?.selectedBranchId ?? null,
   )
   const [selected, setSelected] = useState<InstallmentRow | null>(null)
-  const [amount, setAmount] = useState(() => savedDraft?.amount ?? 0)
-  const [paymentMethod, setPaymentMethod] = useState(() => savedDraft?.paymentMethod ?? 'cash')
-  const [accountId, setAccountId] = useState<number | ''>(() => savedDraft?.accountId ?? '')
-  const [senderNumber, setSenderNumber] = useState(() => savedDraft?.senderNumber ?? '')
+  const [amount, setAmount] = useState(0)
+  const [paymentMethod, setPaymentMethod] = useState('cash')
+  const [accountId, setAccountId] = useState<number | ''>('')
+  const [senderNumber, setSenderNumber] = useState('')
   const [statusFilter, setStatusFilter] = useState(() => collectionFocus?.statusFilter ?? '')
   const [contractTierFilter, setContractTierFilter] = useState<ContractTierFilter>(
     () => {
@@ -362,31 +332,21 @@ export function InstallmentCollectionPage() {
   const [sortByReminder, setSortByReminder] = useState(() => collectionFocus?.sortByReminder ?? false)
   const [customerSearch, setCustomerSearch] = useState(() => collectionFocus?.customerSearch ?? '')
   const [showFollowUps, setShowFollowUps] = useState(false)
-  const [collectionStatus, setCollectionStatus] = useState(() => savedDraft?.collectionStatus ?? '')
-  const [collectionReminderAt, setCollectionReminderAt] = useState(
-    () => savedDraft?.collectionReminderAt ?? '',
-  )
-  const [collectionNotes, setCollectionNotes] = useState(() => savedDraft?.collectionNotes ?? '')
-  const [deferDate, setDeferDate] = useState(() => savedDraft?.deferDate ?? '')
-  const [deferNotes, setDeferNotes] = useState(() => savedDraft?.deferNotes ?? '')
-  const [dueDateEdits, setDueDateEdits] = useState<Record<number, string>>(
-    () => savedDraft?.dueDateEdits ?? {},
-  )
-  const [dueDatesNotes, setDueDatesNotes] = useState(() => savedDraft?.dueDatesNotes ?? '')
-  const [showReconcile, setShowReconcile] = useState(() => savedDraft?.showReconcile ?? false)
-  const [responsibleUserId, setResponsibleUserId] = useState<number | ''>(
-    () => savedDraft?.responsibleUserId ?? '',
-  )
-  const [reconcileNotes, setReconcileNotes] = useState(() => savedDraft?.reconcileNotes ?? '')
-  const [adjustNextDueDate, setAdjustNextDueDate] = useState(
-    () => savedDraft?.adjustNextDueDate ?? false,
-  )
-  const [dueDateShiftDays, setDueDateShiftDays] = useState(() => savedDraft?.dueDateShiftDays ?? 0)
+  const [collectionStatus, setCollectionStatus] = useState('')
+  const [collectionReminderAt, setCollectionReminderAt] = useState('')
+  const [collectionNotes, setCollectionNotes] = useState('')
+  const [deferDate, setDeferDate] = useState('')
+  const [deferNotes, setDeferNotes] = useState('')
+  const [dueDateEdits, setDueDateEdits] = useState<Record<number, string>>({})
+  const [dueDatesNotes, setDueDatesNotes] = useState('')
+  const [showReconcile, setShowReconcile] = useState(false)
+  const [responsibleUserId, setResponsibleUserId] = useState<number | ''>('')
+  const [reconcileNotes, setReconcileNotes] = useState('')
+  const [adjustNextDueDate, setAdjustNextDueDate] = useState(false)
+  const [dueDateShiftDays, setDueDateShiftDays] = useState(0)
   const [postponeReminderAt, setPostponeReminderAt] = useState('')
   const [postponeNotes, setPostponeNotes] = useState('')
-  const [distributorBalanceAmount, setDistributorBalanceAmount] = useState(
-    () => savedDraft?.distributorBalanceAmount ?? 0,
-  )
+  const [distributorBalanceAmount, setDistributorBalanceAmount] = useState(0)
   const [showChrome, setShowChrome] = useState(() => {
     try {
       return localStorage.getItem(COLLECTION_CHROME_STORAGE_KEY) !== 'false'
@@ -661,85 +621,6 @@ export function InstallmentCollectionPage() {
     }
   }, [authBranchId, branchStats, branchesQuery.data, selectedBranchId])
 
-  useEffect(() => {
-    if (restoredRef.current || !savedDraft?.selectedId) {
-      if (installmentsQuery.isSuccess || !savedDraft?.selectedId) restoredRef.current = true
-      return
-    }
-    const row = branchRows.find((item) => item.id === savedDraft.selectedId)
-    if (!row) {
-      if (installmentsQuery.isSuccess) restoredRef.current = true
-      return
-    }
-    setSelected(row)
-    if (savedDraft.selectedBranchId != null) {
-      setSelectedBranchId(savedDraft.selectedBranchId)
-    }
-    restoredRef.current = true
-  }, [branchRows, installmentsQuery.isSuccess, savedDraft])
-
-  const installmentDraftSnapshot = useMemo<InstallmentDraft>(
-    () => ({
-      selectedBranchId,
-      selectedId: typeof selected?.id === 'number' ? selected.id : null,
-      amount,
-      paymentMethod,
-      accountId,
-      senderNumber,
-      collectionStatus,
-      collectionReminderAt,
-      collectionNotes,
-      deferDate,
-      deferNotes,
-      dueDateEdits,
-      dueDatesNotes,
-      showReconcile,
-      responsibleUserId,
-      reconcileNotes,
-      adjustNextDueDate,
-      dueDateShiftDays,
-      distributorBalanceAmount,
-    }),
-    [
-      selectedBranchId,
-      selected?.id,
-      amount,
-      paymentMethod,
-      accountId,
-      senderNumber,
-      collectionStatus,
-      collectionReminderAt,
-      collectionNotes,
-      deferDate,
-      deferNotes,
-      dueDateEdits,
-      dueDatesNotes,
-      showReconcile,
-      responsibleUserId,
-      reconcileNotes,
-      adjustNextDueDate,
-      dueDateShiftDays,
-      distributorBalanceAmount,
-    ],
-  )
-
-  useProcedureDraft({
-    id: PROCEDURE_DRAFT_IDS.installments,
-    userId,
-    titleAr: 'تحصيل أقساط',
-    resumePath: '/installments',
-    snapshot: installmentDraftSnapshot,
-    isMeaningful: Boolean(
-      selected?.id ||
-        amount > 0 ||
-        senderNumber.trim() ||
-        collectionNotes.trim() ||
-        deferDate ||
-        showReconcile ||
-        distributorBalanceAmount > 0,
-    ),
-  })
-
   const resetInstallmentProcedure = () => {
     collectMutation.reset()
     setSelected(null)
@@ -762,7 +643,6 @@ export function InstallmentCollectionPage() {
     setPostponeReminderAt('')
     setPostponeNotes('')
     setDistributorBalanceAmount(0)
-    useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.installments, userId)
   }
 
   const paidRows = useMemo(

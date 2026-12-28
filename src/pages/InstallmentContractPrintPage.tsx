@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import type { SalesInvoice } from '../api/types'
 import { AsyncState } from '../components/AsyncState'
 import { InstallmentContractDocument } from '../components/contracts/InstallmentContractDocument'
+import { OwnershipTransferContractDocument } from '../components/contracts/OwnershipTransferContractDocument'
 import { Icon } from '../components/Icon'
 import { printInstallmentContractElement } from '../lib/printInstallmentContract'
 import '../styles/installment-contract.css'
@@ -62,7 +63,11 @@ export function InstallmentContractPrintPage() {
       <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
         {query.data && (
           <div ref={contractRef}>
-            <InstallmentContractDocument invoice={query.data} lineId={lineId} />
+            {query.data.contract_kind === 'ownership_transfer' ? (
+              <OwnershipTransferContractDocument invoice={query.data} />
+            ) : (
+              <InstallmentContractDocument invoice={query.data} lineId={lineId} />
+            )}
           </div>
         )}
       </AsyncState>

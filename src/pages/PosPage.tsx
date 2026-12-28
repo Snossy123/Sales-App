@@ -5,7 +5,7 @@ import { useCustomerReferralRewards } from '../hooks/useCustomerReferralRewards'
 import { posContextFailure } from '../lib/posContextFailure'
 import { inspectPosDraftRestoration } from '../lib/posDraftRestoration'
 import { Modal } from '../components/Modal'
-import { useSuspendedPosStore, readActivePosDraft } from '../stores/suspendedPosStore'
+import { useSuspendedPosStore, type SuspendedPosContract } from '../stores/suspendedPosStore'
 import { canAccessBranch, userHasPermission } from '../lib/access'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMemo, useState, useEffect, useRef, type FormEvent } from 'react'
@@ -50,11 +50,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useAuthStore } from '../stores/authStore'
 import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { isDeviceContractDraftMeaningful } from '../lib/procedureDrafts'
-import { PROCEDURE_DRAFT_IDS, useProcedureDraftStore } from '../stores/procedureDraftStore'
-import {
-  readDeviceDraft,
-  type DeviceContractDraft,
-} from '../stores/salesDraftStore'
+import type { DeviceContractDraft } from '../stores/salesDraftStore'
 import {
   createDeviceLine,
   DeviceLineCard,
@@ -77,6 +73,10 @@ import {
   contractKindLabel,
   subscriptionRenewalUnitPrice,
 } from '../lib/contractKinds'
+import {
+  collectionPaymentMethodLabel,
+  resolveCollectionPaymentMethod,
+} from '../lib/contractFields'
 import {
   ownershipTransferLifetimeUpgradeAmount,
   resolveGpsUnitPrice,
@@ -118,20 +118,35 @@ export function PosPage() {
   const { id } = useParams<{ id?: string }>()
   const [params] = useSearchParams()
   const [revision, setRevision] = useState(0)
+  const [resumedState, setResumedState] = useState<{ userId: typeof userId; contract: SuspendedPosContract } | null>(null)
   const [completedContract, setCompletedContract] = useState<{ userId: typeof userId; invoice: SalesInvoice } | null>(null)
+  const activeResumed = resumedState && resumedState.userId === userId ? resumedState.contract : null
   return <PosPageForm
     key={`${userId}:${id ?? params.get('edit') ?? 'new'}:${revision}`}
+    resumedContract={activeResumed}
     lastInvoice={completedContract && completedContract.userId === userId ? completedContract.invoice : null}
-    onSessionChange={() => { setCompletedContract(null); setRevision((value) => value + 1) }}
+    onSessionChange={() => {
+      setResumedState(null)
+      setCompletedContract(null)
+      setRevision((value) => value + 1)
+    }}
+    onResumeContract={(contract) => {
+      setCompletedContract(null)
+      setResumedState({ userId, contract })
+      setRevision((value) => value + 1)
+    }}
     onCheckoutComplete={(invoice) => {
+      setResumedState(null)
       setCompletedContract({ userId, invoice })
       setRevision((value) => value + 1)
     }}
   />
 }
 
-function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
+function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onCheckoutComplete, lastInvoice }: {
+  resumedContract: SuspendedPosContract | null
   onSessionChange: () => void
+  onResumeContract: (contract: SuspendedPosContract) => void
   onCheckoutComplete: (invoice: SalesInvoice) => void
   lastInvoice: SalesInvoice | null
 }) {
@@ -157,28 +172,30 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   const sessionWarehouseId = useAuthStore((s) => s.warehouseId)
   const user = useAuthStore((s) => s.user)
   const draftUserId = user?.id ?? null
-  const [deviceDraft] = useState(() => {
-    if (isEditMode || fromReferralSale) return null
-    const session = draftUserId == null ? undefined : useSuspendedPosStore.getState().sessions[draftUserId]
-    return readActivePosDraft(draftUserId) ?? (session ? null : readDeviceDraft(draftUserId))
-  })
-  const [draftIdentity] = useState(() => {
-    const session = draftUserId == null ? undefined : useSuspendedPosStore.getState().sessions[draftUserId]
-    return { id: session?.activeId ?? crypto.randomUUID(), generation: session?.generation ?? 0 }
-  })
+  const deviceDraft =
+    !isEditMode &&
+    !fromReferralSale &&
+    resumedContract &&
+    resumedContract.userId === draftUserId
+      ? resumedContract.payload
+      : null
+  const [draftIdentity] = useState(() => ({
+    id: resumedContract?.id ?? crypto.randomUUID(),
+  }))
   const [draftError, setDraftError] = useState('')
+  const [suspendConfirmOpen, setSuspendConfirmOpen] = useState(false)
   const [suspendedOpen, setSuspendedOpen] = useState(false)
+  const [pendingResumeTarget, setPendingResumeTarget] = useState<SuspendedPosContract | null>(null)
   const [deleteSuspendedId, setDeleteSuspendedId] = useState<string | null>(null)
   const suspendedContracts = useSuspendedPosStore((state) => state.contracts)
-  const suspendedSessions = useSuspendedPosStore((state) => state.sessions)
-  const suspended = suspendedContracts.filter((entry) => entry.userId === draftUserId && entry.id !== (draftUserId == null ? null : suspendedSessions[draftUserId]?.activeId)).sort((a, b) => b.updatedAt - a.updatedAt)
+  const suspended = suspendedContracts
+    .filter((entry) => entry.userId === draftUserId && entry.id !== resumedContract?.id)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
   const [userEdited, setUserEdited] = useState(deviceDraft?.userEdited ?? false)
   const [contextRestored, setContextRestored] = useState(!deviceDraft)
   const [restoreContextError, setRestoreContextError] = useState('')
   const [restoreContextUnavailable, setRestoreContextUnavailable] = useState(false)
   const [restoreAttempt, setRestoreAttempt] = useState(0)
-  const snapshotRef = useRef<DeviceContractDraft | null>(null)
-  const draftCompleted = useRef(false)
 
   const contextBranchId = useAuthStore((s) => s.branchId)
   const contextDepartmentId = useAuthStore((s) => s.departmentId)
@@ -284,7 +301,6 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
   )
   const [renewalCustomerLocked, setRenewalCustomerLocked] = useState(() => deviceDraft?.renewalCustomerLocked ?? false)
   const [confirmExtension, setConfirmExtension] = useState(false)
-  const [staleDraftConfirmed, setStaleDraftConfirmed] = useState(false)
   const [contractNotes, setContractNotes] = useState('')
   const [transactionSource, setTransactionSource] = useState<TransactionSource>(
     () => deviceDraft?.transactionSource ?? 'branch',
@@ -396,7 +412,6 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     setCheckoutAccountId('')
     setCheckoutSenderNumber('')
     setSubmitAttempted(false)
-    useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.posDevice, draftUserId)
   }
 
   const editInvoiceQuery = useQuery({
@@ -570,15 +585,17 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
         : selectedSalesRep?.branch_id ?? contextBranchId ?? ''
 
   const handleCustomerChange = (customer: Customer | null) => {
-    if (contractKind === 'subscription_renewal') {
-      setSelectedCustomerDevice(null)
-      setRenewalManualDevice(false)
-      setSourceRenewalCandidate(null)
-      setRenewalSerial('')
-      setRenewalSim('')
-      setRenewalUsername('')
-      setRenewalCustomerLocked(false)
-    }
+    setSelectedCustomerDevice(null)
+    setRenewalManualDevice(false)
+    setSourceRenewalCandidate(null)
+    setSourceTransferInvoice(null)
+    setSourceTransferDevice(null)
+    setRenewalSerial('')
+    setRenewalPhysicalSerial('')
+    setRenewalSim('')
+    setRenewalUsername('')
+    setRenewalCustomerLocked(false)
+    setConfirmExtension(false)
     appliedReferralCustomerId.current = null
     setSelectedCustomer(customer)
     setDistributorBalanceAmount(0)
@@ -1561,32 +1578,6 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     sourceTransferInvoice || sourceTransferDevice || sourceRenewalCandidate ||
     deviceLines.some((line) => line.username.trim() || line.simNumber.trim() || line.technician || line.vehicleType),
   )
-  useEffect(() => { snapshotRef.current = deviceDraftSnapshot }, [deviceDraftSnapshot])
-  useEffect(() => {
-    if (isEditMode || draftUserId == null || !draftMeaningful || !contextRestored || !productQuery.isSuccess) return
-    const timer = window.setTimeout(() => {
-      if (draftCompleted.current) return
-      try {
-        const saved = useSuspendedPosStore.getState().saveActive(draftUserId, draftIdentity.id, deviceDraftSnapshot, draftIdentity.generation)
-        if (saved) {
-          useProcedureDraftStore.getState().upsertDraft({ id: PROCEDURE_DRAFT_IDS.posDevice, userId: draftUserId, titleAr: 'تعاقد أجهزة', resumePath: '/pos', payload: deviceDraftSnapshot })
-          setDraftError('')
-        }
-      } catch { setDraftError('تعذر حفظ المسودة على المتصفح. تحقق من مساحة التخزين قبل تعليق التعاقد أو مغادرة الصفحة.') }
-    }, 300)
-    return () => window.clearTimeout(timer)
-  }, [deviceDraftSnapshot, draftMeaningful, draftUserId, draftIdentity, isEditMode, contextRestored, productQuery.isSuccess])
-  useEffect(() => {
-    const flush = () => {
-      if (isEditMode || draftUserId == null || draftCompleted.current || !snapshotRef.current) return
-      const payload = snapshotRef.current
-      if (!payload.userEdited && !payload.selectedCustomer && !payload.customerSearch.trim() && !payload.sourceTransferInvoice && !payload.sourceRenewalCandidate) return
-      try { useSuspendedPosStore.getState().saveActive(draftUserId, draftIdentity.id, payload, draftIdentity.generation) }
-      catch { /* The visible autosave error keeps the form available; pagehide cannot show a dialog. */ }
-    }
-    window.addEventListener('pagehide', flush)
-    return () => { window.removeEventListener('pagehide', flush); flush() }
-  }, [draftUserId, draftIdentity, isEditMode])
 
   useEffect(() => {
     if (!deviceDraft || isEditMode || draftUserId == null || contextRestored) return
@@ -1632,10 +1623,9 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       return data
     },
     onSuccess: (invoice) => {
-      draftCompleted.current = true
-      if (!isEditMode && draftUserId != null) {
-        try { useSuspendedPosStore.getState().finish(draftUserId, draftIdentity.generation) }
-        catch { window.alert('تم تسجيل التعاقد بنجاح، لكن تعذر إزالة مسودته من المتصفح. لا تسجّلها مرة أخرى.') }
+      if (!isEditMode && draftUserId != null && resumedContract) {
+        try { useSuspendedPosStore.getState().remove(draftUserId, resumedContract.id) }
+        catch { window.alert('تم تسجيل التعاقد بنجاح، لكن تعذر إزالته من قائمة المعلّقات. لا تسجّله مرة أخرى.') }
       }
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['gps-stock'] })
@@ -1644,7 +1634,6 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       queryClient.invalidateQueries({ queryKey: ['installments'] })
       queryClient.invalidateQueries({ queryKey: ['sales-invoices', 'renewal-candidates'] })
       queryClient.invalidateQueries({ queryKey: ['sales-invoice'] })
-      try { useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.posDevice, draftUserId) } catch { /* The completed session cannot restore the old draft. */ }
       const reconciliationReturn = searchParams.get('return_url')
       if (!isEditMode && reconciliationReturn?.startsWith('/review/daily-reconciliation/')) {
         void queryClient.invalidateQueries({ queryKey: ['daily-reconciliation'] })
@@ -1660,43 +1649,52 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     },
   })
 
-  const clearLegacyDraft = () => {
-    try { useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.posDevice, draftUserId) }
-    catch { /* The persistent session marker prevents an old legacy draft from being restored. */ }
-  }
-  const suspendCurrent = () => {
+  const confirmSuspendCurrent = () => {
     if (isEditMode || draftUserId == null || !draftMeaningful || checkoutMutation.isPending) return
     try {
-      useSuspendedPosStore.getState().park(draftUserId, draftIdentity.id, deviceDraftSnapshot, draftIdentity.generation)
-      draftCompleted.current = true
-      clearLegacyDraft()
+      useSuspendedPosStore.getState().park(draftUserId, draftIdentity.id, deviceDraftSnapshot)
+      setSuspendConfirmOpen(false)
+      setDraftError('')
       setSearchParams({}, { replace: true })
       onSessionChange()
-    } catch { setDraftError('تعذر حفظ التعاقد المعلق. لم يتم تفريغ الفورم؛ تحقق من مساحة التخزين وحاول مجددًا.') }
+    } catch {
+      setSuspendConfirmOpen(false)
+      setDraftError('تعذر حفظ التعاقد المعلّق. لم يتم تفريغ الفورم؛ تحقق من مساحة التخزين وحاول مجددًا.')
+    }
   }
-  const resumeSuspended = (targetId: string) => {
+  const requestResumeSuspended = (entry: SuspendedPosContract) => {
     if (draftUserId == null || checkoutMutation.isPending) return
-    try {
-      useSuspendedPosStore.getState().resume(draftUserId, targetId, draftMeaningful ? {
-        id: draftIdentity.id, userId: draftUserId, payload: deviceDraftSnapshot,
-      } : null, draftIdentity.generation)
-      draftCompleted.current = true
-      clearLegacyDraft()
-      setSearchParams({}, { replace: true })
-      onSessionChange()
-    } catch { setDraftError('تعذر تبديل التعاقدات. بيانات التعاقد الحالي محفوظة في الفورم؛ تحقق من مساحة التخزين.') }
+    if (draftMeaningful) {
+      setPendingResumeTarget(entry)
+      return
+    }
+    setSuspendedOpen(false)
+    setPendingResumeTarget(null)
+    setSearchParams({}, { replace: true })
+    onResumeContract(entry)
+  }
+  const completeResumeSuspended = (entry: SuspendedPosContract, parkCurrentFirst: boolean) => {
+    if (draftUserId == null || checkoutMutation.isPending) return
+    if (parkCurrentFirst && draftMeaningful) {
+      try {
+        useSuspendedPosStore.getState().park(draftUserId, draftIdentity.id, deviceDraftSnapshot)
+      } catch {
+        setDraftError('تعذر تعليق التعاقد الحالي. لم يتم استبدال الفورم؛ تحقق من مساحة التخزين.')
+        return
+      }
+    }
+    setSuspendedOpen(false)
+    setPendingResumeTarget(null)
+    setDraftError('')
+    setSearchParams({}, { replace: true })
+    onResumeContract(entry)
   }
   const clearActiveForm = () => {
     if (isEditMode) { resetDeviceForm(); return }
-    if (draftUserId == null || checkoutMutation.isPending) return
-    try {
-      useSuspendedPosStore.getState().finish(draftUserId, draftIdentity.generation)
-      draftCompleted.current = true
-      clearLegacyDraft()
-      resetDeviceForm()
-      setSearchParams({}, { replace: true })
-      onSessionChange()
-    } catch { setDraftError('تعذر مسح المسودة من التخزين. لم يتم تفريغ الفورم.') }
+    if (checkoutMutation.isPending) return
+    resetDeviceForm()
+    setSearchParams({}, { replace: true })
+    onSessionChange()
   }
 
   const [pricesAcknowledged, setPricesAcknowledged] = useState(false)
@@ -2159,9 +2157,6 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       : contractDate
     return addDays(base, 365)
   }, [contractKind, deviceLines, activeDeviceExpiry, contractDate])
-  const isStaleRestoredDraft =
-    Boolean(deviceDraft && !isEditMode && deviceDraft.contractDate && deviceDraft.contractDate < cairoTodayYmd())
-
   const submitDisabled = replacementIncomplete ||
     checkoutMutation.isPending || restoreBlocked ||
     !selectedCustomer ||
@@ -2171,7 +2166,6 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
     (contractKind === 'subscription_renewal' && !renewalReady) ||
     (contractKind === 'subscription_renewal' && activeDeviceIsPermanent && !isEditMode) ||
     (activeDeviceNeedsExtensionConfirm && !confirmExtension) ||
-    (isStaleRestoredDraft && !staleDraftConfirmed) ||
     (!manualDeviceEntry && !warehouseId && !isEditMode) ||
     (!manualDeviceEntry && !allowNegativeInventory && !isEditMode && quantity > available) ||
     !allLinesValid || Boolean(checkoutPaymentError)
@@ -2185,7 +2179,15 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
 
   return (
     <SalesPageShell
-      title={isEditMode ? 'تعديل التعاقد' : 'تعاقد جديد'}
+      title={
+        isEditMode
+          ? 'تعديل التعاقد'
+          : contractKind === 'ownership_transfer'
+            ? contractKindLabel('ownership_transfer')
+            : contractKind === 'subscription_renewal'
+              ? contractKindLabel('subscription_renewal')
+              : 'تعاقد جديد'
+      }
       headerExtra={
         contractKind === 'subscription_renewal' ? (
           <div className="rounded-lg border border-primary/25 bg-primary/5 px-sm py-xs text-sm">
@@ -2216,8 +2218,8 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       actions={
         <>
           {!isEditMode ? <>
-            <button type="button" disabled={!draftMeaningful || checkoutMutation.isPending || !contextRestored} onClick={suspendCurrent} className="inline-flex items-center gap-1 rounded-lg border border-primary/30 px-3 py-2 text-sm text-primary disabled:opacity-50"><Icon name="pause_circle" size={20} />تعليق التعاقد</button>
-            <button type="button" disabled={checkoutMutation.isPending} onClick={() => setSuspendedOpen(true)} title="التعاقدات المعلّقة" aria-label={`التعاقدات المعلقة: ${suspended.length}`} className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary disabled:opacity-50"><Icon name="pending_actions" size={20} /><span>المعلّقات</span><span className="rounded-full bg-primary px-2 text-on-primary">{suspended.length}</span></button>
+            <button type="button" disabled={!draftMeaningful || checkoutMutation.isPending || !contextRestored} onClick={() => setSuspendConfirmOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-primary/30 px-3 py-2 text-sm text-primary disabled:opacity-50"><Icon name="pause_circle" size={20} />تعليق التعاقد</button>
+            <button type="button" disabled={checkoutMutation.isPending} onClick={() => setSuspendedOpen(true)} title="التعاقدات المعلّقة" aria-label={`التعاقدات المعلقة: ${suspended.length}`} className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary disabled:opacity-50"><Icon name="pending_actions" size={20} /><span>التعاقدات المعلّقة</span><span className="rounded-full bg-primary px-2 text-on-primary">{suspended.length}</span></button>
             <MyContractsButton />
           </> : null}
           <StartTourButton tourId="pos" />
@@ -2233,48 +2235,29 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       {deviceDraft && !isEditMode && (
         <div
           role="status"
-          className={`mb-3 flex flex-wrap items-center justify-between gap-sm rounded-lg border p-3 text-sm ${
-            isStaleRestoredDraft
-              ? 'border-amber-500/50 bg-amber-50 text-amber-950'
-              : 'border-primary/30 bg-primary/5 text-on-surface'
-          }`}
+          className="mb-3 flex flex-wrap items-center justify-between gap-sm rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm text-on-surface"
         >
           <div className="space-y-0.5">
-            <p className="font-bold">
-              {isStaleRestoredDraft
-                ? 'تم استرجاع مسودة قديمة من يوم سابق — راجع العميل والتاريخ قبل الحفظ'
-                : 'تم استرجاع مسودة تعاقد محفوظة'}
-            </p>
+            <p className="font-bold">تم فتح تعاقد معلّق — راجع العميل والتاريخ قبل الحفظ</p>
             <p className="text-xs opacity-90">
               {[
                 `النوع: ${contractKindLabel(deviceDraft.contractKind)}`,
                 deviceDraft.selectedCustomer?.name
                   ? `العميل: ${deviceDraft.selectedCustomer.name}`
                   : 'بدون عميل محدد',
-                deviceDraft.contractDate ? `التاريخ: ${deviceDraft.contractDate}` : null,
+                deviceDraft.contractDate ? `تاريخ التعاقد: ${deviceDraft.contractDate}` : null,
                 `عدد الأجهزة: ${deviceDraft.deviceLines?.length ?? 0}`,
               ]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
-            {isStaleRestoredDraft && (
-              <label className="mt-1 flex cursor-pointer items-center gap-xs text-xs font-semibold">
-                <input
-                  type="checkbox"
-                  checked={staleDraftConfirmed}
-                  onChange={(e) => setStaleDraftConfirmed(e.target.checked)}
-                  className="size-4 accent-amber-700"
-                />
-                <span>أؤكد أن هذه المسودة تخص العميل والتاريخ الحاليين</span>
-              </label>
-            )}
           </div>
           <button
             type="button"
             onClick={clearActiveForm}
             className="shrink-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-sm py-1.5 text-xs font-bold text-error hover:bg-error/5"
           >
-            بدء تعاقد جديد (مسح المسودة)
+            إغلاق والبدء بتعاقد جديد
           </button>
         </div>
       )}
@@ -2319,26 +2302,37 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
       <PosContractKindSelector
         value={contractKind}
         onChange={(kind) => {
+          if (kind === contractKind) return
           setContractKind(kind)
+          setConfirmExtension(false)
           if (kind !== 'ownership_transfer') {
             setSourceTransferInvoice(null)
             setSourceTransferDevice(null)
+            setTransferIncludeDisassemblyAndAssembly(false)
+            setTransferPaymentTerm('cash')
+            setTransferDownPayment(0)
+            setTransferInstallmentCount(1)
+            setTransferIntervalType('monthly')
+            setTransferFirstDueDate('')
           }
           if (kind !== 'subscription_renewal') {
             setSourceRenewalCandidate(null)
             setSelectedCustomerDevice(null)
             setRenewalManualDevice(false)
             setRenewalSerial('')
+            setRenewalPhysicalSerial('')
             setRenewalSim('')
             setRenewalUsername('')
             setRenewalCustomerLocked(false)
           }
+          setDeviceLines([])
+          setQuantity(1)
         }}
       />
       {contractKind === 'ownership_transfer' && (
         <p className="mb-md rounded-lg border border-primary/25 bg-primary/5 px-md py-sm text-sm text-on-surface-variant">
-          العميل المختار أدناه هو <strong className="text-on-surface">المالك الجديد</strong>. سيتم
-          نقل التعاقد والأقساط المتبقية إليه فور تأكيد التعاقد، حتى عندما تكون مراجعة الفواتير مفعّلة.
+          العميل المختار أدناه هو <strong className="text-on-surface">المالك الجديد</strong>. عند
+          تفعيل مراجعة الفواتير، يُنقل التعاقد والأقساط المتبقية إليه <strong>بعد اعتماد المراجعة</strong> فقط.
         </p>
       )}
       {contractKind === 'subscription_renewal' && (
@@ -2588,9 +2582,11 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
 
             <PosSectionCard
               number={
-                contractKind === 'ownership_transfer' || contractKind === 'subscription_renewal'
-                  ? 3
-                  : 2
+                contractKind === 'ownership_transfer'
+                  ? 4
+                  : contractKind === 'subscription_renewal'
+                    ? 3
+                    : 2
               }
               title="الأجهزة"
               subtitle={
@@ -2728,7 +2724,7 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                   {lastInvoice.contract_kind === 'ownership_transfer' ? (
                     <p className="mt-sm rounded-lg border border-primary/30 bg-primary/5 p-sm text-on-surface-variant">
                       {lastInvoice.review_status !== 'approved'
-                        ? 'تم نقل التعاقد الأصلي والأقساط المتبقية إلى المالك الجديد فور تأكيد التعاقد، حتى مع بقاء الفاتورة قيد المراجعة.'
+                        ? 'تم تسجيل طلب نقل الملكية وهو بانتظار المراجعة — سيتم نقل التعاقد والأقساط المتبقية إلى المالك الجديد بعد اعتماد المراجعة.'
                         : 'تم نقل التعاقد الأصلي والأقساط المتبقية إلى المالك الجديد.'}
                     </p>
                   ) : null}
@@ -2757,7 +2753,13 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
                         .filter((line) => !isServiceInvoiceLine(line))
                         .map((line, index) => {
                           const term = line.payment_term ?? lastInvoice.payment_term
-                          const typeLabel = term === 'cash' ? 'كاش' : 'تقسيط'
+                          const typeLabel =
+                            term === 'cash'
+                              ? collectionPaymentMethodLabel(
+                                  resolveCollectionPaymentMethod(lastInvoice),
+                                  'كاش',
+                                )
+                              : 'تقسيط'
                           return (
                             <Link
                               key={line.id}
@@ -2795,19 +2797,93 @@ function PosPageForm({ onSessionChange, onCheckoutComplete, lastInvoice }: {
           actionLabel={isEditMode ? 'حفظ التعديل' : isOwnershipTransfer ? 'إتمام نقل الملكية' : 'إتمام التعاقد'}
         />
       </form>
-      <Modal open={suspendedOpen} onClose={() => { setSuspendedOpen(false); setDeleteSuspendedId(null) }} title="التعاقدات المعلّقة" size="lg">
+      <Modal
+        open={suspendConfirmOpen}
+        onClose={() => setSuspendConfirmOpen(false)}
+        title="تأكيد تعليق التعاقد"
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-sm">
+            <button
+              type="button"
+              onClick={() => setSuspendConfirmOpen(false)}
+              className="rounded-lg border border-outline-variant px-md py-2 text-sm font-bold text-on-surface-variant"
+            >
+              إلغاء
+            </button>
+            <button
+              type="button"
+              onClick={confirmSuspendCurrent}
+              className="rounded-lg bg-primary px-md py-2 text-sm font-bold text-on-primary"
+            >
+              تأكيد التعليق
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-2 text-sm text-on-surface" dir="rtl">
+          <p>سيتم حفظ هذا التعاقد في قائمة «التعاقدات المعلّقة» وتفريغ الشاشة لبدء عملية جديدة.</p>
+          <div className="space-y-1 rounded-lg border border-outline-variant bg-surface-container-low p-3 text-xs">
+            <p><span className="font-bold">العميل:</span> {selectedCustomer?.name || customerSearch || 'بدون عميل محدد'}</p>
+            <p><span className="font-bold">النوع:</span> {contractKindLabel(contractKind)}</p>
+            <p><span className="font-bold">تاريخ التعاقد:</span> {contractDate || '—'}</p>
+            <p><span className="font-bold">عدد الأجهزة:</span> {deviceLines.length}</p>
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        open={suspendedOpen}
+        onClose={() => { setSuspendedOpen(false); setDeleteSuspendedId(null); setPendingResumeTarget(null) }}
+        title="التعاقدات المعلّقة"
+        size="lg"
+      >
         <div className="max-h-[70vh] space-y-3 overflow-y-auto" dir="rtl">
-          <p className="text-xs text-on-surface-variant">محفوظة لهذا المستخدم على هذا المتصفح حتى استكمالها أو حذفها. عند الاستكمال، يُعلّق التعاقد الحالي تلقائيًا.</p>
+          <p className="text-xs text-on-surface-variant">تُحفظ هنا فقط التعاقدات التي علّقتها بنفسك. لا يتم فتح أو استرجاع أي تعاقد تلقائيًا.</p>
           {draftError && <p role="alert" className="text-sm text-error">{draftError}</p>}
+          {pendingResumeTarget && (
+            <div role="alert" className="space-y-2 rounded-lg border border-amber-500/50 bg-amber-50 p-3 text-sm text-amber-950">
+              <p className="font-bold">يوجد تعاقد حالي غير محفوظ على الشاشة. ماذا تريد أن تفعل قبل استكمال «{pendingResumeTarget.payload.selectedCustomer?.name || pendingResumeTarget.payload.customerSearch || 'بدون عميل محدد'}»؟</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => completeResumeSuspended(pendingResumeTarget, true)}
+                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary"
+                >
+                  تعليق الحالي ثم الاستكمال
+                </button>
+                <button
+                  type="button"
+                  onClick={() => completeResumeSuspended(pendingResumeTarget, false)}
+                  className="rounded-lg border border-error/40 bg-surface-container-lowest px-3 py-1.5 text-xs font-bold text-error"
+                >
+                  تجاهل الحالي والاستكمال
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingResumeTarget(null)}
+                  className="rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-bold text-on-surface-variant"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          )}
           {!suspended.length && <p className="py-6 text-center text-sm text-on-surface-variant">لا توجد تعاقدات معلّقة.</p>}
           {suspended.map((entry) => <div key={entry.id} className="rounded-lg border border-outline-variant p-3">
             <p className="font-bold">{entry.payload.selectedCustomer?.name || entry.payload.customerSearch || 'بدون عميل محدد'}</p>
-            <p className="text-sm text-on-surface-variant">{contractKindLabel(entry.payload.contractKind)} · {entry.payload.deviceLines.length} جهاز · {new Date(entry.updatedAt).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}</p>
+            <p className="mt-1 text-sm text-on-surface-variant">
+              {[
+                `النوع: ${contractKindLabel(entry.payload.contractKind)}`,
+                `تاريخ التعاقد: ${entry.payload.contractDate || '—'}`,
+                `الأجهزة: ${entry.payload.deviceLines.length}`,
+                `وُضع في: ${new Date(entry.updatedAt).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo' })}`,
+              ].join(' · ')}
+            </p>
             <div className="mt-2 flex flex-wrap items-center gap-3">
-              <button type="button" disabled={checkoutMutation.isPending} onClick={() => resumeSuspended(entry.id)} className="rounded-lg bg-primary px-3 py-2 text-sm text-on-primary">استكمال</button>
+              <button type="button" disabled={checkoutMutation.isPending} onClick={() => requestResumeSuspended(entry)} className="rounded-lg bg-primary px-3 py-2 text-sm text-on-primary">استكمال</button>
               {deleteSuspendedId !== entry.id ? <button type="button" onClick={() => setDeleteSuspendedId(entry.id)} className="text-sm text-error">حذف</button> : <>
                 <span className="text-sm">حذف هذا التعاقد المعلّق نهائيًا؟</span>
-                <button type="button" className="text-sm font-bold text-error" onClick={() => { try { useSuspendedPosStore.getState().remove(entry.userId, entry.id); setDeleteSuspendedId(null) } catch { setDraftError('تعذر حذف التعاقد من التخزين.') } }}>تأكيد الحذف</button>
+                <button type="button" className="text-sm font-bold text-error" onClick={() => { try { useSuspendedPosStore.getState().remove(entry.userId, entry.id); setDeleteSuspendedId(null); if (pendingResumeTarget?.id === entry.id) setPendingResumeTarget(null) } catch { setDraftError('تعذر حذف التعاقد من التخزين.') } }}>تأكيد الحذف</button>
                 <button type="button" className="text-sm text-primary" onClick={() => setDeleteSuspendedId(null)}>إلغاء</button>
               </>}
             </div>

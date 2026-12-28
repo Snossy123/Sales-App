@@ -1,19 +1,9 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { Customer } from '../../../api/types'
-import { useProcedureDraft } from '../../../hooks/useProcedureDraft'
 import { resolveCustomerTransactionSource } from '../../../lib/posCustomerSource'
-import {
-  PROCEDURE_DRAFT_IDS,
-  readProcedureDraft,
-  useProcedureDraftStore,
-} from '../../../stores/procedureDraftStore'
-import { useAuthStore } from '../../../stores/authStore'
 import type { TransactionSource } from '../../../components/pos/PosContractHeader'
 import {
   emptyPosFlowDraft,
-  isPosFlowDraftMeaningful,
-  normalizePosFlowAction,
-  normalizePosFlowStep,
   type PosFlowDraft,
   type PosFlowStepId,
 } from './posFlowTypes'
@@ -21,26 +11,7 @@ import {
 const STEP_ORDER: PosFlowStepId[] = ['intake', 'action', 'details', 'review']
 
 export function usePosFlowState() {
-  const userId = useAuthStore((s) => s.user?.id ?? null)
-  const saved = readProcedureDraft<PosFlowDraft>(PROCEDURE_DRAFT_IDS.posFlow, userId)
-  const [draft, setDraft] = useState<PosFlowDraft>(() => ({
-    ...emptyPosFlowDraft(),
-    ...saved,
-    step: normalizePosFlowStep(saved?.step),
-    action: normalizePosFlowAction(saved?.action),
-    collectionScope: saved?.collectionScope === 'service' ? 'service' : 'contract',
-  }))
-
-  const snapshot = useMemo(() => draft, [draft])
-
-  useProcedureDraft({
-    id: PROCEDURE_DRAFT_IDS.posFlow,
-    userId,
-    titleAr: 'تعاقد تجريبي',
-    resumePath: '/pos/flow',
-    snapshot,
-    isMeaningful: isPosFlowDraftMeaningful(draft),
-  })
+  const [draft, setDraft] = useState<PosFlowDraft>(() => emptyPosFlowDraft())
 
   const patch = useCallback((partial: Partial<PosFlowDraft>) => {
     setDraft((prev) => ({ ...prev, ...partial }))
@@ -147,9 +118,8 @@ export function usePosFlowState() {
   }, [stepIndex])
 
   const reset = useCallback(() => {
-    useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.posFlow, userId)
     setDraft(emptyPosFlowDraft())
-  }, [userId])
+  }, [])
 
   return {
     draft,

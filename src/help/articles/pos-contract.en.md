@@ -39,5 +39,5 @@ Confirming **immediately deducts stock**, records down payment/cash vouchers, cr
 ## Common Errors and Solutions
 - **"Serial number is used in another contract":** Cause: serial or SIM is bound to an active confirmed contract; Fix: reject/cancel the conflicting contract or verify the serial.
 - **Down payment or installment rejected:** Cause: negative value, down payment ≥ net device price, or months above max limit; Fix: adjust values within allowed bounds.
-- **Incomplete draft banner shows up:** Cause: saved POS draft exists; Fix: resume it or click **Clear Data**.
+- **Pausing a contract:** Click **تعليق التعاقد (Suspend Contract)** to confirm saving it in your browser and clear the screen. Opening POS always starts clean; suspended contracts stay in **التعاقدات المعلّقة** until you explicitly resume and complete them or delete them.
 - **Contract cannot be approved immediately:** Cause: installation task must finish first; Fix: complete installation via Support Tasks.

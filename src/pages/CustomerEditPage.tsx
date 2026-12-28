@@ -1,15 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
 import type { Customer } from '../api/types'
-import { useProcedureDraft } from '../hooks/useProcedureDraft'
-import { useAuthStore } from '../stores/authStore'
-import {
-  PROCEDURE_DRAFT_IDS,
-  readProcedureDraft,
-  useProcedureDraftStore,
-} from '../stores/procedureDraftStore'
 import { CustomerAttachmentsSection } from '../components/customers/CustomerAttachmentsSection'
 import { CustomerPhoneFields } from '../components/customers/CustomerPhoneFields'
 import { AsyncState } from '../components/AsyncState'
@@ -54,9 +47,6 @@ function snapshotFromCustomer(customer: Customer): CustomerEditDraft {
 export function CustomerEditPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const userId = useAuthStore((s) => s.user?.id ?? null)
-  const draftId = id ? PROCEDURE_DRAFT_IDS.customerEdit(id) : ''
-  const restoredRef = useRef(false)
   const [form, setForm] = useState({ name: '', national_id: '', address: '', distinctive_mark: '' })
   const [phones, setPhones] = useState<CustomerPhoneEntry[]>([])
   const [withGuarantor, setWithGuarantor] = useState(false)
@@ -75,45 +65,13 @@ export function CustomerEditPage() {
 
   useEffect(() => {
     const customer = customerQuery.data
-    if (!customer || !id) return
-    if (!restoredRef.current) {
-      const saved = readProcedureDraft<CustomerEditDraft>(PROCEDURE_DRAFT_IDS.customerEdit(id), userId)
-      restoredRef.current = true
-      if (saved) {
-        setForm(saved.form)
-        setPhones(saved.phones)
-        setWithGuarantor(saved.withGuarantor)
-        setGuarantor(saved.guarantor)
-        return
-      }
-    } else if (readProcedureDraft<CustomerEditDraft>(PROCEDURE_DRAFT_IDS.customerEdit(id), userId)) {
-      return
-    }
+    if (!customer) return
     const baseline = snapshotFromCustomer(customer)
     setForm(baseline.form)
     setPhones(baseline.phones)
     setWithGuarantor(baseline.withGuarantor)
     setGuarantor(baseline.guarantor)
-  }, [customerQuery.data, id, userId])
-
-  const customerDraftSnapshot = useMemo<CustomerEditDraft>(
-    () => ({ form, phones, withGuarantor, guarantor }),
-    [form, phones, withGuarantor, guarantor],
-  )
-  const serverSnapshot = customerQuery.data ? snapshotFromCustomer(customerQuery.data) : null
-  const isCustomerEditDirty = Boolean(
-    serverSnapshot && JSON.stringify(customerDraftSnapshot) !== JSON.stringify(serverSnapshot),
-  )
-
-  useProcedureDraft({
-    id: draftId,
-    userId,
-    titleAr: customerQuery.data?.name ? `تعديل عميل — ${customerQuery.data.name}` : 'تعديل عميل',
-    resumePath: id ? `/customers/${id}/edit` : '/customers',
-    snapshot: customerDraftSnapshot,
-    isMeaningful: isCustomerEditDirty,
-    enabled: Boolean(id && customerQuery.data),
-  })
+  }, [customerQuery.data])
 
   const handleGuarantorModeChange = (next: boolean) => {
     setWithGuarantor(next)
@@ -139,7 +97,6 @@ export function CustomerEditPage() {
       return data
     },
     onSuccess: (customer) => {
-      if (draftId) useProcedureDraftStore.getState().clearDraft(draftId, userId)
       navigate(`/customers/${customer.id}`)
     },
   })

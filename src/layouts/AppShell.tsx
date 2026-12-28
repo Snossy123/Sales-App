@@ -40,12 +40,7 @@ import { ContentLoader } from '../components/ContentLoader'
 import { GlobalSearchBox } from '../components/GlobalSearchBox'
 import { AppVersion } from '../components/AppVersion'
 import { FontSizeControl } from '../components/FontSizeControl'
-import { IncompleteProceduresBanner } from '../components/IncompleteProceduresBanner'
-import {
-  PROCEDURE_DRAFT_IDS,
-  selectUserDrafts,
-  useProcedureDraftStore,
-} from '../stores/procedureDraftStore'
+import { purgeLegacyDraftStorage } from '../stores/suspendedPosStore'
 
 function isContractPrintPath(pathname: string): boolean {
   return (
@@ -70,6 +65,9 @@ export function AppShell() {
   useOrgSettingsBootstrap()
   useSessionTimeout()
   useAuthRefresh()
+  useEffect(() => {
+    purgeLegacyDraftStorage()
+  }, [])
   const user = useAuthStore((s) => s.user)
   const departmentId = useAuthStore((s) => s.departmentId)
   const departments = useContextStore((s) => s.departments)
@@ -90,7 +88,6 @@ export function AppShell() {
   const role = getUserRole(user)
   const dataScopeLabel = getDataScopeLabel(user)
   const showPosShortcut = role === 'super_admin' || role === 'admin' || role === 'sales'
-  const procedureDrafts = useProcedureDraftStore((s) => s.drafts)
 
   useEffect(() => {
     const shell = shellRef.current
@@ -108,15 +105,6 @@ export function AppShell() {
     }
   }, [chatLayout])
 
-  const posDraftIds = new Set<string>([
-    PROCEDURE_DRAFT_IDS.posDevice,
-    PROCEDURE_DRAFT_IDS.posService,
-    PROCEDURE_DRAFT_IDS.posFlow,
-    PROCEDURE_DRAFT_IDS.accessories,
-  ])
-  const hasPosDraft = selectUserDrafts(procedureDrafts, user?.id ?? null).some((draft) =>
-    posDraftIds.has(draft.id),
-  )
   const queryClient = useQueryClient()
   const [showNotifications, setShowNotifications] = useState(false)
   const [showDisplayTools, setShowDisplayTools] = useState(false)
@@ -403,9 +391,6 @@ export function AppShell() {
             >
               <Icon name="edit_document" className="no-flip" />
               {!navCollapsed && <span className="text-sm">تعاقد جديد</span>}
-              {hasPosDraft && (
-                <span className="absolute top-1 left-1 h-2 w-2 rounded-full bg-on-primary" title="مسودة غير مكتملة" />
-              )}
             </NavLink>
           )}
         </div>
@@ -457,7 +442,6 @@ export function AppShell() {
             <SyncStatusIndicator />
             <div className="flex shrink-0 flex-row-reverse items-center gap-sm">
               <ChatWidget />
-              <IncompleteProceduresBanner />
               <ChatbotWidget placement="header" />
               <div ref={displayToolsRef} className="relative">
                 <button

@@ -1,10 +1,4 @@
 import { useMemo, useState } from 'react'
-import { useProcedureDraft } from '../hooks/useProcedureDraft'
-import {
-  PROCEDURE_DRAFT_IDS,
-  readProcedureDraft,
-  useProcedureDraftStore,
-} from '../stores/procedureDraftStore'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../api/client'
@@ -23,18 +17,6 @@ const inputClass = 'w-full rounded-lg border border-outline-variant px-sm py-2 t
 type MovementKind = 'customer' | 'stock' | 'branch'
 
 const BRANCH_TRANSFER_STATES = new Set(['available', 'maintenance', 'pending'])
-
-type DeviceMovementDraft = {
-  fromWarehouseId: number | ''
-  toWarehouseId: number | ''
-  recipientUserId: number | ''
-  notes: string
-  kind: MovementKind
-  selectedUnitIds: number[]
-  selectedUnits: ProductUnit[]
-  productModelId: number | ''
-  quantity: number
-}
 
 function isSellableStock(unit: ProductUnit): boolean {
   return (
@@ -57,76 +39,17 @@ export function DeviceMovementNewPage() {
   const canTransferQuantity = userCanPerform(user, 'device_movements.transfer_quantity')
   const canTransferBranch = userCanPerform(user, 'device_movements.transfer_branch')
 
-  const movementDraft = readProcedureDraft<DeviceMovementDraft>(
-    PROCEDURE_DRAFT_IDS.deviceMovement,
-    userId ?? null,
+  const [fromWarehouseId, setFromWarehouseId] = useState<number | ''>('')
+  const [toWarehouseId, setToWarehouseId] = useState<number | ''>('')
+  const [recipientUserId, setRecipientUserId] = useState<number | ''>('')
+  const [notes, setNotes] = useState('')
+  const [kind, setKind] = useState<MovementKind>(() =>
+    canCreateMovement ? 'customer' : canTransferQuantity ? 'stock' : 'branch',
   )
-  const [fromWarehouseId, setFromWarehouseId] = useState<number | ''>(
-    () => movementDraft?.fromWarehouseId ?? '',
-  )
-  const [toWarehouseId, setToWarehouseId] = useState<number | ''>(() => movementDraft?.toWarehouseId ?? '')
-  const [recipientUserId, setRecipientUserId] = useState<number | ''>(
-    () => movementDraft?.recipientUserId ?? '',
-  )
-  const [notes, setNotes] = useState(() => movementDraft?.notes ?? '')
-  const [kind, setKind] = useState<MovementKind>(() => {
-    const fallback: MovementKind = canCreateMovement ? 'customer' : canTransferQuantity ? 'stock' : 'branch'
-    const draftKind = movementDraft?.kind ?? fallback
-    if (draftKind === 'branch' && !canTransferBranch) return fallback
-    if (draftKind === 'stock' && !canTransferQuantity) return fallback
-    if (draftKind === 'customer' && !canCreateMovement) return fallback
-    return draftKind
-  })
-  const [selectedUnitIds, setSelectedUnitIds] = useState<number[]>(
-    () => movementDraft?.selectedUnitIds ?? [],
-  )
-  const [selectedUnits, setSelectedUnits] = useState<ProductUnit[]>(
-    () => movementDraft?.selectedUnits ?? [],
-  )
-  const [productModelId, setProductModelId] = useState<number | ''>(
-    () => movementDraft?.productModelId ?? '',
-  )
-  const [quantity, setQuantity] = useState(() => movementDraft?.quantity ?? 1)
-  const movementDraftSnapshot = useMemo<DeviceMovementDraft>(
-    () => ({
-      fromWarehouseId,
-      toWarehouseId,
-      recipientUserId,
-      notes,
-      kind,
-      selectedUnitIds,
-      selectedUnits,
-      productModelId,
-      quantity,
-    }),
-    [
-      fromWarehouseId,
-      toWarehouseId,
-      recipientUserId,
-      notes,
-      kind,
-      selectedUnitIds,
-      selectedUnits,
-      productModelId,
-      quantity,
-    ],
-  )
-
-  useProcedureDraft({
-    id: PROCEDURE_DRAFT_IDS.deviceMovement,
-    userId: userId ?? null,
-    titleAr: 'حركة أجهزة',
-    resumePath: '/inventory/movements/new',
-    snapshot: movementDraftSnapshot,
-    isMeaningful: Boolean(
-      fromWarehouseId ||
-        toWarehouseId ||
-        recipientUserId ||
-        notes.trim() ||
-        selectedUnitIds.length > 0 ||
-        productModelId,
-    ),
-  })
+  const [selectedUnitIds, setSelectedUnitIds] = useState<number[]>([])
+  const [selectedUnits, setSelectedUnits] = useState<ProductUnit[]>([])
+  const [productModelId, setProductModelId] = useState<number | ''>('')
+  const [quantity, setQuantity] = useState(1)
 
   const [serialCode, setSerialCode] = useState('')
   const [scanError, setScanError] = useState<string | null>(null)
@@ -302,7 +225,6 @@ export function DeviceMovementNewPage() {
       return data
     },
     onSuccess: (movement) => {
-      useProcedureDraftStore.getState().clearDraft(PROCEDURE_DRAFT_IDS.deviceMovement, userId ?? null)
       queryClient.invalidateQueries({ queryKey: ['device-movements'] })
       queryClient.invalidateQueries({ queryKey: ['notifications'] })
       navigate(`/inventory/movements/${movement.id}`)
