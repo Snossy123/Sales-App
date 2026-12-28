@@ -506,11 +506,14 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
       : isWalletOrTransfer
         ? `عقد ${collectionMethodLabel}${deviceSuffix}`
         : `عقد كاش${deviceSuffix}`
-  const renewalDateObj = new Date(
-    renewalDate ?? invoice.invoice_date ?? new Date().toISOString().slice(0, 10),
-  )
+  // Always show the renewal creation/execution date (never a stacked future expiry date).
+  const renewalExecutionDateRaw =
+    invoice.invoice_date ??
+    invoice.confirmed_at?.slice(0, 10) ??
+    new Date().toISOString().slice(0, 10)
+  const renewalDateObj = new Date(renewalExecutionDateRaw)
   const renewalDateLabel = Number.isNaN(renewalDateObj.getTime())
-    ? fmtDMY(renewalDate ?? invoice.invoice_date ?? new Date().toISOString().slice(0, 10))
+    ? fmtDMY(renewalExecutionDateRaw)
     : `${renewalDateObj.getDate()} / ${renewalDateObj.getMonth() + 1} / ${renewalDateObj.getFullYear()}`
   const renewalPaidFull =
     !isCancelledInvoice &&
@@ -567,7 +570,13 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
     isInstallment && scheduleCount > 0
       ? `${fmtContractMoney(installmentAmount, false)} لمدة ${scheduleCount} ${scheduleUnit}${lastInstallmentAmount !== installmentAmount ? `، والأخير ${fmtContractMoney(lastInstallmentAmount, false)}` : ''}`
       : ''
-  const renewalInstallments = Array.from({ length: 4 }, (_, index) => {
+  const renewalInstallmentCount = Math.max(
+    scheduleCount,
+    plan?.items?.length ?? 0,
+    installmentRows.length,
+    4,
+  )
+  const renewalInstallments = Array.from({ length: renewalInstallmentCount }, (_, index) => {
     const item = plan?.items?.[index]
     const amount =
       item?.amount != null && item.amount !== ''
@@ -581,6 +590,8 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
       paid: amount ? (installmentRows[index]?.paid ?? '') : '',
     }
   })
+  const hasDenseRenewalInstallments = renewalInstallments.length > 4
+  const phone2Value = customer?.phone_2?.trim() || ''
 
   const vehicleTypeKey = line?.vehicle_type || invoice.vehicle_type || ''
   const vehicleTypeLabel = vehicleTypeKey
@@ -639,7 +650,7 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
                 renewalField('السيريال /', currentSerial, { dir: 'ltr' })
               )}
               {renewalField('الموبايل 1 /', customer?.phone ?? '', { dir: 'ltr' })}
-              {renewalField('الموبايل 2 /', customer?.phone_2 ?? '', { dir: 'ltr' })}
+              {phone2Value ? renewalField('الموبايل 2 /', phone2Value, { dir: 'ltr' }) : null}
             </div>
 
             <div className="ic-renewal-date-row">
@@ -694,7 +705,11 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
 
                 <div className="ic-renewal-table-left">
                   <div className="ic-renewal-badge-header">بيان الأقساط</div>
-                  <div className="ic-renewal-grid-boxes">
+                  <div
+                    className={`ic-renewal-grid-boxes${
+                      hasDenseRenewalInstallments ? ' ic-renewal-grid-boxes--dense' : ''
+                    }`}
+                  >
                     {renewalInstallments.map((cell, index) => (
                       <div className="ic-renewal-box" key={index}>
                         <span>القسط {index + 1}</span>

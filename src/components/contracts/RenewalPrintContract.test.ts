@@ -169,4 +169,63 @@ describe('Subscription renewal print and payment method labels', () => {
     expect(cancelledHtml).toContain('( ملغى )')
     expect(cancelledHtml).not.toContain('( خالص )')
   })
+
+  it('uses renewal invoice_date (not stacked expiry), hides empty phone_2, and renders all 6 installments with shared contact header', () => {
+    const sixInstallment = makeRenewalInvoice({
+      invoice_date: '2026-12-28',
+      subscription_renewal_date: '2028-12-28',
+      payment_term: 'installment',
+      payment_status: 'unpaid',
+      paid_amount: '0.00',
+      balance_due: '825.00',
+      customer: {
+        id: 501,
+        name: 'عميل تجريبي QA',
+        phone: '01000000001',
+        phone_2: '',
+        status: 'active',
+      },
+      lines: [
+        {
+          ...makeRenewalInvoice().lines![0],
+          payment_term: 'installment',
+          subscription_renewal_date: '2028-12-28',
+          installment_plan: {
+            id: 77,
+            installment_count: 6,
+            installment_amount: '137.50',
+            down_payment: '0.00',
+            interval_type: 'monthly',
+            items: Array.from({ length: 6 }, (_, i) => ({
+              id: 700 + i,
+              installment_number: i + 1,
+              sequence: i + 1,
+              due_date: `2027-0${i + 1}-28`,
+              amount: '137.50',
+              paid_amount: '0.00',
+              status: 'pending',
+            })),
+          },
+        },
+      ],
+      payment_transactions: [],
+    } as unknown as Partial<SalesInvoice>)
+
+    const html = renderToStaticMarkup(
+      createElement(InstallmentContractDocument, { invoice: sixInstallment }),
+    )
+    // Shared fixed header contact details
+    expect(html).toContain('www.eleraqytrading.com')
+    expect(html).toContain('eleraqytrading.est@gmail.com')
+    expect(html).toContain('01128070070 - 0236766256')
+    // Renewal execution date (NOT stacked 2028 expiry)
+    expect(html).toContain('28 / 12 / 2026')
+    expect(html).not.toContain('28 / 12 / 2028')
+    // Empty phone_2 hidden
+    expect(html).not.toContain('الموبايل 2 /')
+    // All 6 installments rendered in dense grid
+    expect(html).toContain('ic-renewal-grid-boxes--dense')
+    expect(html).toContain('القسط 1')
+    expect(html).toContain('القسط 6')
+  })
 })

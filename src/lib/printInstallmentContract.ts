@@ -141,8 +141,18 @@ function buildPrintDocument(contractHtml: string): string {
       white-space: nowrap !important;
     }
     .ic-head-ar-main {
-      font-size: 31.62pt !important;
+      font-size: 27pt !important;
       white-space: nowrap !important;
+    }
+    .installment-contract--renewal {
+      height: auto !important;
+      max-height: none !important;
+      overflow: visible !important;
+    }
+    .installment-contract--renewal .ic-frame {
+      height: auto !important;
+      max-height: none !important;
+      min-height: calc(297mm - 5mm) !important;
     }
     /* The contract face is bold and inherits onto icon ligatures. Without the
        symbol font, names such as "description" print as text and spill off the sheet. */

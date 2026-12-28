@@ -1111,16 +1111,16 @@
 
 
 .installment-contract--renewal .ic-frame {
-  padding-bottom: 14mm;
-  height: calc(297mm - 5mm);
+  padding-bottom: 12mm;
+  height: auto;
   min-height: calc(297mm - 5mm);
 }
 
 .ic-renewal-container {
   display: flex;
   flex-direction: column;
-  padding: 2mm 8mm 3mm;
-  gap: 4.5mm;
+  padding: 2mm 7mm 2.5mm;
+  gap: 3.5mm;
   flex: 1;
   min-height: 0;
 }
@@ -1128,16 +1128,16 @@
 .ic-renewal-fields {
   display: flex;
   flex-direction: column;
-  gap: 4.5mm;
-  margin-top: 2mm;
-  margin-bottom: 2mm;
+  gap: 3.2mm;
+  margin-top: 1.5mm;
+  margin-bottom: 1mm;
 }
 
 .ic-renewal-field {
   display: flex;
   align-items: baseline;
   gap: 3mm;
-  min-height: 9mm;
+  min-height: 8mm;
   padding: 0 1mm;
   background: transparent;
   border: none;
@@ -1213,12 +1213,14 @@
 
 .ic-renewal-table {
   display: grid;
-  grid-template-columns: 1fr 1.15fr;
+  grid-template-columns: 0.9fr 1.35fr;
   border: 1.6px solid #222;
   border-radius: 2mm;
-  margin: 3mm 0;
+  margin: 2mm 0;
   background: #fff;
-  overflow: hidden;
+  overflow: visible;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 .ic-renewal-table-right {
@@ -1325,31 +1327,44 @@
 .ic-renewal-grid-boxes {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
-  height: 100%;
+  grid-auto-rows: minmax(18mm, 1fr);
+  flex: 1;
+}
+
+.ic-renewal-grid-boxes--dense {
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: minmax(17mm, auto);
 }
 
 .ic-renewal-box {
-  border-inline-end: 1.5px solid #222;
-  border-bottom: 1.5px solid #222;
-  padding: 1mm 1.4mm;
+  border-inline-end: 1.2px solid #222;
+  border-bottom: 1.2px solid #222;
+  padding: 1.2mm 1.4mm;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.45mm;
-  font-size: 10pt;
+  font-size: 9.5pt;
   font-weight: 700;
   min-height: 0;
   background: #fafafa;
+  break-inside: avoid;
 }
 
-.ic-renewal-box:nth-child(2n) {
+.ic-renewal-grid-boxes:not(.ic-renewal-grid-boxes--dense) .ic-renewal-box:nth-child(2n) {
   border-inline-end: none;
 }
 
-.ic-renewal-box:nth-child(3),
-.ic-renewal-box:nth-child(4) {
+.ic-renewal-grid-boxes--dense .ic-renewal-box:nth-child(3n) {
+  border-inline-end: none;
+}
+
+.ic-renewal-grid-boxes:not(.ic-renewal-grid-boxes--dense) .ic-renewal-box:nth-last-child(-n + 2) {
+  border-bottom: none;
+}
+
+.ic-renewal-grid-boxes--dense .ic-renewal-box:nth-last-child(-n + 3) {
   border-bottom: none;
 }
 
@@ -2157,6 +2172,20 @@
     box-sizing: border-box !important;
   }
 
+  .installment-contract--renewal {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+
+  .installment-contract--renewal .ic-frame {
+    height: auto !important;
+    max-height: none !important;
+    min-height: calc(297mm - 5mm) !important;
+  }
+
   .ownership-transfer-contract .ic-header,
   .ownership-transfer-contract .ic-footer {
     flex-shrink: 0 !important;
@@ -2166,13 +2195,8 @@
     margin-top: 0 !important;
   }
 
-  .ic-head-en-main {
-    font-size: 23pt !important;
-    white-space: nowrap !important;
-  }
-
   .ic-head-ar-main {
-    font-size: 31.62pt !important;
+    font-size: 27pt !important;
     white-space: nowrap !important;
   }
 
