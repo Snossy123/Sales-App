@@ -120,7 +120,7 @@ export function CustomerAddPage() {
       }
     >
       <form onSubmit={handleSubmit} className="space-y-md">
-        <section className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
+        <section data-tour="customer-form-basic" className="rounded-lg border border-outline-variant bg-surface-container-lowest p-md">
           <h3 className="mb-sm text-sm font-bold text-on-surface">بيانات العميل</h3>
           <div className="grid grid-cols-12 gap-sm">
             <label className="col-span-12 block text-sm sm:col-span-4">
@@ -163,7 +163,7 @@ export function CustomerAddPage() {
                 className={inputClass}
               />
             </label>
-            <div className="col-span-12 block text-sm">
+            <div data-tour="customer-form-guarantor" className="col-span-12 block text-sm">
               <span className="mb-xs block text-on-surface-variant">الضامن</span>
               <div className="flex w-fit gap-1 rounded-lg border border-outline-variant p-0.5 text-sm">
                 <button
@@ -279,6 +279,7 @@ export function CustomerAddPage() {
 
         <button
           type="submit"
+          data-tour="customer-form-submit"
           disabled={createMutation.isPending}
           className="w-full rounded-lg bg-primary py-2.5 text-sm font-bold text-on-primary sm:w-auto sm:px-xl disabled:opacity-50"
         >

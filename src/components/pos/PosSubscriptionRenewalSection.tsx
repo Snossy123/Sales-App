@@ -64,6 +64,7 @@ export function PosSubscriptionRenewalSection({
     submitAttempted && Boolean(customer) && !manual && !selectedDevice && devices.length > 0
 
   return (
+    <div data-tour="pos-renewal-device">
     <PosSectionCard
       number={2}
       title="جهاز العميل"
@@ -110,5 +111,6 @@ export function PosSubscriptionRenewalSection({
         />
       )}
     </PosSectionCard>
+    </div>
   )
 }

@@ -10,6 +10,10 @@ function localStorageKey(userId: number): string {
   return `stitch-tours-${userId}`
 }
 
+function dismissedStorageKey(userId: number): string {
+  return `stitch-tours-dismissed-${userId}`
+}
+
 function readLocalTours(userId: number): Partial<Record<TourId, boolean>> {
   try {
     const raw = localStorage.getItem(localStorageKey(userId))
@@ -20,8 +24,30 @@ function readLocalTours(userId: number): Partial<Record<TourId, boolean>> {
   }
 }
 
+function readDismissedTours(userId: number): Partial<Record<TourId, boolean>> {
+  try {
+    const raw = localStorage.getItem(dismissedStorageKey(userId))
+    if (!raw) return {}
+    return JSON.parse(raw) as Partial<Record<TourId, boolean>>
+  } catch {
+    return {}
+  }
+}
+
 function writeLocalTours(userId: number, tours: Partial<Record<TourId, boolean>>) {
-  localStorage.setItem(localStorageKey(userId), JSON.stringify(tours))
+  try {
+    localStorage.setItem(localStorageKey(userId), JSON.stringify(tours))
+  } catch {
+    // Ignore storage unavailability.
+  }
+}
+
+function writeDismissedTours(userId: number, tours: Partial<Record<TourId, boolean>>) {
+  try {
+    localStorage.setItem(dismissedStorageKey(userId), JSON.stringify(tours))
+  } catch {
+    // Ignore storage unavailability.
+  }
 }
 
 /** Standalone Hostinger endpoint — upload deploy/tour-preferences.php to SALES-API/public/ */
@@ -80,20 +106,25 @@ function syncAuthUserPreferences(user: AuthUser, next: Partial<Record<TourId, bo
 
 interface TourState {
   completedTours: Partial<Record<TourId, boolean>>
+  dismissedTours: Partial<Record<TourId, boolean>>
   hydratedUserId: number | null
   hydrateFromUser: (user: AuthUser | null) => void
   isCompleted: (tourId: TourId) => boolean
+  isDismissed: (tourId: TourId) => boolean
+  isSuppressed: (tourId: TourId) => boolean
   markComplete: (tourId: TourId, user: AuthUser | null) => Promise<void>
+  markDismissed: (tourId: TourId, user: AuthUser | null) => void
   reset: () => void
 }
 
 export const useTourStore = create<TourState>((set, get) => ({
   completedTours: {},
+  dismissedTours: {},
   hydratedUserId: null,
 
   hydrateFromUser: (user) => {
     if (!user) {
-      set({ completedTours: {}, hydratedUserId: null })
+      set({ completedTours: {}, dismissedTours: {}, hydratedUserId: null })
       return
     }
 
@@ -101,13 +132,19 @@ export const useTourStore = create<TourState>((set, get) => ({
 
     const fromApi = user.preferences?.tours ?? {}
     const fromLocal = readLocalTours(user.id)
+    const dismissed = readDismissedTours(user.id)
     set({
       hydratedUserId: user.id,
       completedTours: { ...fromLocal, ...fromApi },
+      dismissedTours: dismissed,
     })
   },
 
   isCompleted: (tourId) => Boolean(get().completedTours[tourId]),
+
+  isDismissed: (tourId) => Boolean(get().dismissedTours[tourId]),
+
+  isSuppressed: (tourId) => Boolean(get().completedTours[tourId] || get().dismissedTours[tourId]),
 
   markComplete: async (tourId, user) => {
     if (!user) return
@@ -123,5 +160,13 @@ export const useTourStore = create<TourState>((set, get) => ({
     await persistTourPreferences(user, tourId, next)
   },
 
-  reset: () => set({ completedTours: {}, hydratedUserId: null }),
+  markDismissed: (tourId, user) => {
+    if (!user) return
+
+    const next = { ...get().dismissedTours, [tourId]: true }
+    set({ dismissedTours: next })
+    writeDismissedTours(user.id, next)
+  },
+
+  reset: () => set({ completedTours: {}, dismissedTours: {}, hydratedUserId: null }),
 }))

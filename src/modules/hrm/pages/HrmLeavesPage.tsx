@@ -198,6 +198,7 @@ export function HrmLeavesPage() {
         actions={
           <button
             type="button"
+            data-tour="leaves-create-btn"
             onClick={() => setCreateOpen(true)}
             className="flex items-center gap-xs rounded-lg bg-primary px-md py-sm text-sm font-bold text-on-primary"
           >
@@ -209,6 +210,7 @@ export function HrmLeavesPage() {
       {successToast && <ToastBanner message={successToast} onDismiss={() => setSuccessToast('')} />}
       {actionError && <p className="mb-md text-sm text-error">{actionError}</p>}
 
+      <div data-tour="leaves-filters">
       <FilterBar
         selects={[
           {
@@ -228,7 +230,9 @@ export function HrmLeavesPage() {
         showClear={Boolean(statusFilter)}
         onClear={() => setStatusFilter('')}
       />
+      </div>
 
+      <div data-tour="leaves-table">
       <AsyncState isLoading={query.isLoading} isError={query.isError} error={query.error}>
         <DataTable<LeaveRow>
           data={rows as LeaveRow[]}
@@ -372,6 +376,7 @@ export function HrmLeavesPage() {
           ]}
         />
       </AsyncState>
+      </div>
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="طلب إجازة جديد">
         <form onSubmit={(e) => { e.preventDefault(); createMutation.mutate() }} className="space-y-sm">

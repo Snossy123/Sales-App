@@ -17,6 +17,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { useContextStore } from '../../stores/contextStore'
 import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
 import { ContextualHelpButton } from './ContextualHelpButton'
+import { ContextualHelpContext } from './contextualHelpContext'
 import { ContextualHelpDrawer } from './ContextualHelpDrawer'
 
 const HELP_LOCALE_STORAGE_KEY = 'gps-contextual-help-locale'
@@ -157,7 +158,7 @@ export function ContextualHelpProvider({ children }: { children: ReactNode }) {
     wasOpenRef.current = open
   }, [open, restoreFocusAndScroll])
 
-  const openDrawer = useCallback(() => {
+  const captureFocusAndScroll = useCallback(() => {
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
       previousFocusRef.current = document.activeElement
     } else {
@@ -166,6 +167,10 @@ export function ContextualHelpProvider({ children }: { children: ReactNode }) {
     if (typeof window !== 'undefined') {
       savedWindowScrollRef.current = { x: window.scrollX ?? 0, y: window.scrollY ?? 0 }
     }
+  }, [])
+
+  const openDrawer = useCallback(() => {
+    captureFocusAndScroll()
     setOpen(true)
     emitHelpTelemetry({
       type: 'help_open',
@@ -187,7 +192,46 @@ export function ContextualHelpProvider({ children }: { children: ReactNode }) {
         source: 'route',
       })
     }
-  }, [location.pathname, locale, routeMatch])
+  }, [captureFocusAndScroll, location.pathname, locale, routeMatch])
+
+  const openArticle = useCallback(
+    (articleId: string) => {
+      if (!enabled) return
+      const found = allowedArticles.find((article) => article.id === articleId)
+      if (!found) return
+      captureFocusAndScroll()
+      setSearchQuery('')
+      setSelectedArticleId(found.id)
+      setOpen(true)
+      emitHelpTelemetry({
+        type: 'help_article_view',
+        articleId: found.id,
+        locale,
+        source: 'related',
+      })
+    },
+    [allowedArticles, captureFocusAndScroll, enabled, locale],
+  )
+
+  const openSearch = useCallback(
+    (query = '') => {
+      if (!enabled) return
+      captureFocusAndScroll()
+      setSelectedArticleId(null)
+      setSearchQuery(query)
+      setOpen(true)
+    },
+    [captureFocusAndScroll, enabled],
+  )
+
+  const contextValue = useMemo(
+    () => ({
+      openArticle,
+      openSearch,
+      close: closeDrawer,
+    }),
+    [openArticle, openSearch, closeDrawer],
+  )
 
   const toggleDrawer = useCallback(() => {
     if (open) closeDrawer()
@@ -243,11 +287,15 @@ export function ContextualHelpProvider({ children }: { children: ReactNode }) {
   )
 
   if (!enabled) {
-    return <>{children}</>
+    return (
+      <ContextualHelpContext.Provider value={contextValue}>
+        {children}
+      </ContextualHelpContext.Provider>
+    )
   }
 
   return (
-    <>
+    <ContextualHelpContext.Provider value={contextValue}>
       {children}
       <ContextualHelpButton
         open={open}
@@ -274,6 +322,6 @@ export function ContextualHelpProvider({ children }: { children: ReactNode }) {
         onBackToCurrentPage={() => setSelectedArticleId(null)}
         onClose={closeDrawer}
       />
-    </>
+    </ContextualHelpContext.Provider>
   )
 }

@@ -8,7 +8,7 @@ interface PosContractKindSelectorProps {
 
 export function PosContractKindSelector({ value, onChange }: PosContractKindSelectorProps) {
   return (
-    <div className="mb-md rounded-lg border border-outline-variant bg-surface-container-lowest p-sm sm:p-md">
+    <div data-tour="pos-contract-kind" className="mb-md rounded-lg border border-outline-variant bg-surface-container-lowest p-sm sm:p-md">
       <p className="mb-sm text-sm font-bold text-on-surface">نوع الخدمة</p>
       <div className="grid grid-cols-1 gap-xs sm:grid-cols-2 xl:grid-cols-4">
         {CONTRACT_KINDS.map((kind) => {
@@ -17,6 +17,7 @@ export function PosContractKindSelector({ value, onChange }: PosContractKindSele
             <button
               key={kind.value}
               type="button"
+              data-tour={`pos-kind-${kind.value}`}
               onClick={() => onChange(kind.value)}
               className={`rounded-lg border px-sm py-sm text-start transition-colors ${
                 active

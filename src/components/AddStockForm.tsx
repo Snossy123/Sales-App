@@ -108,6 +108,7 @@ export function AddStockForm({
       <div className="flex gap-sm">
         <button
           type="submit"
+          data-tour="inventory-add-submit"
           disabled={addStockMutation.isPending}
           className="rounded-lg bg-primary px-md py-2 text-sm font-bold text-on-primary"
         >

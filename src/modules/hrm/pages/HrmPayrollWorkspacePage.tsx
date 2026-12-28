@@ -728,7 +728,7 @@ export function HrmPayrollWorkspacePage({ defaultTab = 'calculate' }: HrmPayroll
           title="رواتب الشهر"
           subtitle={`الشهر التقويمي: ${periodLabel} (${period.start} → ${period.end})`}
         />
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-outline-variant bg-surface-container-lowest p-1.5">
+        <div data-tour="payroll-period" className="flex flex-wrap items-center gap-1.5 rounded-xl border border-outline-variant bg-surface-container-lowest p-1.5">
           {!useCustomRange ? (
             <>
               <select
@@ -776,7 +776,7 @@ export function HrmPayrollWorkspacePage({ defaultTab = 'calculate' }: HrmPayroll
       )}
 
       {/* 3-Step Visual Progress Tabs + Daily Ledger */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 no-print">
+      <div data-tour="payroll-tabs" className="flex shrink-0 flex-wrap items-center justify-between gap-2 no-print">
         <div className="flex flex-wrap gap-1.5">
           {([
             { id: 'calculate' as const, step: '1', label: 'حساب الشهر', hint: `${allSheetRows.length} موظف` },
@@ -843,7 +843,7 @@ export function HrmPayrollWorkspacePage({ defaultTab = 'calculate' }: HrmPayroll
 
       {/* Filter-Aware Summary Strip (Filtered vs Global!) */}
       {(activeTab === 'calculate' || activeTab === 'records') && (
-        <div className="grid shrink-0 grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7 no-print">
+        <div data-tour="payroll-content" className="grid shrink-0 grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7 no-print">
           {activeTab === 'calculate' ? (
             <>
               <div className="rounded-lg border border-primary/40 bg-primary/5 px-2.5 py-1.5">

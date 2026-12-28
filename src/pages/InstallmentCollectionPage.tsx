@@ -1188,6 +1188,7 @@ export function InstallmentCollectionPage() {
       }
       filters={
         showChrome ? (
+        <div data-tour="installments-filters">
         <FilterBar
           multiSelects={canChooseCollector ? [{
             id: 'collector',
@@ -1274,6 +1275,7 @@ export function InstallmentCollectionPage() {
           showClear={hasFilters || sortByReminder}
           onClear={clearFilters}
         />
+        </div>
         ) : undefined
       }
     >
@@ -1488,7 +1490,7 @@ export function InstallmentCollectionPage() {
               </p>
             ) : null}
             <div className={`grid gap-md lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:min-h-0 lg:overflow-hidden ${showChrome ? 'lg:max-h-[calc(100dvh-8.5rem)]' : 'lg:max-h-[calc(100dvh-13rem)]'}`}>
-              <div className="min-w-0 lg:min-h-0 lg:overflow-y-auto">
+              <div data-tour="installments-list" className="min-w-0 lg:min-h-0 lg:overflow-y-auto">
                 <AsyncState
                   isLoading={listQuery.isLoading || (paidToday && dailyStatsQuery.isLoading)}
                   isError={listQuery.isError || (paidToday && dailyStatsQuery.isError)}

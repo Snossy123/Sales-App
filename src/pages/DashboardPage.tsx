@@ -480,6 +480,7 @@ export function DashboardPage() {
                 value={query.data.available_units}
                 icon="gps_fixed"
                 hint="وحدات قابلة للبيع: مركزي متاح + فروع متاحة ضمن النطاق المختار"
+                hintAsTooltip
               />
               <KpiCard
                 to={salesPeriodTo}
@@ -487,6 +488,7 @@ export function DashboardPage() {
                 value={query.data.sales_today}
                 icon="payments"
                 hint="تعاقدات أجهزة جديدة مؤكدة غير مرفوضة/ملغاة/مرتجعة في الفترة"
+                hintAsTooltip
                 trend={formatChangeTrend(prev?.sales_change_percent)}
                 trendUp={(prev?.sales_change_percent ?? 0) >= 0}
               />
@@ -496,6 +498,7 @@ export function DashboardPage() {
                 value={query.data.invoices_today}
                 icon="receipt_long"
                 hint="تعاقدات أجهزة جديدة غير مرفوضة/ملغاة في فترة الفاتورة"
+                hintAsTooltip
                 trend={formatChangeTrend(prev?.invoices_change_percent)}
                 trendUp={(prev?.invoices_change_percent ?? 0) >= 0}
               />
@@ -505,6 +508,7 @@ export function DashboardPage() {
                 value={query.data.customers_count}
                 icon="group"
                 hint="نفس نطاق قائمة العملاء: الشركة أو إدارة/فرع المستخدم"
+                hintAsTooltip
               />
             </div>
 
@@ -517,6 +521,7 @@ export function DashboardPage() {
                   value={query.data.pending_reviews ?? 0}
                   icon="fact_check"
                   hint="عقود مؤكدة بانتظار المراجعة (كل الأنواع) بلا فلتر فترة"
+                  hintAsTooltip
                   trend={(query.data.pending_reviews ?? 0) > 0 ? 'تحتاج مراجعة' : undefined}
                   trendUp={false}
                   alert={(query.data.pending_reviews ?? 0) > 0}
@@ -528,6 +533,7 @@ export function DashboardPage() {
                 value={query.data.overdue_installments}
                 icon="warning"
                 hint="نفس تعريف التحصيل: القسط الحالي بعد فترة السماح، مستبعداً المعلّق والمنقول والملغى"
+                hintAsTooltip
                 trend={query.data.overdue_installments > 0 ? 'يتطلب متابعة' : undefined}
                 trendUp={false}
               />
@@ -537,6 +543,7 @@ export function DashboardPage() {
                 value={query.data.due_this_week}
                 icon="event"
                 hint="نفس شريحة مستحق قريباً في التحصيل: القسط الحالي داخل فترة السماح حتى اليوم"
+                hintAsTooltip
               />
               <KpiCard
                 to={outstandingTo}
@@ -544,6 +551,7 @@ export function DashboardPage() {
                 value={fmtMoney(query.data.outstanding_balance)}
                 icon="account_balance"
                 hint="متبقي الأقساط المؤكدة غير المرفوضة؛ عقود النقل لا تُحسب مرتين"
+                hintAsTooltip
               />
             </div>
 

@@ -267,11 +267,14 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
   )
 
 
-  const [contractKind, setContractKind] = useState<ContractKind>(() =>
-    !deviceDraft && searchParams.get('contract_kind') === 'subscription_renewal'
-      ? 'subscription_renewal'
-      : deviceDraft?.contractKind ?? 'new_contract',
-  )
+  const [contractKind, setContractKind] = useState<ContractKind>(() => {
+    if (deviceDraft) return deviceDraft.contractKind ?? 'new_contract'
+    const fromUrl = searchParams.get('contract_kind')
+    if (fromUrl === 'subscription_renewal' || fromUrl === 'ownership_transfer') {
+      return fromUrl
+    }
+    return 'new_contract'
+  })
   const [sourceTransferInvoice, setSourceTransferInvoice] = useState<SalesInvoice | null>(
     () => deviceDraft?.sourceTransferInvoice ?? null,
   )
@@ -2374,6 +2377,7 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
         <div className="grid min-w-0 grid-cols-1 items-start gap-md lg:grid-cols-[minmax(0,1fr)_minmax(240px,320px)]">
           <div className="flex min-h-0 min-w-0 flex-col gap-md lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:overscroll-contain lg:pe-1">
             {contractKind === 'ownership_transfer' && (
+              <div data-tour="pos-transfer-source">
               <PosOwnershipTransferSection
                 selectedSourceInvoice={sourceTransferInvoice}
                 onSourceInvoiceChange={setSourceTransferInvoice}
@@ -2381,6 +2385,7 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
                 onSourceDeviceChange={setSourceTransferDevice}
                 submitAttempted={submitAttempted}
               />
+              </div>
             )}
             {isEditMode && contractKind === 'ownership_transfer' && (
               <label className="flex flex-col gap-2 text-sm">

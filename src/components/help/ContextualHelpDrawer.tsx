@@ -3,8 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { buildHelpCoverageReport } from '../../help/coverage'
+import { buildIntentDeepLink, canAccessIntent, getIntentsByGuideArticleId } from '../../help/intentRegistry'
 import { getAllHelpArticles } from '../../help/registry'
 import type { HelpArticle, HelpLocale, HelpSectionKey } from '../../help/types'
+import { useTourRunner } from '../../hooks/usePageTour'
+import { useAuthStore } from '../../stores/authStore'
+import { useContextStore } from '../../stores/contextStore'
+import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
 import { Icon } from '../Icon'
 
 const SECTION_LABELS: Record<HelpSectionKey, { ar: string; en: string }> = {
@@ -142,6 +147,13 @@ export function ContextualHelpDrawer({
   onClose,
 }: ContextualHelpDrawerProps) {
   const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const branchId = useAuthStore((s) => s.branchId)
+  const departmentId = useAuthStore((s) => s.departmentId)
+  const departments = useContextStore((s) => s.departments)
+  const organization = useOrgSettingsStore((s) => s.organization)
+  const general = useOrgSettingsStore((s) => s.general)
+  const { startTour } = useTourRunner()
   const copy = COPY[locale]
   const dir = locale === 'ar' ? 'rtl' : 'ltr'
   const drawerRef = useRef<HTMLElement>(null)
@@ -149,6 +161,20 @@ export function ContextualHelpDrawer({
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [showCoverage, setShowCoverage] = useState(false)
   const [prevOpen, setPrevOpen] = useState(open)
+
+  const linkedIntents = useMemo(() => {
+    if (!activeArticle || !user) return []
+    const enabledModules = organization?.enabled_modules ?? user.organization?.enabled_modules
+    return getIntentsByGuideArticleId(activeArticle.id).filter((intent) =>
+      canAccessIntent(intent, {
+        user,
+        departmentId,
+        departments,
+        enabledModules,
+        general,
+      }),
+    )
+  }, [activeArticle, departmentId, departments, general, organization, user])
 
   if (prevOpen !== open) {
     setPrevOpen(open)
@@ -481,6 +507,37 @@ export function ContextualHelpDrawer({
                 <p className="text-sm leading-relaxed text-on-surface-variant">
                   {activeArticle.summary}
                 </p>
+                {linkedIntents.length > 0 && (
+                  <div className="flex flex-wrap gap-xs pt-xs" data-testid="help-article-tour-links">
+                    {linkedIntents.map((intent) => (
+                      <button
+                        key={intent.id}
+                        type="button"
+                        onClick={() => {
+                          const targetUrl = buildIntentDeepLink(intent, {
+                            includeTour: true,
+                            branchId,
+                            departmentId,
+                          })
+                          onClose()
+                          if (pathname === intent.route && !intent.routeParams) {
+                            void startTour(intent.tourId, { force: true, source: 'guide' })
+                          } else {
+                            navigate(targetUrl)
+                          }
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-xs rounded-lg bg-primary px-sm py-1.5 text-xs font-bold text-on-primary transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <Icon name="play_arrow" size={16} className="no-flip" />
+                        <span>
+                          {locale === 'ar'
+                            ? `افتح وابدأ معايا: ${intent.titleAr}`
+                            : `Open & Start: ${intent.titleEn}`}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {activeArticle.goal && (

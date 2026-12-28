@@ -308,7 +308,7 @@ export function InstallmentCollectionPanel({
     (!transferMethods.includes(paymentMethod) || (accountId && senderNumber.trim()))
 
   return (
-    <div>
+    <div data-tour="installments-panel">
       <div className="rounded-xl border border-outline-variant bg-surface-container-low p-md">
         <div className="mb-sm flex items-center justify-between gap-sm">
           <h3 className="text-lg font-semibold text-on-surface">تحصيل قسط</h3>
@@ -640,6 +640,7 @@ export function InstallmentCollectionPanel({
 
           <button
             type="button"
+            data-tour="installments-confirm"
             onClick={() => {
               if (isOverpayment) {
                 setShowOverpayConfirm(true)

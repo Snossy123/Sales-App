@@ -1,7 +1,23 @@
 import type { AuthUser } from '../api/types'
 import { getUserRole, userHasPermission } from '../lib/access'
 import { canAccessRoute } from '../lib/permissions'
-import type { TourLocale, TourStepConfig } from './types'
+import type { TourLocale, TourStepConfig, TourStepValidation, TourStepWaitForAction } from './types'
+
+export interface ResolvedTourStep {
+  id: string
+  target: string
+  title: string
+  content: string
+  placement: TourStepConfig['placement']
+  waitForAction?: TourStepWaitForAction
+  validate?: TourStepValidation
+  validationMessage?: string
+  sensitive: boolean
+  optional: boolean
+  allowSkip: boolean
+  waitTimeoutMs?: number
+  guideArticleId?: string
+}
 
 function stepAllowed(step: TourStepConfig, user: AuthUser | null): boolean {
   if (!user) return false
@@ -27,13 +43,7 @@ export function resolveTourSteps(
   steps: TourStepConfig[],
   user: AuthUser | null,
   locale: TourLocale,
-): Array<{
-  id: string
-  target: string
-  title: string
-  content: string
-  placement: TourStepConfig['placement']
-}> {
+): ResolvedTourStep[] {
   return steps
     .filter((step) => stepAllowed(step, user))
     .map((step) => ({
@@ -42,5 +52,58 @@ export function resolveTourSteps(
       title: step.title[locale],
       content: step.content[locale],
       placement: step.placement ?? 'auto',
+      waitForAction: step.waitForAction,
+      validate: step.validate,
+      validationMessage: step.validationMessage?.[locale],
+      sensitive: Boolean(step.sensitive),
+      optional: Boolean(step.optional),
+      allowSkip: step.allowSkip !== false,
+      waitTimeoutMs: step.waitTimeoutMs,
+      guideArticleId: step.guideArticleId,
     }))
+}
+
+/**
+ * Deterministic validation checked before a tour advances past a step.
+ * Never mutates DOM or executes any action on behalf of the user.
+ */
+export function evaluateStepValidation(
+  validation: TourStepValidation | undefined,
+  root: ParentNode = document,
+): boolean {
+  if (!validation) return true
+
+  let el: Element | null
+  try {
+    el = root.querySelector(validation.selector)
+  } catch {
+    return false
+  }
+
+  if (!el) return false
+  if (validation.rule === 'exists') return true
+
+  if (validation.rule === 'checked') {
+    return el instanceof HTMLInputElement && el.checked
+  }
+
+  if (validation.rule === 'selectedValue') {
+    if (el instanceof HTMLSelectElement) return el.value.trim().length > 0
+    if (el instanceof HTMLInputElement) return el.value.trim().length > 0
+    return (el.getAttribute('aria-pressed') === 'true') || (el.getAttribute('data-selected') === 'true')
+  }
+
+  if (validation.rule === 'nonEmpty') {
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) {
+      return el.value.trim().length > 0
+    }
+    // Support wrapper containers containing a real input/select (e.g. SearchableSelect)
+    const nested = el.querySelector('input, textarea, select')
+    if (nested instanceof HTMLInputElement || nested instanceof HTMLTextAreaElement || nested instanceof HTMLSelectElement) {
+      return nested.value.trim().length > 0
+    }
+    return (el.textContent ?? '').trim().length > 0
+  }
+
+  return true
 }

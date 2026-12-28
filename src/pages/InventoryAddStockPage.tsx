@@ -85,7 +85,7 @@ export function InventoryAddStockPage() {
         </div>
       )}
 
-      <div className="mb-lg grid grid-cols-1 gap-md md:grid-cols-3">
+      <div data-tour="inventory-add-steps" className="mb-lg grid grid-cols-1 gap-md md:grid-cols-3">
         {steps.map((step, index) => (
           <div
             key={step.title}
@@ -104,7 +104,7 @@ export function InventoryAddStockPage() {
       </div>
 
       {canAddStock && (
-      <div className="mb-lg mx-auto max-w-lg rounded-xl border border-outline-variant bg-surface-container-lowest p-lg">
+      <div data-tour="inventory-add-form" className="mb-lg mx-auto max-w-lg rounded-xl border border-outline-variant bg-surface-container-lowest p-lg">
         <AsyncState
           isLoading={departmentsQuery.isLoading}
           isError={departmentsQuery.isError}

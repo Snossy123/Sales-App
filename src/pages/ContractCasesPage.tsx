@@ -322,7 +322,7 @@ export function ContractCasesPage() {
       </header>
 
       {/* Quick KPI / sort strip */}
-      <div className="shrink-0 grid grid-cols-2 gap-xs sm:grid-cols-4">
+      <div data-tour="problems-quick-filters" className="shrink-0 grid grid-cols-2 gap-xs sm:grid-cols-4">
         <button
           type="button"
           onClick={() => setQuickFilter((p) => (p === 'open' ? 'all' : 'open'))}
@@ -377,7 +377,7 @@ export function ContractCasesPage() {
       </div>
 
       {/* Compact single-row filters on wide screens; clean 2-row wrap on medium/narrow screens with zero overflow */}
-      <div className="shrink-0 rounded-xl border border-outline-variant bg-surface-container-lowest p-2">
+      <div data-tour="problems-filters" className="shrink-0 rounded-xl border border-outline-variant bg-surface-container-lowest p-2">
         <div className="flex flex-wrap items-center gap-1.5 xl:flex-nowrap">
           <div className="relative min-w-[140px] flex-1 basis-[180px] xl:basis-auto">
             <Icon name="search" size={15} className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-on-surface-variant" />
@@ -500,7 +500,7 @@ export function ContractCasesPage() {
           ) : null}
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
+        <div data-tour="problems-table" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
           <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-auto">
             <table className="w-full min-w-[1000px] table-fixed border-separate border-spacing-0 text-sm">
               <colgroup>
