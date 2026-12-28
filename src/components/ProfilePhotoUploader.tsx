@@ -8,7 +8,7 @@ import { ToastBanner } from './ToastBanner'
 type ProfileEntityType = 'customer' | 'employee' | 'user'
 
 const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
-const MAX_BYTES = 2 * 1024 * 1024
+const MAX_BYTES = 10 * 1024 * 1024
 
 interface ProfilePhotoResponse {
   profile_photo_url: string | null
@@ -108,7 +108,7 @@ export function ProfilePhotoUploader({
       return
     }
     if (file.size > MAX_BYTES) {
-      setError('حجم الصورة يتجاوز الحد الأقصى المسموح (2 ميجابايت).')
+      setError('حجم الصورة يتجاوز الحد الأقصى المسموح (10 ميجابايت).')
       return
     }
 
@@ -168,7 +168,7 @@ export function ProfilePhotoUploader({
             )}
           </div>
           <p className="mt-1 text-[11px] leading-tight text-on-surface-variant">
-            PNG أو JPG أو WEBP، بحد أقصى 2MB
+            PNG أو JPG أو WEBP، بحد أقصى 10MB
           </p>
           {helperNote && (
             <p className="mt-1 text-[11px] leading-tight text-on-surface-variant">{helperNote}</p>

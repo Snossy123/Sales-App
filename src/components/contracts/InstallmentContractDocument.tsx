@@ -949,18 +949,11 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
 
             <div className="ic-below">
             <div className="ic-summary">
-              <div className="ic-srow ic-srow--meta">
+              <div className={`ic-srow ic-srow--money${discountPercent > 0 ? ' ic-srow--money-discount' : ''}`}>
                 <span className="ic-srow-item ic-srow-item--date">
                   <span className="ic-pill-label">تم التعاقد يوم</span>
                   <span className="ic-pill ic-pill--date">{fmtDMYWeekday(invoice.invoice_date)}</span>
                 </span>
-                <span className="ic-srow-item ic-srow-item--tech">
-                  <span className="ic-pill-label">الفني</span>
-                  <span className="ic-pill ic-pill--sm">{resolveTechnician(line, invoice)}</span>
-                </span>
-              </div>
-
-              <div className="ic-srow ic-srow--money">
                 <span className="ic-srow-item ic-srow-item--amount">
                   <span className="ic-pill-label">الإجمالي بالرسوم</span>
                   <span className="ic-pill ic-pill--num-sm">
@@ -977,7 +970,7 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
                 </span>
                 {discountPercent > 0 ? (
                   <span className="ic-srow-item ic-srow-item--amount">
-                    <span className="ic-pill-label">نسبة الخصم</span>
+                    <span className="ic-pill-label">الخصم</span>
                     <span className="ic-pill ic-pill--num-sm" dir="ltr">
                       {fmtAmount(discountPercent)}%
                     </span>
@@ -986,6 +979,10 @@ export function InstallmentContractDocument({ invoice, lineId }: InstallmentCont
                 <span className="ic-srow-item ic-srow-item--amount">
                   <span className="ic-pill-label">متبقى مبلغ</span>
                   <span className="ic-pill ic-pill--num-sm">{fmtAmount(balanceDisplay)}</span>
+                </span>
+                <span className="ic-srow-item ic-srow-item--tech">
+                  <span className="ic-pill-label">الفني</span>
+                  <span className="ic-pill ic-pill--sm">{resolveTechnician(line, invoice)}</span>
                 </span>
               </div>
 

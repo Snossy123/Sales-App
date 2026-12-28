@@ -576,54 +576,98 @@
   padding-inline: 2.5mm;
 }
 
-.ic-below .ic-pill--num-sm {
-  font-size: 12.5pt;
-  min-width: 14mm;
-  padding-inline: 2.5mm;
-}
-
-.ic-below .ic-srow--meta {
+.ic-below .ic-srow--money {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 2.5mm;
+  gap: 1.2mm;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
-.ic-below .ic-srow--meta > .ic-srow-item--tech {
+.ic-below .ic-srow--money .ic-srow-item {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9mm;
   min-width: 0;
+  white-space: nowrap;
+}
+
+.ic-below .ic-srow--money .ic-pill-label {
+  font-size: 9pt;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.ic-below .ic-srow--money .ic-pill {
+  min-height: 6.4mm;
+  height: 6.4mm;
+  border-width: 1.6px;
+  padding-inline: 1.8mm;
+  box-sizing: border-box;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ic-below .ic-srow--money .ic-pill--date {
+  font-size: 9pt;
+  min-width: 0;
+  width: max-content;
+  flex: 0 0 auto;
+  padding-inline: 2mm;
+}
+
+.ic-below .ic-srow--money .ic-pill--num-sm {
+  font-size: 10pt;
+  min-width: 10.5mm;
+  width: auto;
+  flex: 0 0 auto;
+  padding-inline: 1.8mm;
+  overflow: visible;
+}
+
+.ic-below .ic-srow--money > .ic-srow-item--tech {
   flex: 1 1 auto;
+  min-width: 0;
   justify-content: flex-end;
 }
 
-.ic-below .ic-srow--meta .ic-pill--sm {
-  max-width: 58mm;
-  min-width: 24mm;
-}
-
-.ic-below .ic-srow--money {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  column-gap: 2mm;
-  row-gap: 1.4mm;
-}
-
-.ic-below .ic-srow--money > .ic-srow-item--amount {
+.ic-below .ic-srow--money > .ic-srow-item--tech .ic-pill--sm {
+  font-size: 9pt;
   flex: 1 1 auto;
-  min-width: fit-content;
-  display: inline-flex;
-  align-items: center;
-  gap: 1.2mm;
+  min-width: 16mm;
+  max-width: 34mm;
+  padding-inline: 2mm;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.ic-below .ic-srow--money > .ic-srow-item--amount .ic-pill--num-sm {
-  flex: 1 0 auto;
-  width: auto;
-  min-width: 14mm;
-  box-sizing: border-box;
-  overflow: visible;
+/* When discount pill is also shown (7 items on one line), tighten slightly so all fit cleanly in A4. */
+.ic-below .ic-srow--money-discount {
+  gap: 0.9mm;
+}
+
+.ic-below .ic-srow--money-discount .ic-srow-item {
+  gap: 0.7mm;
+}
+
+.ic-below .ic-srow--money-discount .ic-pill-label {
+  font-size: 8pt;
+}
+
+.ic-below .ic-srow--money-discount .ic-pill--date,
+.ic-below .ic-srow--money-discount .ic-pill--sm {
+  font-size: 8pt;
+  padding-inline: 1.4mm;
+}
+
+.ic-below .ic-srow--money-discount .ic-pill--num-sm {
+  font-size: 9pt;
+  min-width: 9mm;
+  padding-inline: 1.3mm;
 }
 
 .ic-below .ic-pill--schedule,
@@ -2114,10 +2158,10 @@
 }
 
 .ownership-transfer-contract .ic-signatures {
-  margin: 0.4mm 0 1mm;
-  flex: 1 1 auto;
+  margin: 1mm 0 2mm;
+  flex: 0 0 auto;
   min-height: 0;
-  align-items: stretch;
+  align-items: flex-end;
   font-family: 'AL Mateen', Arial, Helvetica, sans-serif;
   font-weight: 700;
   font-size: 13.5pt;
@@ -2129,7 +2173,7 @@
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-end;
-  height: 100%;
+  height: auto;
   min-height: 0;
 }
 
@@ -2139,9 +2183,15 @@
   flex: none;
   align-self: center;
   width: 78%;
-  min-height: 10mm;
-  margin: 1.5mm auto 0;
+  min-height: 7mm;
+  margin: 2mm auto 0;
   border-bottom: 1.6px dashed #000;
+}
+
+.ownership-transfer-contract .ic-footer {
+  margin-top: 1.5mm;
+  padding-inline: 5mm;
+  padding-bottom: 4mm;
 }
 
 .ownership-transfer-contract .ic-signatures--triple .ic-sign-name {

@@ -62,6 +62,15 @@ function infoRow(
   )
 }
 
+function fmtPrintStamp(value = new Date()): string {
+  const date = `${value.getDate()}/${value.getMonth() + 1}/${value.getFullYear()}`
+  const time = value.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return `${date}, ${time}`
+}
+
 export function OwnershipTransferContractDocument({
   invoice,
 }: OwnershipTransferContractDocumentProps) {
@@ -219,7 +228,7 @@ export function OwnershipTransferContractDocument({
           </div>
         </div>
 
-        <ContractPrintFooter reference={invoice.invoice_number} />
+        <ContractPrintFooter reference={invoice.invoice_number} printedAt={fmtPrintStamp()} />
       </div>
     </article>
   )
