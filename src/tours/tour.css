@@ -11,17 +11,6 @@
   box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
 }
 
-/* Keep searchable/select dropdowns inside the active tour step above the overlay & tooltip */
-body.shepherd-active .shepherd-target {
-  position: relative;
-  z-index: 10000;
-}
-
-body.shepherd-active .shepherd-target [role="listbox"] {
-  z-index: 10002 !important;
-  pointer-events: auto !important;
-}
-
 .shepherd-element[data-popper-placement^="bottom"] {
   margin-top: 10px;
 }

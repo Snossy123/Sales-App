@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from './Icon'
 import { posInputClass, posLabelClass } from './pos/posFormStyles'
 
@@ -22,6 +23,13 @@ export interface SearchableSelectProps<T> {
   'data-tour'?: string
 }
 
+interface DropdownRect {
+  top: number
+  left: number
+  width: number
+  maxHeight: number
+}
+
 export function SearchableSelect<T>({
   options,
   value,
@@ -41,8 +49,11 @@ export function SearchableSelect<T>({
 }: SearchableSelectProps<T>) {
   const listId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
+  const inputWrapRef = useRef<HTMLDivElement>(null)
+  const dropdownRef = useRef<HTMLUListElement>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [rect, setRect] = useState<DropdownRect | null>(null)
 
   useEffect(() => {
     if (value) {
@@ -52,7 +63,12 @@ export function SearchableSelect<T>({
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(target) &&
+        !(dropdownRef.current && dropdownRef.current.contains(target))
+      ) {
         setOpen(false)
         if (value) {
           setQuery(getOptionLabel(value))
@@ -89,12 +105,88 @@ export function SearchableSelect<T>({
 
   const showDropdown = open && !disabled && (loading || options.length > 0 || query.trim().length > 0)
 
+  useLayoutEffect(() => {
+    if (!showDropdown || typeof window === 'undefined') {
+      setRect(null)
+      return
+    }
+
+    const updatePosition = () => {
+      const el = inputWrapRef.current
+      if (!el) return
+      const box = el.getBoundingClientRect()
+      const spaceBelow = window.innerHeight - box.bottom - 12
+      const maxHeight = Math.max(120, Math.min(224, spaceBelow > 120 ? spaceBelow : 224))
+      setRect({
+        top: box.bottom + 4,
+        left: box.left,
+        width: box.width,
+        maxHeight,
+      })
+    }
+
+    updatePosition()
+    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', updatePosition)
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true)
+      window.removeEventListener('resize', updatePosition)
+    }
+  }, [showDropdown, options.length, loading])
+
+  const dropdownEl =
+    showDropdown && rect ? (
+      <ul
+        ref={dropdownRef}
+        id={listId}
+        role="listbox"
+        dir="rtl"
+        style={{
+          position: 'fixed',
+          top: rect.top,
+          left: rect.left,
+          width: rect.width,
+          maxHeight: rect.maxHeight,
+          zIndex: 10050,
+          pointerEvents: 'auto',
+        }}
+        className="overflow-y-auto rounded-lg border border-outline-variant bg-surface-container-lowest shadow-lg"
+      >
+        {loading ? (
+          <li className="px-sm py-2 text-sm text-on-surface-variant">جاري البحث...</li>
+        ) : options.length === 0 ? (
+          <li className="px-sm py-2 text-sm text-on-surface-variant">{emptyMessage}</li>
+        ) : (
+          options.map((option) => {
+            const id = getOptionValue(option)
+            const selected = value ? getOptionValue(value) === id : false
+            return (
+              <li key={String(id)}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => handleSelect(option)}
+                  className={`w-full px-sm py-2 text-start text-sm transition-colors hover:bg-surface-container-high ${
+                    selected ? 'bg-primary/10 font-medium text-primary' : 'text-on-surface'
+                  }`}
+                >
+                  {getOptionLabel(option)}
+                </button>
+              </li>
+            )
+          })
+        )}
+      </ul>
+    ) : null
+
   return (
     <div ref={rootRef} className="relative" data-tour={dataTour}>
       {label ? (
         <label className={posLabelClass}>{label}</label>
       ) : null}
-      <div className="relative">
+      <div ref={inputWrapRef} className="relative">
         <input
           ref={(input) => {
             input?.setCustomValidity(required && !value ? 'يرجى اختيار عنصر من القائمة' : '')
@@ -142,40 +234,7 @@ export function SearchableSelect<T>({
           </span>
         )}
       </div>
-      {showDropdown ? (
-        <ul
-          id={listId}
-          role="listbox"
-          className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-outline-variant bg-surface-container-lowest shadow-md"
-        >
-          {loading ? (
-            <li className="px-sm py-2 text-sm text-on-surface-variant">جاري البحث...</li>
-          ) : options.length === 0 ? (
-            <li className="px-sm py-2 text-sm text-on-surface-variant">{emptyMessage}</li>
-          ) : (
-            options.map((option) => {
-              const id = getOptionValue(option)
-              const selected = value ? getOptionValue(value) === id : false
-              return (
-                <li key={String(id)}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => handleSelect(option)}
-                    className={`w-full px-sm py-2 text-start text-sm transition-colors hover:bg-surface-container-high ${
-                      selected ? 'bg-primary/10 font-medium text-primary' : 'text-on-surface'
-                    }`}
-                  >
-                    {getOptionLabel(option)}
-                  </button>
-                </li>
-              )
-            })
-          )}
-        </ul>
-      ) : null}
+      {dropdownEl && typeof document !== 'undefined' ? createPortal(dropdownEl, document.body) : null}
     </div>
   )
 }
