@@ -34,6 +34,7 @@ declare module 'shepherd.js' {
     addStep(options: StepOptions): void
     getCurrentStep(): Step | null | undefined
     start(): void
+    show(key?: string | number, forward?: boolean): void
     next(): void
     back(): void
     complete(): void

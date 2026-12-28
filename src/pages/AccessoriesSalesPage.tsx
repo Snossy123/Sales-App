@@ -14,7 +14,6 @@ import type {
 import { CustomerCreateModal } from '../components/customers/CustomerCreateModal'
 import { Icon } from '../components/Icon'
 import { PageHeader } from '../components/PageHeader'
-import { PosContractTypeTabs } from '../components/pos/PosContractTypeTabs'
 import { ToastBanner } from '../components/ToastBanner'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useAuthStore } from '../stores/authStore'
@@ -243,8 +242,6 @@ export function AccessoriesSalesPage() {
           </div>
         }
       />
-
-      <PosContractTypeTabs onClear={resetAccessoriesForm} />
 
       {error && (
         <div className="mb-md rounded-lg border border-error/30 bg-error-container/30 p-md text-sm text-error">

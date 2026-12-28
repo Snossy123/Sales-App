@@ -66,7 +66,6 @@ import {
 import { PosContractSummary } from '../components/pos/PosContractSummary'
 import { PosMobileCheckoutBar } from '../components/pos/PosMobileCheckoutBar'
 import { CustomerCreateModal } from '../components/customers/CustomerCreateModal'
-import { PosContractKindSelector } from '../components/pos/PosContractKindSelector'
 import { PosContractTypeTabs } from '../components/pos/PosContractTypeTabs'
 import {
   allowsManualDeviceEntry,
@@ -544,8 +543,14 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
   })
 
   useEffect(() => {
-    if (!deviceDraft && (searchParams.get('contract_kind') === 'subscription_renewal' || renewalLineIdFromUrl)) {
+    if (deviceDraft) return
+    const fromUrl = searchParams.get('contract_kind')
+    if (fromUrl === 'subscription_renewal' || renewalLineIdFromUrl) {
       setContractKind('subscription_renewal')
+    } else if (fromUrl === 'ownership_transfer') {
+      setContractKind('ownership_transfer')
+    } else if (fromUrl === 'new_contract') {
+      setContractKind('new_contract')
     }
   }, [searchParams, renewalLineIdFromUrl, deviceDraft])
 
@@ -570,7 +575,7 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
       } as Customer)
       setCustomerSearch(candidate.customer_name ?? '')
     }
-    setSearchParams({}, { replace: true })
+    setSearchParams({ contract_kind: 'subscription_renewal' }, { replace: true })
   }, [renewalHydrateQuery.data, renewalLineIdFromUrl, setSearchParams, deviceDraft])
 
   const referralRewardsQuery = useCustomerReferralRewards(selectedCustomer?.id)
@@ -2301,37 +2306,47 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
           لا توجد صلاحية لتعديل هذا التعاقد في حالته الحالية.
         </p>
       ) : null}
-      {isEditMode ? null : <PosContractTypeTabs onClear={clearActiveForm} />}
-      <PosContractKindSelector
-        value={contractKind}
-        onChange={(kind) => {
-          if (kind === contractKind) return
-          setContractKind(kind)
-          setConfirmExtension(false)
-          if (kind !== 'ownership_transfer') {
-            setSourceTransferInvoice(null)
-            setSourceTransferDevice(null)
-            setTransferIncludeDisassemblyAndAssembly(false)
-            setTransferPaymentTerm('cash')
-            setTransferDownPayment(0)
-            setTransferInstallmentCount(1)
-            setTransferIntervalType('monthly')
-            setTransferFirstDueDate('')
-          }
-          if (kind !== 'subscription_renewal') {
-            setSourceRenewalCandidate(null)
-            setSelectedCustomerDevice(null)
-            setRenewalManualDevice(false)
-            setRenewalSerial('')
-            setRenewalPhysicalSerial('')
-            setRenewalSim('')
-            setRenewalUsername('')
-            setRenewalCustomerLocked(false)
-          }
-          setDeviceLines([])
-          setQuantity(1)
-        }}
-      />
+      {isEditMode ? null : (
+        <PosContractTypeTabs
+          onClear={clearActiveForm}
+          activeContractKind={contractKind}
+          onContractKindSelect={(kind) => {
+            if (kind === contractKind) return
+            setContractKind(kind)
+            setConfirmExtension(false)
+            if (kind !== 'ownership_transfer') {
+              setSourceTransferInvoice(null)
+              setSourceTransferDevice(null)
+              setTransferIncludeDisassemblyAndAssembly(false)
+              setTransferPaymentTerm('cash')
+              setTransferDownPayment(0)
+              setTransferInstallmentCount(1)
+              setTransferIntervalType('monthly')
+              setTransferFirstDueDate('')
+            }
+            if (kind !== 'subscription_renewal') {
+              setSourceRenewalCandidate(null)
+              setSelectedCustomerDevice(null)
+              setRenewalManualDevice(false)
+              setRenewalSerial('')
+              setRenewalPhysicalSerial('')
+              setRenewalSim('')
+              setRenewalUsername('')
+              setRenewalCustomerLocked(false)
+            }
+            setDeviceLines([])
+            setQuantity(1)
+            const next = new URLSearchParams(searchParams)
+            if (kind === 'new_contract') {
+              next.delete('contract_kind')
+            } else {
+              next.set('contract_kind', kind)
+            }
+            next.delete('renewal_line_id')
+            setSearchParams(next, { replace: true })
+          }}
+        />
+      )}
       {contractKind === 'ownership_transfer' && (
         <p className="mb-md rounded-lg border border-primary/25 bg-primary/5 px-md py-sm text-sm text-on-surface-variant">
           العميل المختار أدناه هو <strong className="text-on-surface">المالك الجديد</strong>. عند

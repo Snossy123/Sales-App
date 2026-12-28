@@ -91,10 +91,10 @@ export const tourPosContractCreate: TourConfig = {
     {
       id: 'tab-devices',
       target: '[data-tour="pos-tab-devices"]',
-      title: { ar: 'تبويب تعاقد جديد (أجهزة)', en: 'New contract (devices) tab' },
+      title: { ar: 'تبويب تعاقد جديد', en: 'New contract tab' },
       content: {
-        ar: 'تأكد إنك واقف على تبويب «تعاقد جديد (أجهزة)» قبل ما تبدأ إدخال بيانات العميل والجهاز.',
-        en: 'Confirm you are on the "New contract (devices)" tab before entering customer and device details.',
+        ar: 'تأكد إنك واقف على تبويب «تعاقد جديد» قبل ما تبدأ إدخال بيانات العميل والجهاز.',
+        en: 'Confirm you are on the "New contract" tab before entering customer and device details.',
       },
       placement: 'bottom',
       guideArticleId: 'pos-contract',
@@ -571,17 +571,6 @@ export const tourPosAccessory: TourConfig = {
   route: '/sales/accessories',
   guideArticleId: 'sales-accessories',
   steps: [
-    {
-      id: 'tab',
-      target: '[data-tour="pos-tab-accessories"]',
-      title: { ar: 'تبويب بيع إكسسوار', en: 'Accessories tab' },
-      content: {
-        ar: 'ده مسار بيع إكسسوار فقط: لا ينشئ عقد جهاز ولا مهمة تركيب ولا اشتراكًا.',
-        en: 'This sells accessories only: it does not create a device contract, installation task, or subscription.',
-      },
-      placement: 'bottom',
-      guideArticleId: 'sales-accessories',
-    },
     {
       id: 'customer',
       target: '[data-tour="pos-customer"]',
