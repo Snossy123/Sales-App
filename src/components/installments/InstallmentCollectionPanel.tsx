@@ -114,7 +114,7 @@ export interface InstallmentCollectionPanelProps {
   collectMutation: UseMutationResult<
     { id?: number; related_payment_ids?: number[] } | null | undefined,
     Error,
-    { applyExcessToFollowing?: boolean; clearCollectionAction?: boolean } | void,
+    { applyExcessToFollowing?: boolean; clearCollectionAction?: boolean; printReceipt?: boolean } | void,
     unknown
   >
   closeReconcileMutation: UseMutationResult<unknown, Error, number, unknown>
@@ -243,6 +243,7 @@ export function InstallmentCollectionPanel({
   const [suspendFollowUpAt, setSuspendFollowUpAt] = useState('')
   const [showMoreActions, setShowMoreActions] = useState(false)
   const [showOverpayConfirm, setShowOverpayConfirm] = useState(false)
+  const [pendingPrintOnOverpay, setPendingPrintOnOverpay] = useState(false)
   const [showFollowUpHistory, setShowFollowUpHistory] = useState(false)
 
   useEffect(() => {
@@ -643,10 +644,11 @@ export function InstallmentCollectionPanel({
             data-tour="installments-confirm"
             onClick={() => {
               if (isOverpayment) {
+                setPendingPrintOnOverpay(false)
                 setShowOverpayConfirm(true)
                 return
               }
-              collectMutation.mutate()
+              collectMutation.mutate({ printReceipt: false })
             }}
             disabled={!canCollect}
             className="flex w-full items-center justify-center gap-xs rounded-lg bg-primary py-3 font-bold text-on-primary disabled:opacity-60"
@@ -659,6 +661,23 @@ export function InstallmentCollectionPanel({
                 : isOverpayment
                   ? 'تأكيد التحصيل مع التوزيع'
                   : 'تأكيد التحصيل'}
+          </button>
+          <button
+            type="button"
+            data-testid="installments-confirm-print"
+            onClick={() => {
+              if (isOverpayment) {
+                setPendingPrintOnOverpay(true)
+                setShowOverpayConfirm(true)
+                return
+              }
+              collectMutation.mutate({ printReceipt: true })
+            }}
+            disabled={!canCollect}
+            className="flex w-full items-center justify-center gap-xs rounded-lg border border-primary bg-surface-container-lowest py-2.5 font-bold text-primary transition-colors hover:bg-primary/5 disabled:opacity-60"
+          >
+            <Icon name="print" />
+            {collectMutation.isPending ? 'جاري التحصيل...' : 'تحصيل وطباعة إيصال'}
           </button>
           {!canCollect && !collectMutation.isPending && (
             <p className="text-xs text-on-surface-variant">
@@ -684,10 +703,17 @@ export function InstallmentCollectionPanel({
             paymentAmount={amount}
             allocations={overpayAllocations}
             isPending={collectMutation.isPending}
-            onCancel={() => setShowOverpayConfirm(false)}
-            onConfirm={() => {
-              collectMutation.mutate({ applyExcessToFollowing: true })
+            onCancel={() => {
               setShowOverpayConfirm(false)
+              setPendingPrintOnOverpay(false)
+            }}
+            onConfirm={() => {
+              collectMutation.mutate({
+                applyExcessToFollowing: true,
+                printReceipt: pendingPrintOnOverpay,
+              })
+              setShowOverpayConfirm(false)
+              setPendingPrintOnOverpay(false)
             }}
           />
 

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '../api/client'
 import type { PaymentTransactionReceipt } from '../api/types'
 import { PaymentReceiptDocument } from '../components/payments/PaymentReceiptDocument'
+import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { PAYMENT_RECEIPT_PRINT_CSS } from './paymentReceiptPrintStyles'
 
 const FONT_LINK =
@@ -112,7 +113,7 @@ export async function printPaymentReceiptHtml(receiptHtml: string): Promise<void
   iframe.setAttribute('aria-hidden', 'true')
   iframe.setAttribute('title', 'طباعة الإيصال')
   iframe.style.cssText =
-    'position:fixed;top:0;left:0;width:76mm;height:297mm;border:0;margin:0;padding:0;opacity:0;pointer-events:none;z-index:-1;overflow:visible'
+    'position:fixed;top:0;left:0;width:72mm;height:297mm;border:0;margin:0;padding:0;opacity:0;pointer-events:none;z-index:-1;overflow:visible'
   document.body.appendChild(iframe)
 
   const doc = iframe.contentDocument
@@ -157,6 +158,9 @@ export async function printPaymentReceiptById(paymentId: number): Promise<void> 
   const { data } = await api.get<PaymentTransactionReceipt>(`/payment-transactions/${paymentId}`, {
     params: { for_print: 1 },
   })
-  const html = renderToStaticMarkup(createElement(PaymentReceiptDocument, { payment: data }))
+  const { organization, general } = useOrgSettingsStore.getState()
+  const html = renderToStaticMarkup(
+    createElement(PaymentReceiptDocument, { payment: data, organization, general }),
+  )
   await printPaymentReceiptHtml(html)
 }

@@ -1,5 +1,5 @@
 import { forwardRef } from 'react'
-import type { PaymentTransactionReceipt } from '../../api/types'
+import type { GeneralSettings, OrganizationProfile, PaymentTransactionReceipt } from '../../api/types'
 import { CUSTOMER_SUPPORT_PHONE } from '../../lib/companyContacts'
 import { extractTransferDetail, paymentMethodLabels } from '../../lib/paymentSources'
 import { resolvePublicStorageUrl } from '../../lib/storageUrl'
@@ -16,6 +16,8 @@ const paymentSourceLabels: Record<string, string> = {
 
 interface Props {
   payment: PaymentTransactionReceipt
+  organization?: OrganizationProfile | null
+  general?: GeneralSettings | null
 }
 
 function formatPaidAt(value?: string | null): string {
@@ -44,22 +46,6 @@ function formatRemainingInstallmentsCount(count: number): string {
   return `${count} قسط`
 }
 
-function resolveInstallmentRemaining(payment: PaymentTransactionReceipt): number | null {
-  if (payment.installment_remaining_after != null) {
-    return Math.max(0, Number(payment.installment_remaining_after))
-  }
-  const item = payment.installment_item
-  if (item && item.amount != null) {
-    const amount = Number(item.amount)
-    const paid = Number(item.paid_amount ?? 0)
-    const discount = Number(item.discount_amount ?? 0)
-    if (!Number.isNaN(amount)) {
-      return Math.max(0, Math.round((amount - paid - discount) * 100) / 100)
-    }
-  }
-  return null
-}
-
 function resolveContractRemaining(payment: PaymentTransactionReceipt): number | null {
   if (payment.contract_balance_after != null) {
     return Math.max(0, Number(payment.contract_balance_after))
@@ -81,6 +67,16 @@ function resolveContractRemaining(payment: PaymentTransactionReceipt): number | 
     }
   }
   return null
+}
+
+function resolveInstallmentsRemainingTotal(
+  payment: PaymentTransactionReceipt,
+  contractRemaining: number | null,
+): number | null {
+  if (payment.installments_remaining_total != null) {
+    return Math.max(0, Number(payment.installments_remaining_total))
+  }
+  return contractRemaining
 }
 
 function CornerNotch({ className }: { className: string }) {
@@ -111,12 +107,14 @@ function CornerNotch({ className }: { className: string }) {
 }
 
 export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function PaymentReceiptDocument(
-  { payment },
+  { payment, organization: organizationProp, general: generalProp },
   ref,
 ) {
-  const organization = useOrgSettingsStore((s) => s.organization)
-  const general = useOrgSettingsStore((s) => s.general)
-  const logoUrl = resolvePublicStorageUrl(general?.logo_url)
+  const storeOrganization = useOrgSettingsStore((s) => s.organization)
+  const storeGeneral = useOrgSettingsStore((s) => s.general)
+  const organization = organizationProp !== undefined ? organizationProp : storeOrganization
+  const general = generalProp !== undefined ? generalProp : storeGeneral
+  const logoUrl = resolvePublicStorageUrl(general?.logo_url) || '/contract/logo.png'
   const orgName = organization?.name_ar || organization?.name || 'مؤسسة العراقي'
   const branchName =
     payment.sales_invoice?.branch?.name_ar ||
@@ -162,8 +160,12 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
           ? `#${singleInstallmentSeq} من ${installmentCount}`
           : `#${singleInstallmentSeq}`
         : null
-  const installmentRemaining = resolveInstallmentRemaining(payment)
   const contractRemaining = resolveContractRemaining(payment)
+  const installmentsRemainingTotal = resolveInstallmentsRemainingTotal(payment, contractRemaining)
+  const showContractRemainingBox =
+    contractRemaining != null &&
+    (!isInstallmentPayment ||
+      (installmentsRemainingTotal != null && Math.abs(contractRemaining - installmentsRemainingTotal) > 0.01))
   const remainingInstallmentsCount =
     typeof payment.remaining_installments_count === 'number'
       ? Math.max(0, payment.remaining_installments_count)
@@ -183,7 +185,7 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
 
         <div className="pr-inner-frame">
           <header className="pr-header">
-            {logoUrl ? <img src={logoUrl} alt="" className="pr-logo" /> : null}
+            <img src={logoUrl} alt="" className="pr-logo" />
             <p className="pr-org-name">{orgName}</p>
             {organization?.phone ? (
               <p className="pr-org-phone" dir="ltr">
@@ -229,10 +231,10 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
                 <dd>{installmentNumberText}</dd>
               </div>
             ) : null}
-            {isInstallmentPayment && installmentRemaining != null ? (
+            {isInstallmentPayment && installmentsRemainingTotal != null ? (
               <div className="pr-row">
-                <dt>المتبقي من القسط :</dt>
-                <dd className="pr-nowrap">{formatMoney(installmentRemaining)}</dd>
+                <dt>المتبقي من الأقساط :</dt>
+                <dd className="pr-nowrap">{formatMoney(installmentsRemainingTotal)}</dd>
               </div>
             ) : null}
             {isInstallmentPayment && remainingInstallmentsCount != null ? (
@@ -306,7 +308,7 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
             </div>
           </div>
 
-          {contractRemaining != null ? (
+          {showContractRemainingBox ? (
             <div className="pr-remaining-box">
               <div className="pr-remaining-row">
                 <span>المتبقي على العقد :</span>

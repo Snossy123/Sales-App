@@ -11,9 +11,12 @@ function renderReceipt(payment: PaymentTransactionReceipt): string {
 }
 
 describe('PaymentReceiptDocument', () => {
-  it('uses 76mm print dimensions', () => {
-    expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('width: 76mm;')
-    expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('size: 76mm auto;')
+  it('fits safely inside 72mm POS-80 printable width without RTL left overflow', () => {
+    expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('width: 70mm;')
+    expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('max-width: 100%;')
+    expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('margin: 0 auto;')
+    expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('size: 72mm auto;')
+    expect(PAYMENT_RECEIPT_PRINT_CSS).not.toContain('76mm')
     expect(PAYMENT_RECEIPT_PRINT_CSS).not.toContain('80mm')
   })
 
@@ -43,12 +46,14 @@ describe('PaymentReceiptDocument', () => {
     expect(html).toContain('المتبقي على العقد :')
     expect(html).toContain('1,200 ج.م')
     expect(html).toContain(CUSTOMER_SUPPORT_PHONE)
+    expect(html).toContain('class="pr-logo"')
+    expect(html).toContain('/contract/logo.png')
     expect(html).toContain('إيصال تحصيل')
     expect(html).toContain('pr-ribbon')
     expect(html).toContain('pr-amount-badge')
   })
 
-  it('displays installment number and remaining balance when payment is an installment', () => {
+  it('displays installment number and total remaining installments (not single installment)', () => {
     const html = renderReceipt({
       id: 102,
       transaction_number: 'PAY-000478',
@@ -61,20 +66,21 @@ describe('PaymentReceiptDocument', () => {
       collection_payment_account: { phone: '01099998888', beneficiary_name: 'asmaa' },
       customer: { id: 1, name: 'محمود فرحان نادي', phone: '01101848108' },
       sales_invoice: { id: 19, invoice_number: 'INV-000019', branch: { id: 1, name_ar: 'امبابة' } },
-      installment_item: { id: 5, sequence: 1 },
+      installment_item: { id: 5, sequence: 1, amount: 500, paid_amount: 150 },
       installment_count: 6,
       installment_remaining_after: 350,
+      installments_remaining_total: 2350,
       contract_balance_after: 2350,
       user: { id: 3, name: 'Hossam' },
     })
 
     expect(html).toContain('رقم القسط :')
     expect(html).toContain('#1 من 6')
-    expect(html).toContain('المتبقي من القسط :')
-    expect(html).toContain('350 ج.م')
-    expect(html).not.toContain('المتبقي على القسط :')
-    expect(html).toContain('المتبقي على العقد :')
+    expect(html).toContain('المتبقي من الأقساط :')
     expect(html).toContain('2,350 ج.م')
+    expect(html).not.toContain('المتبقي من القسط :')
+    expect(html).not.toContain('المتبقي على القسط :')
+    expect(html).not.toContain('المتبقي على العقد :')
     expect(html).toContain('محفظة')
     expect(html).toContain('تفاصيل الدفع :')
     expect(html).toContain('من :')
@@ -85,8 +91,8 @@ describe('PaymentReceiptDocument', () => {
     expect(html).not.toContain('INV-000019')
   })
 
-  it('computes installment and contract remaining fallbacks and shows remaining installments count', () => {
-    const html = renderReceipt({
+  it('falls back to contract balance for total remaining installments and shows contract box when different', () => {
+    const fallbackHtml = renderReceipt({
       id: 105,
       transaction_number: 'PAY-000481',
       amount: 150,
@@ -99,14 +105,31 @@ describe('PaymentReceiptDocument', () => {
       user: { id: 3, name: 'Hossam' },
     })
 
-    expect(html).toContain('رقم القسط :')
-    expect(html).toContain('#2')
-    expect(html).toContain('المتبقي من القسط :')
-    expect(html).toContain('300 ج.م')
-    expect(html).toContain('الأقساط المتبقية :')
-    expect(html).toContain('4 أقساط')
-    expect(html).toContain('المتبقي على العقد :')
-    expect(html).toContain('2,000 ج.م')
+    expect(fallbackHtml).toContain('رقم القسط :')
+    expect(fallbackHtml).toContain('#2')
+    expect(fallbackHtml).toContain('المتبقي من الأقساط :')
+    expect(fallbackHtml).toContain('2,000 ج.م')
+    expect(fallbackHtml).not.toContain('المتبقي من القسط :')
+    expect(fallbackHtml).toContain('الأقساط المتبقية :')
+    expect(fallbackHtml).toContain('4 أقساط')
+
+    const diffHtml = renderReceipt({
+      id: 106,
+      transaction_number: 'PAY-000482',
+      amount: 150,
+      paid_at: '2026-12-29T20:53:00Z',
+      payment_method: 'cash',
+      payment_source: 'installment',
+      installment_item: { id: 6, sequence: 2 },
+      installments_remaining_total: 1800,
+      contract_balance_after: 2000,
+      user: { id: 3, name: 'Hossam' },
+    })
+
+    expect(diffHtml).toContain('المتبقي من الأقساط :')
+    expect(diffHtml).toContain('1,800 ج.م')
+    expect(diffHtml).toContain('المتبقي على العقد :')
+    expect(diffHtml).toContain('2,000 ج.م')
   })
 
   it('displays bank name and account number for non-cash bank transfer payments', () => {
@@ -131,6 +154,34 @@ describe('PaymentReceiptDocument', () => {
     expect(html).toContain('إلى :')
     expect(html).toContain('12345678901234')
     expect(html).toContain('شركة العراقي — البنك الأهلي')
+  })
+
+  it('uses explicit organization and general logo props for static-markup printing', () => {
+    const html = renderToStaticMarkup(
+      createElement(PaymentReceiptDocument, {
+        payment: {
+          id: 107,
+          transaction_number: 'PAY-000483',
+          amount: 200,
+          paid_at: '2026-12-29T20:53:00Z',
+          payment_method: 'cash',
+          payment_source: 'down_payment',
+        },
+        organization: {
+          id: 1,
+          name: 'Eleraqy Trading',
+          name_ar: 'Eleraqy Trading',
+          slug: 'eleraqy',
+        },
+        general: {
+          logo_url: 'https://cdn.example.com/logo.png',
+        } as never,
+      }),
+    )
+
+    expect(html).toContain('Eleraqy Trading')
+    expect(html).toContain('https://cdn.example.com/logo.png')
+    expect(html).not.toContain('مؤسسة العراقي')
   })
 
   it('displays multi-installment breakdown cleanly when paying multiple installments', () => {

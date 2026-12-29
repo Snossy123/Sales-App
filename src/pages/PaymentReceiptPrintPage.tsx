@@ -67,7 +67,7 @@ export function PaymentReceiptPrintPage() {
       </div>
 
       <p className="payment-receipt-hint no-print">
-        للطابعات الحرارية (76 مم): اختر حجم الورق Receipt 76mm وفعّل Print backgrounds.
+        للطابعات الحرارية (POS-80 / 80(72)mm): اختر Margins: None وScale: 100% وفعّل Background graphics.
         إذا كانت الطابعة متوقفة، اضغط Resume من إعدادات الطابعات.
       </p>
 

@@ -194,7 +194,7 @@ export function ExternalCollectionPage() {
     setDistributorBalanceAmount(0)
   }
 
-  const collectMutation = useMutation<{ id?: number; related_payment_ids?: number[] } | null | undefined, Error, { applyExcessToFollowing?: boolean } | void>({
+  const collectMutation = useMutation<{ id?: number; related_payment_ids?: number[] } | null | undefined, Error, { applyExcessToFollowing?: boolean; printReceipt?: boolean } | void>({
     mutationFn: async (vars) => {
       if (!selected?.sales_invoice_id) throw new Error('فاتورة غير محددة')
       const payload: Record<string, unknown> = {
@@ -218,11 +218,13 @@ export function ExternalCollectionPage() {
       const { data } = await api.post('/external-collections/collect', payload)
       return data
     },
-    onSuccess: (data) => {
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['installments'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['customers'] })
-      openCollectionReceipts(data)
+      if (variables?.printReceipt) {
+        openCollectionReceipts(data)
+      }
       resetSelection()
     },
   })

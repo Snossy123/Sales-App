@@ -3,7 +3,7 @@ html,
 body {
   margin: 0;
   padding: 0;
-  width: 76mm;
+  width: 100%;
   background: #fff;
   color: #0f2042;
   font-family: 'Noto Sans Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
@@ -12,13 +12,13 @@ body {
 }
 
 .payment-receipt {
-  width: 76mm;
-  max-width: 76mm;
-  margin: 0;
-  padding: 1.8mm;
+  width: 70mm;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 1mm;
   background: #fff;
   color: #0f2042;
-  font-size: 9.5pt;
+  font-size: 9pt;
   line-height: 1.4;
   direction: rtl;
   text-align: center;
@@ -53,7 +53,7 @@ body {
 
 .pr-inner-frame {
   border: 0.25mm solid #000;
-  padding: 4mm 3mm 3.5mm;
+  padding: 4mm 2.6mm 3.2mm;
   background: #fff;
   box-sizing: border-box;
 }
@@ -97,8 +97,8 @@ body {
   position: relative;
   z-index: 2;
   margin: 0;
-  padding: 1.6mm 6.5mm;
-  min-width: 38mm;
+  padding: 1.5mm 5.5mm;
+  min-width: 34mm;
   background: #0f2042 !important;
   color: #fff !important;
   font-size: 12pt;
@@ -346,7 +346,8 @@ body {
 }
 
 @media print {
-  @page { margin: 0; size: 76mm auto; }
-  html, body { width: 76mm; }
+  @page { margin: 0; size: 72mm auto; }
+  html, body { width: 100%; }
+  .payment-receipt { width: 70mm; max-width: 100%; margin: 0 auto; }
 }
 `

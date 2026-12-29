@@ -340,7 +340,7 @@ export function InstallmentCollectionPage() {
   const [collectionStatusFilter, setCollectionStatusFilter] = useState(
     () => collectionFocus?.collectionStatusFilter ?? '',
   )
-  const [collectionActionPrompt, setCollectionActionPrompt] = useState<{ applyExcessToFollowing?: boolean; actions?: string[] } | null>(null)
+  const [collectionActionPrompt, setCollectionActionPrompt] = useState<{ applyExcessToFollowing?: boolean; printReceipt?: boolean; actions?: string[] } | null>(null)
   const [lastReceiptIds, setLastReceiptIds] = useState<number[]>([])
   const [followUpToday, setFollowUpToday] = useState(() => collectionFocus?.followUpToday ?? false)
   const [completedContracts, setCompletedContracts] = useState(() => collectionFocus?.completedContracts ?? false)
@@ -768,7 +768,7 @@ export function InstallmentCollectionPage() {
   const collectionAttempt = useRef<string | null>(null)
   useEffect(() => { collectionAttempt.current = null }, [selected?.id, amount, paymentMethod])
 
-  const collectMutation = useMutation<{ id?: number; related_payment_ids?: number[] } | null | undefined, Error, { applyExcessToFollowing?: boolean; clearCollectionAction?: boolean } | void>({
+  const collectMutation = useMutation<{ id?: number; related_payment_ids?: number[] } | null | undefined, Error, { applyExcessToFollowing?: boolean; clearCollectionAction?: boolean; printReceipt?: boolean } | void>({
     mutationFn: async (vars) => {
       if (!selected?.sales_invoice_id) throw new Error('فاتورة غير محددة')
       const payload: Record<string, unknown> = {
@@ -810,15 +810,21 @@ export function InstallmentCollectionPage() {
     },
     onError: (error, variables) => {
       if (isAxiosError(error) && error.response?.data?.code === 'collection_action_active') {
-        setCollectionActionPrompt({ applyExcessToFollowing: variables?.applyExcessToFollowing, actions: error.response.data.actions })
+        setCollectionActionPrompt({
+          applyExcessToFollowing: variables?.applyExcessToFollowing,
+          printReceipt: variables?.printReceipt,
+          actions: error.response.data.actions,
+        })
       }
     },
-    onSuccess: async (data) => {
+    onSuccess: async (data, variables) => {
       collectionAttempt.current = null
       setCollectionActionPrompt(null)
       const receiptIds = collectionReceiptIds(data)
       setLastReceiptIds(receiptIds)
-      openCollectionReceipts(data)
+      if (variables?.printReceipt) {
+        openCollectionReceipts(data)
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['collection-actions-summary'] }),
         queryClient.invalidateQueries({ queryKey: ['payment-transactions'] }),
