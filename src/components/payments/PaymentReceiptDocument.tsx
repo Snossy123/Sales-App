@@ -69,16 +69,6 @@ function resolveContractRemaining(payment: PaymentTransactionReceipt): number | 
   return null
 }
 
-function resolveInstallmentsRemainingTotal(
-  payment: PaymentTransactionReceipt,
-  contractRemaining: number | null,
-): number | null {
-  if (payment.installments_remaining_total != null) {
-    return Math.max(0, Number(payment.installments_remaining_total))
-  }
-  return contractRemaining
-}
-
 function CornerNotch({ className }: { className: string }) {
   return (
     <svg className={`pr-corner ${className}`} viewBox="0 0 6 6" aria-hidden="true">
@@ -125,10 +115,6 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
     ? [transferDetail.beneficiary_name, transferDetail.bank_name].filter(Boolean).join(' — ')
     : ''
   const installmentNumber = payment.installment_item?.sequence ?? payment.installment_item?.installment_number
-  const installmentCount =
-    typeof payment.installment_count === 'number' && payment.installment_count > 0
-      ? payment.installment_count
-      : null
   const totalAmount =
     typeof payment.batch_total === 'number' && payment.batch_total > 0
       ? payment.batch_total
@@ -153,19 +139,12 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
   const installmentNumberText =
     displayAllocations.length > 1
       ? multiAllocationSequences.length > 0
-        ? multiAllocationSequences.map((seq) => `#${seq}`).join('، ')
+        ? multiAllocationSequences.join('، ')
         : null
       : singleInstallmentSeq != null
-        ? installmentCount
-          ? `#${singleInstallmentSeq} من ${installmentCount}`
-          : `#${singleInstallmentSeq}`
+        ? String(singleInstallmentSeq)
         : null
   const contractRemaining = resolveContractRemaining(payment)
-  const installmentsRemainingTotal = resolveInstallmentsRemainingTotal(payment, contractRemaining)
-  const showContractRemainingBox =
-    contractRemaining != null &&
-    (!isInstallmentPayment ||
-      (installmentsRemainingTotal != null && Math.abs(contractRemaining - installmentsRemainingTotal) > 0.01))
   const remainingInstallmentsCount =
     typeof payment.remaining_installments_count === 'number'
       ? Math.max(0, payment.remaining_installments_count)
@@ -227,14 +206,10 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
             </div>
             {isInstallmentPayment && installmentNumberText ? (
               <div className="pr-row">
-                <dt>رقم القسط :</dt>
+                <dt>
+                  <span className="pr-star" aria-hidden="true">★</span> رقم القسط :
+                </dt>
                 <dd>{installmentNumberText}</dd>
-              </div>
-            ) : null}
-            {isInstallmentPayment && installmentsRemainingTotal != null ? (
-              <div className="pr-row">
-                <dt>المتبقي من الأقساط :</dt>
-                <dd className="pr-nowrap">{formatMoney(installmentsRemainingTotal)}</dd>
               </div>
             ) : null}
             {isInstallmentPayment && remainingInstallmentsCount != null ? (
@@ -308,7 +283,7 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
             </div>
           </div>
 
-          {showContractRemainingBox ? (
+          {contractRemaining != null ? (
             <div className="pr-remaining-box">
               <div className="pr-remaining-row">
                 <span>المتبقي على العقد :</span>
