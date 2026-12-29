@@ -319,7 +319,7 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
 
           <footer className="pr-footer">
             <p className="pr-footer-highlight">
-              <span className="pr-star" aria-hidden="true">★</span> شكراً لتعاملكم معنا
+              <span className="pr-star" aria-hidden="true">★</span> شكراً لاختياركم شركة العراقي
             </p>
             <p className="pr-footer-note">هذا الإيصال دليل على استلام المبلغ المذكور</p>
             <div className="pr-support-line">

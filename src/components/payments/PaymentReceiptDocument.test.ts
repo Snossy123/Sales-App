@@ -46,6 +46,7 @@ describe('PaymentReceiptDocument', () => {
     expect(html).toContain('المتبقي على العقد :')
     expect(html).toContain('1,200 ج.م')
     expect(html).toContain(CUSTOMER_SUPPORT_PHONE)
+    expect(html).toContain('شكراً لاختياركم شركة العراقي')
     expect(html).toContain('class="pr-logo"')
     expect(html).toContain('/contract/logo.png')
     expect(html).toContain('إيصال تحصيل')
@@ -171,7 +172,6 @@ describe('PaymentReceiptDocument', () => {
           id: 1,
           name: 'Eleraqy Trading',
           name_ar: 'Eleraqy Trading',
-          slug: 'eleraqy',
         },
         general: {
           logo_url: 'https://cdn.example.com/logo.png',
