@@ -15,7 +15,9 @@ import { getListScopeQueryKey, mergeScopedListParams } from '../lib/dataScope'
 import { userHasPermission } from '../lib/access'
 import {
   collectionSourceTagClass,
+  extractTransferDetail,
   paymentMethodLabels,
+  type PaymentTransferDetail,
 } from '../lib/paymentSources'
 import { formatMoney } from '../lib/theme'
 import { useAuthStore } from '../stores/authStore'
@@ -58,6 +60,7 @@ interface CollectionReviewRow {
   latest_activity?: LatestActivity | null
   payment_sources?: string[]
   payment_methods?: string[]
+  transfer_details?: PaymentTransferDetail[]
   source_label?: string | null
   source_labels?: string[]
   installment_summary?: InstallmentSummary | null
@@ -87,6 +90,17 @@ interface CollectionDetailResponse {
     amount: number
     payment_method?: string | null
     paid_at?: string | null
+    sender_transfer_number?: string | null
+    account_number?: string | null
+    beneficiary_name?: string | null
+    bank_name?: string | null
+    collection_payment_account?: {
+      id?: number
+      phone?: string | null
+      account_number?: string | null
+      beneficiary_name?: string | null
+      bank_name?: string | null
+    } | null
     user?: { name?: string } | null
   }>
   collection_follow_ups?: Array<{
@@ -151,6 +165,37 @@ function formatActivityTime(iso?: string | null) {
     hour: '2-digit',
     minute: '2-digit',
   }).format(date)
+}
+
+function TransferDetailLines({ detail }: { detail: PaymentTransferDetail }) {
+  const recipientParts = [detail.beneficiary_name, detail.bank_name].filter(Boolean)
+  return (
+    <div className="space-y-0.5 text-xs">
+      {detail.sender_transfer_number && (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-on-surface-variant">من:</span>
+          <span dir="ltr" className="font-medium text-on-surface tabular-nums">
+            {detail.sender_transfer_number}
+          </span>
+        </div>
+      )}
+      {(detail.account_number || recipientParts.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-on-surface-variant">إلى:</span>
+          {detail.account_number && (
+            <span dir="ltr" className="font-medium text-on-surface tabular-nums">
+              {detail.account_number}
+            </span>
+          )}
+          {recipientParts.length > 0 && (
+            <span className="text-on-surface-variant">
+              ({recipientParts.join(' — ')})
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function todayDate() {
@@ -314,6 +359,28 @@ export function ReviewCollectionsPage() {
             )}
           </div>
         ),
+      },
+      {
+        key: 'transfer_details',
+        header: 'بيانات التحويل',
+        render: (row: CollectionReviewRow) => {
+          const details = row.transfer_details ?? []
+          if (details.length === 0) {
+            return <span className="text-xs text-on-surface-variant">—</span>
+          }
+          return (
+            <div className="space-y-1.5">
+              {details.map((detail, idx) => (
+                <div
+                  key={`${detail.payment_method ?? ''}-${detail.sender_transfer_number ?? ''}-${detail.account_number ?? ''}-${idx}`}
+                  className={idx > 0 ? 'border-t border-outline-variant/50 pt-1.5' : ''}
+                >
+                  <TransferDetailLines detail={detail} />
+                </div>
+              ))}
+            </div>
+          )
+        },
       },
       {
         key: 'status',
@@ -581,31 +648,41 @@ export function ReviewCollectionsPage() {
                       {detailQuery.data.payment_transactions &&
                         detailQuery.data.payment_transactions.length > 0 ? (
                         <div className="space-y-2">
-                          {detailQuery.data.payment_transactions.map((pt) => (
-                            <div
-                              key={pt.id}
-                              className="flex items-center justify-between rounded-lg border border-outline-variant p-3 text-sm"
-                            >
-                              <div>
-                                <div className="font-semibold tabular-nums">
-                                  {formatMoney(pt.amount)}
+                          {detailQuery.data.payment_transactions.map((pt) => {
+                            const transfer = extractTransferDetail(pt)
+                            return (
+                              <div
+                                key={pt.id}
+                                className="rounded-lg border border-outline-variant p-3 text-sm"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div>
+                                    <div className="font-semibold tabular-nums">
+                                      {formatMoney(pt.amount)}
+                                    </div>
+
+                                    <div className="text-xs text-on-surface-variant">
+                                      {pt.payment_method
+                                        ? paymentMethodLabels[pt.payment_method] ??
+                                        pt.payment_method
+                                        : '—'}
+
+                                      {pt.user?.name ? ` · ${pt.user.name}` : ''}
+                                    </div>
+                                  </div>
+
+                                  <div className="text-xs text-on-surface-variant tabular-nums">
+                                    {formatActivityTime(pt.paid_at)}
+                                  </div>
                                 </div>
-
-                                <div className="text-xs text-on-surface-variant">
-                                  {pt.payment_method
-                                    ? paymentMethodLabels[pt.payment_method] ??
-                                    pt.payment_method
-                                    : '—'}
-
-                                  {pt.user?.name ? ` · ${pt.user.name}` : ''}
-                                </div>
+                                {transfer && (
+                                  <div className="mt-2 rounded-md bg-surface-container-low px-2.5 py-1.5">
+                                    <TransferDetailLines detail={transfer} />
+                                  </div>
+                                )}
                               </div>
-
-                              <div className="text-xs text-on-surface-variant tabular-nums">
-                                {formatActivityTime(pt.paid_at)}
-                              </div>
-                            </div>
-                          ))}
+                            )
+                          })}
                         </div>
                       ) : (
                         <p className="text-xs text-on-surface-variant">

@@ -1279,7 +1279,13 @@ export interface PaymentTransaction {
     amount: number
   }[]
   contract_balance_after?: number | null
-  collection_payment_account?: { id?: number; phone?: string; beneficiary_name?: string }
+  collection_payment_account?: {
+    id?: number
+    phone?: string | null
+    account_number?: string | null
+    beneficiary_name?: string | null
+    bank_name?: string | null
+  } | null
 }
 
 export type PaymentTransactionReceipt = PaymentTransaction

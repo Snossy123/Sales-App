@@ -66,3 +66,48 @@ export const paymentMethodFilterOptions = Object.entries(paymentMethodLabels).ma
   value,
   label,
 }))
+
+export interface PaymentTransferDetail {
+  payment_method?: string | null
+  sender_transfer_number?: string | null
+  account_number?: string | null
+  beneficiary_name?: string | null
+  bank_name?: string | null
+}
+
+interface TransferSource {
+  payment_method?: string | null
+  sender_transfer_number?: string | null
+  account_number?: string | null
+  beneficiary_name?: string | null
+  bank_name?: string | null
+  collection_payment_account?: {
+    phone?: string | null
+    account_number?: string | null
+    beneficiary_name?: string | null
+    bank_name?: string | null
+  } | null
+}
+
+export function extractTransferDetail(payment: TransferSource): PaymentTransferDetail | null {
+  if (!payment.payment_method || payment.payment_method === 'cash') {
+    return null
+  }
+  const account = payment.collection_payment_account
+  const fromNumber = payment.sender_transfer_number?.trim() || null
+  const toNumber = (payment.account_number || account?.account_number || account?.phone || '').trim() || null
+  const beneficiary = (payment.beneficiary_name || account?.beneficiary_name || '').trim() || null
+  const bankName = (payment.bank_name || account?.bank_name || '').trim() || null
+
+  if (!fromNumber && !toNumber && !beneficiary) {
+    return null
+  }
+
+  return {
+    payment_method: payment.payment_method,
+    sender_transfer_number: fromNumber,
+    account_number: toNumber,
+    beneficiary_name: beneficiary,
+    bank_name: bankName,
+  }
+}

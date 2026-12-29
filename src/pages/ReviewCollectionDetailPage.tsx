@@ -13,6 +13,7 @@ import { Icon } from '../components/Icon'
 import { SalesPageShell } from '../components/SalesPageShell'
 import { StatusBadge } from '../components/StatusBadge'
 import { userHasPermission } from '../lib/access'
+import { extractTransferDetail, paymentMethodLabels } from '../lib/paymentSources'
 import { formatMoney } from '../lib/theme'
 import { useAuthStore } from '../stores/authStore'
 
@@ -138,20 +139,52 @@ export function ReviewCollectionDetailPage() {
                       <th className="px-2 py-2 text-start">التاريخ</th>
                       <th className="px-2 py-2 text-start">المبلغ</th>
                       <th className="px-2 py-2 text-start">طريقة الدفع</th>
+                      <th className="px-2 py-2 text-start">بيانات التحويل</th>
                       <th className="px-2 py-2 text-start">المحصّل</th>
                       <th className="px-2 py-2 text-start">ملاحظات</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {payments.map((payment) => (
-                      <tr key={payment.id} className="border-b border-outline-variant/50">
-                        <td className="px-2 py-2">{payment.paid_at?.slice(0, 10) ?? '—'}</td>
-                        <td className="px-2 py-2">{formatMoney(Number(payment.amount))}</td>
-                        <td className="px-2 py-2">{payment.payment_method}</td>
-                        <td className="px-2 py-2">{payment.user?.name ?? '—'}</td>
-                        <td className="px-2 py-2">{payment.notes ?? '—'}</td>
-                      </tr>
-                    ))}
+                    {payments.map((payment) => {
+                      const transfer = extractTransferDetail(payment)
+                      const recipientParts = transfer ? [transfer.beneficiary_name, transfer.bank_name].filter(Boolean) : []
+                      return (
+                        <tr key={payment.id} className="border-b border-outline-variant/50">
+                          <td className="px-2 py-2">{payment.paid_at?.slice(0, 10) ?? '—'}</td>
+                          <td className="px-2 py-2">{formatMoney(Number(payment.amount))}</td>
+                          <td className="px-2 py-2">
+                            {payment.payment_method ? paymentMethodLabels[payment.payment_method] ?? payment.payment_method : '—'}
+                          </td>
+                          <td className="px-2 py-2 text-xs">
+                            {transfer ? (
+                              <div className="space-y-0.5">
+                                {transfer.sender_transfer_number && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <span className="text-on-surface-variant">من:</span>
+                                    <span dir="ltr" className="font-medium tabular-nums">{transfer.sender_transfer_number}</span>
+                                  </div>
+                                )}
+                                {(transfer.account_number || recipientParts.length > 0) && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    <span className="text-on-surface-variant">إلى:</span>
+                                    {transfer.account_number && (
+                                      <span dir="ltr" className="font-medium tabular-nums">{transfer.account_number}</span>
+                                    )}
+                                    {recipientParts.length > 0 && (
+                                      <span className="text-on-surface-variant">({recipientParts.join(' — ')})</span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="px-2 py-2">{payment.user?.name ?? '—'}</td>
+                          <td className="px-2 py-2">{payment.notes ?? '—'}</td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
