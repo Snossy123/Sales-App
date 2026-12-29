@@ -46,29 +46,6 @@ function formatRemainingInstallmentsCount(count: number): string {
   return `${count} قسط`
 }
 
-function resolveContractRemaining(payment: PaymentTransactionReceipt): number | null {
-  if (payment.contract_balance_after != null) {
-    return Math.max(0, Number(payment.contract_balance_after))
-  }
-  const invoice = payment.sales_invoice
-  if (!invoice) return null
-  if (invoice.balance_due != null) {
-    const balance = Number(invoice.balance_due)
-    if (!Number.isNaN(balance)) {
-      return Math.max(0, Math.round(balance * 100) / 100)
-    }
-  }
-  if (invoice.total != null) {
-    const total = Number(invoice.total)
-    const paid = Number(invoice.paid_amount ?? 0)
-    const discount = Number(invoice.installment_discount_total ?? 0)
-    if (!Number.isNaN(total)) {
-      return Math.max(0, Math.round((total - paid - discount) * 100) / 100)
-    }
-  }
-  return null
-}
-
 function CornerNotch({ className }: { className: string }) {
   return (
     <svg className={`pr-corner ${className}`} viewBox="0 0 6 6" aria-hidden="true">
@@ -144,7 +121,6 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
       : singleInstallmentSeq != null
         ? String(singleInstallmentSeq)
         : null
-  const contractRemaining = resolveContractRemaining(payment)
   const remainingInstallmentsCount =
     typeof payment.remaining_installments_count === 'number'
       ? Math.max(0, payment.remaining_installments_count)
@@ -206,9 +182,7 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
             </div>
             {isInstallmentPayment && installmentNumberText ? (
               <div className="pr-row">
-                <dt>
-                  <span className="pr-star" aria-hidden="true">★</span> رقم القسط :
-                </dt>
+                <dt>رقم القسط :</dt>
                 <dd>{installmentNumberText}</dd>
               </div>
             ) : null}
@@ -283,18 +257,9 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
             </div>
           </div>
 
-          {contractRemaining != null ? (
-            <div className="pr-remaining-box">
-              <div className="pr-remaining-row">
-                <span>المتبقي على العقد :</span>
-                <strong className="pr-nowrap">{formatMoney(contractRemaining)}</strong>
-              </div>
-            </div>
-          ) : null}
-
           <footer className="pr-footer">
             <p className="pr-footer-highlight">
-              <span className="pr-star" aria-hidden="true">★</span> شكراً لاختياركم شركة العراقي
+              شكراً لاختياركم شركة العراقي <span className="pr-star" aria-hidden="true">★</span>
             </p>
             <p className="pr-footer-note">هذا الإيصال دليل على استلام المبلغ المذكور</p>
             <div className="pr-support-line">

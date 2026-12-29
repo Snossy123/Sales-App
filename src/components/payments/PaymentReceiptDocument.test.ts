@@ -43,10 +43,9 @@ describe('PaymentReceiptDocument', () => {
     expect(html).not.toContain('إلى :')
     expect(html).toContain('الموظف :')
     expect(html).not.toContain('<dt>المحصّل')
-    expect(html).toContain('المتبقي على العقد :')
-    expect(html).toContain('1,200 ج.م')
+    expect(html).not.toContain('المتبقي على العقد :')
     expect(html).toContain(CUSTOMER_SUPPORT_PHONE)
-    expect(html).toContain('شكراً لاختياركم شركة العراقي')
+    expect(html).toContain('شكراً لاختياركم شركة العراقي <span class="pr-star" aria-hidden="true">★</span>')
     expect(html).toContain('class="pr-logo"')
     expect(html).toContain('/contract/logo.png')
     expect(html).toContain('إيصال تحصيل')
@@ -75,15 +74,13 @@ describe('PaymentReceiptDocument', () => {
       user: { id: 3, name: 'Hossam' },
     })
 
-    expect(html).toContain('رقم القسط :')
-    expect(html).toContain('pr-star')
+    expect(html).toContain('<dt>رقم القسط :</dt>')
     expect(html).toContain('<dd>1</dd>')
     expect(html).not.toContain('#1 من 6')
     expect(html).not.toContain('المتبقي من الأقساط :')
     expect(html).not.toContain('المتبقي من القسط :')
     expect(html).not.toContain('المتبقي على القسط :')
-    expect(html).toContain('المتبقي على العقد :')
-    expect(html).toContain('2,350 ج.م')
+    expect(html).not.toContain('المتبقي على العقد :')
     expect(html).toContain('محفظة')
     expect(html).toContain('تفاصيل الدفع :')
     expect(html).toContain('من :')
@@ -94,7 +91,7 @@ describe('PaymentReceiptDocument', () => {
     expect(html).not.toContain('INV-000019')
   })
 
-  it('shows contract remaining box fallback and remaining installments count without total-installments row', () => {
+  it('shows remaining installments count without any remaining amount rows', () => {
     const fallbackHtml = renderReceipt({
       id: 105,
       transaction_number: 'PAY-000481',
@@ -108,15 +105,14 @@ describe('PaymentReceiptDocument', () => {
       user: { id: 3, name: 'Hossam' },
     })
 
-    expect(fallbackHtml).toContain('رقم القسط :')
+    expect(fallbackHtml).toContain('<dt>رقم القسط :</dt>')
     expect(fallbackHtml).toContain('<dd>3</dd>')
     expect(fallbackHtml).not.toContain('#3')
     expect(fallbackHtml).not.toContain('المتبقي من الأقساط :')
     expect(fallbackHtml).not.toContain('المتبقي من القسط :')
+    expect(fallbackHtml).not.toContain('المتبقي على العقد :')
     expect(fallbackHtml).toContain('الأقساط المتبقية :')
     expect(fallbackHtml).toContain('4 أقساط')
-    expect(fallbackHtml).toContain('المتبقي على العقد :')
-    expect(fallbackHtml).toContain('2,000 ج.م')
   })
 
   it('displays bank name and account number for non-cash bank transfer payments', () => {
@@ -196,6 +192,6 @@ describe('PaymentReceiptDocument', () => {
     expect(html).toContain('200 ج.م')
     expect(html).toContain('إجمالي الدفعة المحصّلة')
     expect(html).toContain('500 ج.م')
-    expect(html).toContain('1,500 ج.م')
+    expect(html).not.toContain('المتبقي على العقد :')
   })
 })

@@ -317,7 +317,7 @@ body {
 
 .pr-star {
   font-size: 10pt;
-  margin-left: 1mm;
+  margin-right: 1mm;
 }
 
 .pr-footer-note {
