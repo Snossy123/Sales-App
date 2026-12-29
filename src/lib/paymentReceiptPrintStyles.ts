@@ -27,28 +27,33 @@ body {
 
 .pr-frame {
   position: relative;
-  border: 1.6px solid #0f2042;
-  padding: 1.5mm;
+  border: 0.7mm solid #e30613;
+  padding: 0.7mm;
   background: #fff;
   box-sizing: border-box;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
 .pr-corner {
   position: absolute;
-  width: 4.5mm;
-  height: 4.5mm;
+  width: 6mm;
+  height: 6mm;
   pointer-events: none;
   z-index: 2;
+  overflow: visible;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
-.pr-corner-tl { top: -1px; left: -1px; }
-.pr-corner-tr { top: -1px; right: -1px; transform: scaleX(-1); }
-.pr-corner-bl { bottom: -1px; left: -1px; transform: scaleY(-1); }
-.pr-corner-br { bottom: -1px; right: -1px; transform: scale(-1, -1); }
+.pr-corner-tl { top: -0.7mm; left: -0.7mm; }
+.pr-corner-tr { top: -0.7mm; right: -0.7mm; transform: scaleX(-1); }
+.pr-corner-bl { bottom: -0.7mm; left: -0.7mm; transform: scaleY(-1); }
+.pr-corner-br { bottom: -0.7mm; right: -0.7mm; transform: scale(-1, -1); }
 
 .pr-inner-frame {
-  border: 1.2px dashed #0f2042;
-  padding: 3.5mm 2.8mm 3mm;
+  border: 0.25mm solid #000;
+  padding: 4mm 3mm 3.5mm;
   background: #fff;
   box-sizing: border-box;
 }
@@ -79,19 +84,21 @@ body {
 }
 
 .pr-ribbon-wrap {
+  text-align: center;
+  margin: 2.8mm 0 3.8mm;
+}
+
+.pr-ribbon-group {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 2.8mm 0 3.2mm;
+  display: inline-block;
 }
 
 .pr-ribbon {
   position: relative;
   z-index: 2;
   margin: 0;
-  padding: 1.6mm 6mm;
-  min-width: 42mm;
+  padding: 1.6mm 6.5mm;
+  min-width: 38mm;
   background: #0f2042 !important;
   color: #fff !important;
   font-size: 12pt;
@@ -106,9 +113,9 @@ body {
 
 .pr-ribbon-tail {
   position: absolute;
-  top: 1.6mm;
-  width: 6mm;
-  height: 7.4mm;
+  top: 1.5mm;
+  bottom: -1.5mm;
+  width: 7.5mm;
   background: #0f2042 !important;
   z-index: 1;
   -webkit-print-color-adjust: exact;
@@ -116,13 +123,13 @@ body {
 }
 
 .pr-ribbon-tail-right {
-  right: 0.5mm;
-  clip-path: polygon(0 0, 100% 0, 70% 50%, 100% 100%, 0 100%);
+  right: -5.5mm;
+  clip-path: polygon(0 0, 100% 0, 72% 50%, 100% 100%, 0 100%);
 }
 
 .pr-ribbon-tail-left {
-  left: 0.5mm;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 30% 50%);
+  left: -5.5mm;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 28% 50%);
 }
 
 .pr-meta {
@@ -179,6 +186,50 @@ body {
   color: #0f2042;
   padding: 0.4mm 1.5mm;
   font-variant-numeric: tabular-nums;
+}
+
+.pr-transfer-block {
+  padding: 1.2mm 0;
+  border-bottom: 1px dotted #c6cedb;
+}
+
+.pr-transfer-heading {
+  font-weight: 800;
+  color: #0f2042;
+  margin-bottom: 0.8mm;
+}
+
+.pr-transfer-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 2mm;
+  font-size: 8.5pt;
+  font-weight: 700;
+  color: #0f2042;
+  padding: 0.5mm 1.5mm;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-transfer-label {
+  flex-shrink: 0;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pr-transfer-val {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: left;
+  gap: 0.3mm;
+  word-break: break-word;
+}
+
+.pr-transfer-sub {
+  font-size: 8pt;
+  font-weight: 600;
+  color: #1f3358;
 }
 
 .pr-nowrap {

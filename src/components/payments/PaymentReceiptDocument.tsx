@@ -1,7 +1,7 @@
 import { forwardRef } from 'react'
 import type { PaymentTransactionReceipt } from '../../api/types'
 import { CUSTOMER_SUPPORT_PHONE } from '../../lib/companyContacts'
-import { paymentMethodLabels } from '../../lib/paymentSources'
+import { extractTransferDetail, paymentMethodLabels } from '../../lib/paymentSources'
 import { resolvePublicStorageUrl } from '../../lib/storageUrl'
 import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
 
@@ -36,22 +36,76 @@ function formatMoney(value: number): string {
   return `${value.toLocaleString('ar-EG', { numberingSystem: 'latn' })} ج.م`
 }
 
-function receivingAccountLabel(payment: PaymentTransactionReceipt): string | null {
-  const parts: string[] = []
-  if (payment.beneficiary_name) parts.push(payment.beneficiary_name)
-  if (payment.bank_name) parts.push(payment.bank_name)
-  if (payment.account_number) parts.push(payment.account_number)
-  if (parts.length === 0 && payment.collection_payment_account?.phone) {
-    parts.push(payment.collection_payment_account.phone)
+function formatRemainingInstallmentsCount(count: number): string {
+  if (count <= 0) return 'لا يوجد (مكتمل)'
+  if (count === 1) return 'قسط واحد'
+  if (count === 2) return 'قسطان'
+  if (count <= 10) return `${count} أقساط`
+  return `${count} قسط`
+}
+
+function resolveInstallmentRemaining(payment: PaymentTransactionReceipt): number | null {
+  if (payment.installment_remaining_after != null) {
+    return Math.max(0, Number(payment.installment_remaining_after))
   }
-  return parts.length > 0 ? parts.join(' — ') : null
+  const item = payment.installment_item
+  if (item && item.amount != null) {
+    const amount = Number(item.amount)
+    const paid = Number(item.paid_amount ?? 0)
+    const discount = Number(item.discount_amount ?? 0)
+    if (!Number.isNaN(amount)) {
+      return Math.max(0, Math.round((amount - paid - discount) * 100) / 100)
+    }
+  }
+  return null
+}
+
+function resolveContractRemaining(payment: PaymentTransactionReceipt): number | null {
+  if (payment.contract_balance_after != null) {
+    return Math.max(0, Number(payment.contract_balance_after))
+  }
+  const invoice = payment.sales_invoice
+  if (!invoice) return null
+  if (invoice.balance_due != null) {
+    const balance = Number(invoice.balance_due)
+    if (!Number.isNaN(balance)) {
+      return Math.max(0, Math.round(balance * 100) / 100)
+    }
+  }
+  if (invoice.total != null) {
+    const total = Number(invoice.total)
+    const paid = Number(invoice.paid_amount ?? 0)
+    const discount = Number(invoice.installment_discount_total ?? 0)
+    if (!Number.isNaN(total)) {
+      return Math.max(0, Math.round((total - paid - discount) * 100) / 100)
+    }
+  }
+  return null
 }
 
 function CornerNotch({ className }: { className: string }) {
   return (
-    <svg className={`pr-corner ${className}`} viewBox="-1 -1 18 18" aria-hidden="true">
-      <path d="M-1,-1 L16,-1 L16,0 A16,16 0 0 1 0,16 L-1,16 Z" fill="#fff" />
-      <path d="M16,0 A16,16 0 0 1 0,16" fill="none" stroke="#0f2042" strokeWidth="1.8" />
+    <svg className={`pr-corner ${className}`} viewBox="0 0 6 6" aria-hidden="true">
+      <path
+        d="M -0.2,-0.2 H 5.5 V 1.68 H 4.725 V 1.525 A 3.2,3.2 0 0 1 1.525,4.725 H 1.68 V 5.5 H -0.2 Z"
+        fill="#fff"
+      />
+      <path
+        d="M 5.8,0.35 H 3.55 A 3.2,3.2 0 0 1 0.35,3.55 V 5.8"
+        fill="none"
+        stroke="#e30613"
+        strokeWidth="0.7"
+        strokeLinecap="butt"
+        strokeLinejoin="miter"
+      />
+      <path
+        d="M 5.8,1.525 H 4.725 A 3.2,3.2 0 0 1 1.525,4.725 V 5.8"
+        fill="none"
+        stroke="#000"
+        strokeWidth="0.25"
+        strokeLinecap="butt"
+        strokeLinejoin="miter"
+      />
     </svg>
   )
 }
@@ -68,7 +122,10 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
     payment.sales_invoice?.branch?.name_ar ||
     payment.sales_invoice?.branch?.name ||
     null
-  const accountLabel = receivingAccountLabel(payment)
+  const transferDetail = extractTransferDetail(payment)
+  const recipientMeta = transferDetail
+    ? [transferDetail.beneficiary_name, transferDetail.bank_name].filter(Boolean).join(' — ')
+    : ''
   const installmentNumber = payment.installment_item?.sequence ?? payment.installment_item?.installment_number
   const installmentCount =
     typeof payment.installment_count === 'number' && payment.installment_count > 0
@@ -105,6 +162,12 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
           ? `#${singleInstallmentSeq} من ${installmentCount}`
           : `#${singleInstallmentSeq}`
         : null
+  const installmentRemaining = resolveInstallmentRemaining(payment)
+  const contractRemaining = resolveContractRemaining(payment)
+  const remainingInstallmentsCount =
+    typeof payment.remaining_installments_count === 'number'
+      ? Math.max(0, payment.remaining_installments_count)
+      : null
   const txnNumbers =
     payment.batch_transaction_numbers && payment.batch_transaction_numbers.length > 1
       ? payment.batch_transaction_numbers.join('، ')
@@ -130,9 +193,11 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
           </header>
 
           <div className="pr-ribbon-wrap">
-            <span className="pr-ribbon-tail pr-ribbon-tail-right" aria-hidden="true" />
-            <h1 className="pr-ribbon">إيصال تحصيل</h1>
-            <span className="pr-ribbon-tail pr-ribbon-tail-left" aria-hidden="true" />
+            <div className="pr-ribbon-group">
+              <span className="pr-ribbon-tail pr-ribbon-tail-right" aria-hidden="true" />
+              <h1 className="pr-ribbon">إيصال تحصيل</h1>
+              <span className="pr-ribbon-tail pr-ribbon-tail-left" aria-hidden="true" />
+            </div>
           </div>
 
           <dl className="pr-meta">
@@ -164,6 +229,18 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
                 <dd>{installmentNumberText}</dd>
               </div>
             ) : null}
+            {isInstallmentPayment && installmentRemaining != null ? (
+              <div className="pr-row">
+                <dt>المتبقي من القسط :</dt>
+                <dd className="pr-nowrap">{formatMoney(installmentRemaining)}</dd>
+              </div>
+            ) : null}
+            {isInstallmentPayment && remainingInstallmentsCount != null ? (
+              <div className="pr-row">
+                <dt>الأقساط المتبقية :</dt>
+                <dd>{formatRemainingInstallmentsCount(remainingInstallmentsCount)}</dd>
+              </div>
+            ) : null}
             {displayAllocations.length > 1 ? (
               <div className="pr-alloc-block">
                 <div className="pr-alloc-heading">توزيع الأقساط :</div>
@@ -182,16 +259,28 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
               <dt>طريقة الدفع :</dt>
               <dd>{paymentMethodLabels[payment.payment_method ?? ''] ?? payment.payment_method ?? '—'}</dd>
             </div>
-            {accountLabel ? (
-              <div className="pr-row">
-                <dt>حساب الاستلام :</dt>
-                <dd>{accountLabel}</dd>
-              </div>
-            ) : null}
-            {payment.sender_transfer_number ? (
-              <div className="pr-row">
-                <dt>رقم تحويل العميل :</dt>
-                <dd dir="ltr">{payment.sender_transfer_number}</dd>
+            {transferDetail ? (
+              <div className="pr-transfer-block">
+                <div className="pr-transfer-heading">تفاصيل الدفع :</div>
+                {transferDetail.sender_transfer_number ? (
+                  <div className="pr-transfer-row">
+                    <span className="pr-transfer-label">من :</span>
+                    <span dir="ltr" className="pr-nowrap">{transferDetail.sender_transfer_number}</span>
+                  </div>
+                ) : null}
+                {transferDetail.account_number || recipientMeta ? (
+                  <div className="pr-transfer-row">
+                    <span className="pr-transfer-label">إلى :</span>
+                    <span className="pr-transfer-val">
+                      {transferDetail.account_number ? (
+                        <span dir="ltr" className="pr-nowrap">{transferDetail.account_number}</span>
+                      ) : null}
+                      {recipientMeta ? (
+                        <span className="pr-transfer-sub">{recipientMeta}</span>
+                      ) : null}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             {payment.user?.name ? (
@@ -217,25 +306,12 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
             </div>
           </div>
 
-          {(isInstallmentPayment && payment.installment_remaining_after != null) ||
-          payment.contract_balance_after != null ? (
+          {contractRemaining != null ? (
             <div className="pr-remaining-box">
-              {isInstallmentPayment && payment.installment_remaining_after != null ? (
-                <div className="pr-remaining-row">
-                  <span>المتبقي على القسط :</span>
-                  <strong className="pr-nowrap">
-                    {formatMoney(Number(payment.installment_remaining_after))}
-                  </strong>
-                </div>
-              ) : null}
-              {payment.contract_balance_after != null ? (
-                <div className="pr-remaining-row">
-                  <span>المتبقي على العقد :</span>
-                  <strong className="pr-nowrap">
-                    {formatMoney(Number(payment.contract_balance_after))}
-                  </strong>
-                </div>
-              ) : null}
+              <div className="pr-remaining-row">
+                <span>المتبقي على العقد :</span>
+                <strong className="pr-nowrap">{formatMoney(contractRemaining)}</strong>
+              </div>
             </div>
           ) : null}
 

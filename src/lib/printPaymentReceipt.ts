@@ -1,16 +1,33 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { api } from '../api/client'
+import type { PaymentTransactionReceipt } from '../api/types'
+import { PaymentReceiptDocument } from '../components/payments/PaymentReceiptDocument'
 import { PAYMENT_RECEIPT_PRINT_CSS } from './paymentReceiptPrintStyles'
 
 const FONT_LINK =
-  'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap'
+  'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800;900&display=swap'
 
 function absolutizeImageSources(root: HTMLElement): string {
   const clone = root.cloneNode(true) as HTMLElement
   clone.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
-    if (img.src) {
-      img.src = new URL(img.src, window.location.href).href
+    const rawSrc = img.getAttribute('src')
+    if (rawSrc) {
+      img.src = new URL(rawSrc, window.location.href).href
     }
   })
   return clone.outerHTML
+}
+
+function absolutizeHtmlImages(html: string): string {
+  const parsed = new DOMParser().parseFromString(html, 'text/html')
+  parsed.querySelectorAll<HTMLImageElement>('img').forEach((img) => {
+    const rawSrc = img.getAttribute('src')
+    if (rawSrc) {
+      img.src = new URL(rawSrc, window.location.href).href
+    }
+  })
+  return parsed.body.innerHTML
 }
 
 async function waitForIframeReady(iframe: HTMLIFrameElement): Promise<void> {
@@ -33,13 +50,24 @@ async function waitForIframeReady(iframe: HTMLIFrameElement): Promise<void> {
         resolve()
         return
       }
-      fontLink.onload = () => resolve()
-      fontLink.onerror = () => resolve()
+      let settled = false
+      const done = () => {
+        if (settled) return
+        settled = true
+        window.clearTimeout(timer)
+        resolve()
+      }
+      const timer = window.setTimeout(done, 1500)
+      fontLink.onload = done
+      fontLink.onerror = done
     })
   }
 
   if (win.document.fonts?.ready) {
-    await win.document.fonts.ready
+    await Promise.race([
+      win.document.fonts.ready,
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1000)),
+    ])
   }
 
   const images = Array.from(doc.querySelectorAll<HTMLImageElement>('img'))
@@ -61,7 +89,7 @@ async function waitForIframeReady(iframe: HTMLIFrameElement): Promise<void> {
     win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve()))
   })
 
-  await new Promise<void>((resolve) => window.setTimeout(resolve, 150))
+  await new Promise<void>((resolve) => window.setTimeout(resolve, 120))
 }
 
 function buildPrintDocument(receiptHtml: string): string {
@@ -77,8 +105,8 @@ function buildPrintDocument(receiptHtml: string): string {
 </html>`
 }
 
-export async function printPaymentReceiptElement(receiptEl: HTMLElement): Promise<void> {
-  const receiptHtml = absolutizeImageSources(receiptEl)
+export async function printPaymentReceiptHtml(receiptHtml: string): Promise<void> {
+  const safeHtml = absolutizeHtmlImages(receiptHtml)
 
   const iframe = document.createElement('iframe')
   iframe.setAttribute('aria-hidden', 'true')
@@ -94,15 +122,41 @@ export async function printPaymentReceiptElement(receiptEl: HTMLElement): Promis
     throw new Error('تعذر فتح نافذة الطباعة')
   }
 
+  let removed = false
+  let fallbackTimer = 0
+  const cleanup = () => {
+    if (removed) return
+    removed = true
+    window.clearTimeout(fallbackTimer)
+    iframe.remove()
+  }
+
+  win.addEventListener('afterprint', cleanup, { once: true })
+  fallbackTimer = window.setTimeout(cleanup, 60_000)
+
   try {
     doc.open()
-    doc.write(buildPrintDocument(receiptHtml))
+    doc.write(buildPrintDocument(safeHtml))
     doc.close()
 
     await waitForIframeReady(iframe)
     win.focus()
     win.print()
-  } finally {
-    window.setTimeout(() => iframe.remove(), 2000)
+  } catch (error) {
+    cleanup()
+    throw error
   }
+}
+
+export async function printPaymentReceiptElement(receiptEl: HTMLElement): Promise<void> {
+  const receiptHtml = absolutizeImageSources(receiptEl)
+  await printPaymentReceiptHtml(receiptHtml)
+}
+
+export async function printPaymentReceiptById(paymentId: number): Promise<void> {
+  const { data } = await api.get<PaymentTransactionReceipt>(`/payment-transactions/${paymentId}`, {
+    params: { for_print: 1 },
+  })
+  const html = renderToStaticMarkup(createElement(PaymentReceiptDocument, { payment: data }))
+  await printPaymentReceiptHtml(html)
 }

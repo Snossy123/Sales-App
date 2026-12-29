@@ -1260,9 +1260,21 @@ export interface PaymentTransaction {
   sales_invoice?: {
     id?: number
     invoice_number?: string
+    total?: string | number
+    paid_amount?: string | number
+    installment_discount_total?: string | number
+    balance_due?: string | number
     branch?: { id?: number; name?: string; name_ar?: string | null }
   }
-  installment_item?: { id?: number; sequence?: number; installment_number?: number }
+  installment_item?: {
+    id?: number
+    sequence?: number
+    installment_number?: number
+    amount?: string | number
+    paid_amount?: string | number
+    discount_amount?: string | number
+    status?: string
+  }
   user?: { id?: number; name?: string }
   notes?: string | null
   refunded_amount?: string | number | null
@@ -1281,6 +1293,7 @@ export interface PaymentTransaction {
   contract_balance_after?: number | null
   installment_remaining_after?: number | null
   installment_count?: number | null
+  remaining_installments_count?: number | null
   collection_payment_account?: {
     id?: number
     phone?: string | null
