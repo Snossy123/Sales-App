@@ -1279,6 +1279,8 @@ export interface PaymentTransaction {
     amount: number
   }[]
   contract_balance_after?: number | null
+  installment_remaining_after?: number | null
+  installment_count?: number | null
   collection_payment_account?: {
     id?: number
     phone?: string | null

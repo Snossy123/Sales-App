@@ -1,3 +1,5 @@
+import { CUSTOMER_SUPPORT_PHONE } from '../../lib/companyContacts'
+
 interface ContractPrintFooterProps {
   reference?: string
   printedAt?: string
@@ -27,7 +29,7 @@ export function ContractPrintFooter({ reference, printedAt, qrUrl = '/contract/q
           <div className="ic-contact-bar">
             <span className="ic-contact-label">خدمة العملاء :</span>
             <span className="ic-contact-num" dir="ltr">
-              01070900079-01129707002
+              {CUSTOMER_SUPPORT_PHONE}
             </span>
             <span className="ic-contact-icons" aria-hidden="true">
               <span className="ic-icon-phone">

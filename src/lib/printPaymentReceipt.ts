@@ -84,7 +84,7 @@ export async function printPaymentReceiptElement(receiptEl: HTMLElement): Promis
   iframe.setAttribute('aria-hidden', 'true')
   iframe.setAttribute('title', 'طباعة الإيصال')
   iframe.style.cssText =
-    'position:fixed;top:0;left:0;width:80mm;height:297mm;border:0;margin:0;padding:0;opacity:0;pointer-events:none;z-index:-1;overflow:visible'
+    'position:fixed;top:0;left:0;width:76mm;height:297mm;border:0;margin:0;padding:0;opacity:0;pointer-events:none;z-index:-1;overflow:visible'
   document.body.appendChild(iframe)
 
   const doc = iframe.contentDocument
