@@ -240,7 +240,7 @@ export interface SupportTask {
   customer_name?: string | null
   customer_phone?: string | null
   invoice_number?: string | null
-  review_status?: 'pending' | 'approved' | 'rejected' | null
+  review_status?: 'pending' | 'approved' | 'rejected' | 'cancelled' | null
   contract_status?: string | null
   is_expired?: boolean | null
   subscription_status?: 'active' | 'expired' | 'permanent' | 'pending_review' | 'rejected' | 'cancelled' | null
@@ -760,7 +760,7 @@ export interface CustomerContractDevice {
   sales_invoice_id?: number | null
   sales_invoice_line_id?: number | null
   invoice_number?: string | null
-  review_status?: 'pending' | 'approved' | 'rejected' | null
+  review_status?: 'pending' | 'approved' | 'rejected' | 'cancelled' | null
   contract_status?: string | null
   is_expired?: boolean | null
   subscription_status?: 'active' | 'expired' | 'permanent' | 'pending_review' | 'rejected' | 'cancelled' | null
@@ -1125,7 +1125,7 @@ export interface SalesInvoice {
   voided_paid_total?: number | null
   refunded_paid_total?: number | null
   status?: InvoiceStatus | string
-  review_status?: 'pending' | 'approved' | 'rejected'
+  review_status?: 'pending' | 'approved' | 'rejected' | 'cancelled'
   sale_category?: 'accessories' | 'maintenance' | string
   contract_kind?: ContractKind | string
   source_sales_invoice_id?: number | null
