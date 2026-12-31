@@ -61,10 +61,15 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
   const [problemCaseType, setProblemCaseType] = useState<ContractProblemCaseType | null>(null)
   const [convertInvoice, setConvertInvoice] = useState<SalesInvoice | null>(null)
 
-  const filteredInvoices = useMemo(
-    () => filterContracts(invoices, statusFilter),
-    [invoices, statusFilter],
-  )
+  const filteredInvoices = useMemo(() => {
+    const seen = new Set<number>()
+    const unique = invoices.filter((inv) => {
+      if (seen.has(inv.id)) return false
+      seen.add(inv.id)
+      return true
+    })
+    return filterContracts(unique, statusFilter)
+  }, [invoices, statusFilter])
 
   return (
     <section className="mb-md">
@@ -98,15 +103,21 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
             const actionBranch = invoice.action_branch?.name_ar || invoice.action_branch?.name
             const canOperate = canOperateContract(user, invoice)
 
+            const isReturned = invoice.contract_status === 'returned'
+            const isCancelled = invoice.contract_status === 'cancelled'
             return (
               <CollapsibleSection
                 key={invoice.id}
-                title={summaryLine}
+                title={invoice.invoice_number ? `${invoice.invoice_number} · ${summaryLine}` : summaryLine}
                 summary={
                   [
-                    showInvoiceStatusBadge(statusFilter) && invoice.status
-                      ? invoiceStatusLabel(invoice.review_status === 'rejected' ? 'rejected' : invoice.status === 'confirmed' && invoice.review_status !== 'approved' ? 'pending_review' : String(invoice.status))
-                      : null,
+                    isReturned
+                      ? 'مسترجع'
+                      : isCancelled
+                        ? 'ملغى'
+                        : showInvoiceStatusBadge(statusFilter) && invoice.status
+                          ? invoiceStatusLabel(invoice.review_status === 'rejected' ? 'rejected' : invoice.status === 'confirmed' && invoice.review_status !== 'approved' ? 'pending_review' : String(invoice.status))
+                          : null,
                     saleBranch ? `فرع البيع: ${saleBranch}` : null,
                     actionBranch && actionBranch !== saleBranch ? `فرع التنفيذ: ${actionBranch}` : null,
                     invoice.ownership_transferred_at ? 'مستلم بنقل ملكية' : null,
@@ -121,6 +132,17 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
               >
                 <div className="space-y-md">
                   <div className="flex flex-wrap items-center gap-sm">
+                    {isReturned ? (
+                      <>
+                        <span className="text-sm text-on-surface-variant">حالة العقد</span>
+                        <StatusBadge status="cancelled" label="مسترجع" />
+                      </>
+                    ) : isCancelled ? (
+                      <>
+                        <span className="text-sm text-on-surface-variant">حالة العقد</span>
+                        <StatusBadge status="cancelled" label="ملغى" />
+                      </>
+                    ) : null}
                     {invoice.payment_status && (
                       <>
                         <span className="text-sm text-on-surface-variant">حالة السداد</span>
@@ -130,7 +152,7 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                         />
                       </>
                     )}
-                    {showInvoiceStatusBadge(statusFilter) && invoice.status && (
+                    {!isReturned && !isCancelled && showInvoiceStatusBadge(statusFilter) && invoice.status && (
                       <>
                         <span className="text-sm text-on-surface-variant">حالة التعاقد</span>
                         <StatusBadge status={String(invoice.status)} />
@@ -169,7 +191,7 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                       className="inline-flex items-center gap-1 rounded-lg border border-primary bg-primary/5 px-md py-sm text-sm font-medium text-primary hover:bg-primary/10"
                     >
                       <Icon name="description" size={18} />
-                      تفاصيل العقد
+                      {isReturned ? 'تفاصيل العقد وتسوية الاسترجاع' : 'تفاصيل العقد'}
                     </Link>
                     {canOperate && canConvertCashToInstallment(user, invoice) && (
                       <button

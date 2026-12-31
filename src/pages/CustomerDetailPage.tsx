@@ -69,7 +69,7 @@ const sourceLabels: Record<string, string> = {
   down_payment: 'مقدم',
   pos_cash: 'دفعة تعاقد كاش',
   transportation_fee: 'رسوم تنقلات',
-  contract_disbursement: 'أمر دفع',
+  contract_disbursement: 'استرداد استرجاع',
 }
 
 const acquisitionLabels: Record<string, string> = {

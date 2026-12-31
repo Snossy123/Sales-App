@@ -649,6 +649,9 @@ export interface ContractReturnSettlement {
   device_debt_amount?: number | null
   disbursement_amount?: number | null
   disbursement_status?: string | null
+  disbursement_transaction_id?: number | null
+  disbursement_transaction_number?: string | null
+  disbursement_payment_method?: string | null
   debt_collection_amount?: number | null
   collection_status?: string | null
   debt_settlement_term?: string | null
@@ -1251,6 +1254,7 @@ export interface PaymentTransaction {
   status?: string
   payment_method?: string
   payment_source?: string
+  source_label?: string | null
   collection_channel?: string
   sender_transfer_number?: string | null
   beneficiary_name?: string | null

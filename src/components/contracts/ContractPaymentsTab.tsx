@@ -5,6 +5,7 @@ import type { InstallmentDiscount, PaymentTransaction, SalesInvoice } from '../.
 import { formatContractMoney, reconcileContractLedger } from '../../lib/customerContracts'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
 import { openPaymentReceiptPrint, openPaymentReceiptsPrint } from '../../lib/paymentReceipt'
+import { resolveReceiptOperationLabel } from '../../lib/paymentReceiptConsolidation'
 import { userCanPerform } from '../../lib/access'
 import { useAuthStore } from '../../stores/authStore'
 import { PaymentVerificationPanel } from './PaymentVerificationPanel'
@@ -151,6 +152,21 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
               ),
             },
             {
+              key: 'payment_source',
+              header: 'نوع العملية',
+              render: (row) => {
+                const isReturnRefund = row.payment_source === 'contract_disbursement'
+                const label = isReturnRefund
+                  ? 'استرداد استرجاع'
+                  : (row.source_label || resolveReceiptOperationLabel(row))
+                return (
+                  <span className={isReturnRefund ? 'font-semibold text-error' : ''}>
+                    {label}
+                  </span>
+                )
+              },
+            },
+            {
               key: 'payment_method',
               header: 'طريقة الدفع',
               render: (row) => formatPaymentMethod(row.payment_method),
@@ -170,7 +186,11 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
               header: 'ملاحظات / الحالة',
               render: (row) => [
                 row.status === 'void' || row.status === 'voided' ? 'ملغى / معكوس' : null,
-                row.refund_of_id ? 'استرداد' : null,
+                row.payment_source === 'contract_disbursement'
+                  ? (row.status === 'void' || row.status === 'voided' ? 'استرداد استرجاع ملغى' : 'تم الصرف — سارٍ')
+                  : row.refund_of_id
+                    ? 'استرداد'
+                    : null,
                 row.notes?.trim(),
                 row.refund_of_id && row.reference ? `مرجع الصرف ${row.reference}` : null,
               ].filter(Boolean).join(' · ') || '—',
@@ -178,37 +198,43 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
             {
               key: 'actions',
               header: 'إجراءات',
-              render: (row) => (
-                <div className="flex flex-wrap items-center gap-xs">
-                  {Number(row.amount ?? 0) !== 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => openPaymentReceiptPrint(row.id, { reprint: true })}
-                      className="text-xs font-medium text-primary hover:underline"
-                    >
-                      {row.status === 'void' || row.status === 'voided' || row.refund_of_id || row.status === 'refunded'
-                        ? 'طباعة مستند عكسي'
-                        : 'إعادة طباعة الإيصال'}
-                    </button>
-                  ) : null}
-                  {canRefund && row.status === 'active' && Number(row.amount ?? 0) > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRefundTarget({
-                          id: row.id,
-                          amount: row.amount ?? 0,
-                          refunded_amount: row.refunded_amount ?? 0,
-                          transaction_number: row.transaction_number,
-                        })
-                      }
-                      className="text-xs font-medium text-error hover:underline"
-                    >
-                      عكس التحصيل
-                    </button>
-                  ) : null}
-                </div>
-              ),
+              render: (row) => {
+                const isReturnRefund = row.payment_source === 'contract_disbursement'
+                const isReversal = row.status === 'void' || row.status === 'voided' || Boolean(row.refund_of_id) || row.status === 'refunded' || isReturnRefund
+                return (
+                  <div className="flex flex-wrap items-center gap-xs">
+                    {Number(row.amount ?? 0) !== 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => openPaymentReceiptPrint(row.id, { reprint: true })}
+                        className="text-xs font-medium text-primary hover:underline"
+                      >
+                        {isReturnRefund
+                          ? 'إعادة طباعة مستند الاسترداد'
+                          : isReversal
+                            ? 'طباعة مستند عكسي'
+                            : 'إعادة طباعة الإيصال'}
+                      </button>
+                    ) : null}
+                    {canRefund && row.status === 'active' && Number(row.amount ?? 0) > 0 && !isReturnRefund ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRefundTarget({
+                            id: row.id,
+                            amount: row.amount ?? 0,
+                            refunded_amount: row.refunded_amount ?? 0,
+                            transaction_number: row.transaction_number,
+                          })
+                        }
+                        className="text-xs font-medium text-error hover:underline"
+                      >
+                        عكس التحصيل
+                      </button>
+                    ) : null}
+                  </div>
+                )
+              },
             },
           ]}
         />

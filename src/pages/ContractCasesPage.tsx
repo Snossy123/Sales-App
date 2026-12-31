@@ -186,6 +186,11 @@ export function ContractCasesPage() {
       queryClient.invalidateQueries({ queryKey: ['sales-invoice'] }),
       queryClient.invalidateQueries({ queryKey: ['installments'] }),
       queryClient.invalidateQueries({ queryKey: ['support-tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['inventory'] }),
+      queryClient.invalidateQueries({ queryKey: ['product-units'] }),
+      queryClient.invalidateQueries({ queryKey: ['gps-stock'] }),
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['customers'] }),
     ])
   }
 
@@ -540,7 +545,8 @@ export function ContractCasesPage() {
                 const isPreliminaryOpen =
                   row.execution_stage === 'preliminary' &&
                   row.status !== 'cancelled' &&
-                  row.status !== 'completed'
+                  row.status !== 'completed' &&
+                  row.sales_invoice?.contract_status !== 'returned'
                 const customer = row.sales_invoice?.customer
                 const invoice = row.sales_invoice
                 const serial = row.sales_invoice_line?.serial_number || row.sales_invoice_line?.product_unit?.serial_number

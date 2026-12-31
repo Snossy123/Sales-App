@@ -1,5 +1,6 @@
 import type { ContractReturnSettlement } from '../../api/types'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
+import { openPaymentReceiptPrint } from '../../lib/paymentReceipt'
 import { localizeAuditNoteLine } from '../../lib/relativeTimeAr'
 
 function fmtMoney(value?: number | null): string {
@@ -15,8 +16,8 @@ function basisLabel(label?: string | null): string {
 }
 
 function disbursementStatusLabel(status?: string | null): string {
-  if (!status) return 'لا يوجد صرف'
-  if (status === 'active' || status === 'recorded') return 'تم تسجيل الصرف'
+  if (!status) return 'لا يوجد استرداد'
+  if (status === 'active' || status === 'recorded') return 'تم صرف استرداد الاسترجاع'
   if (status === 'void' || status === 'voided' || status === 'refunded') return 'ملغي / معكوس'
   return status
 }
@@ -156,20 +157,45 @@ export function ContractReturnSettlementSection({
               </td>
             </tr>
             <tr>
-              <td className="px-md py-2 font-medium text-on-surface">الصرف للعميل</td>
+              <td className="px-md py-2 font-medium text-on-surface">استرداد الاسترجاع للعميل</td>
               <td className={`px-md py-2 font-bold tabular-nums ${hasDisbursement ? 'text-emerald-800' : 'text-on-surface-variant'}`}>
                 {hasDisbursement ? fmtMoney(disb) : '0 ج.م'}
               </td>
               <td className="px-md py-2">
-                <span
-                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                    hasDisbursement
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
-                      : 'bg-surface-container text-on-surface-variant'
-                  }`}
-                >
-                  {hasDisbursement ? disbursementStatusLabel(settlement.disbursement_status) : 'لا يوجد صرف'}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      hasDisbursement
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+                        : 'bg-surface-container text-on-surface-variant'
+                    }`}
+                  >
+                    {hasDisbursement
+                      ? [
+                          disbursementStatusLabel(settlement.disbursement_status),
+                          settlement.disbursement_payment_method
+                            ? paymentMethodLabel(settlement.disbursement_payment_method)
+                            : null,
+                          settlement.disbursement_transaction_number ?? null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : 'لا يوجد استرداد'}
+                  </span>
+                  {hasDisbursement && settlement.disbursement_transaction_id ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openPaymentReceiptPrint(settlement.disbursement_transaction_id!, {
+                          reprint: true,
+                        })
+                      }
+                      className="rounded border border-primary/40 bg-primary/5 px-2 py-0.5 text-xs font-semibold text-primary hover:bg-primary/10"
+                    >
+                      إعادة طباعة مستند الاسترداد
+                    </button>
+                  ) : null}
+                </div>
               </td>
             </tr>
             <tr>

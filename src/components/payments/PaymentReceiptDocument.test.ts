@@ -314,4 +314,32 @@ describe('PaymentReceiptDocument', () => {
     expect(html).toContain('المتبقي على العقد :')
     expect(html).toContain('1,500 ج.م')
   })
+
+  it('renders return refund disbursement (PAY-000502) clearly as استرداد استرجاع with amount, method, and status', () => {
+    const html = renderReceipt({
+      id: 502,
+      transaction_number: 'PAY-000502',
+      amount: -600,
+      status: 'active',
+      paid_at: '2026-12-31T16:34:00Z',
+      payment_method: 'cash',
+      payment_source: 'contract_disbursement',
+      sales_invoice: {
+        id: 181,
+        invoice_number: 'INV-000181',
+        contract_kind: 'new_contract',
+        review_status: 'approved',
+      },
+      user: { id: 1, name: 'Admin' },
+    })
+
+    expect(html).toContain('مستند عكسي — استرداد استرجاع')
+    expect(html).toContain('استرداد استرجاع')
+    expect(html).toContain('مبلغ الاسترداد')
+    expect(html).toContain('-600 ج.م')
+    expect(html).toContain('نقدي')
+    expect(html).toContain('تم الصرف — سارٍ')
+    expect(html).not.toContain('مقدم جهاز GPS')
+    expect(html).not.toContain('المتبقي على العقد :')
+  })
 })

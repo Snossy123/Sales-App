@@ -741,4 +741,41 @@ describe('getInstallmentItems after return debt settlement', () => {
 
     expect(getInstallmentItems(contract).map((item) => item.id)).toEqual([92])
   })
+
+  it('does not count return refund disbursements (contract_disbursement) as unconfirmed down payment', () => {
+    const ledger = reconcileContractLedger(
+      invoice({
+        total: 3000,
+        paid_amount: 1000,
+        balance_due: 0,
+        contract_status: 'returned',
+        lines: [
+          {
+            id: 1,
+            unit_price: 3000,
+            line_total: 3000,
+            payment_term: 'installment',
+            installment_plan: {
+              id: 30,
+              down_payment: 1000,
+              installment_count: 2,
+              items: [
+                { id: 301, due_date: '2027-01-01', amount: 1000, paid_amount: 0, status: 'cancelled' },
+                { id: 302, due_date: '2027-02-01', amount: 1000, paid_amount: 0, status: 'cancelled' },
+              ],
+            },
+          },
+        ],
+        payment_transactions: [
+          { id: 1, amount: 1000, status: 'active', payment_source: 'down_payment', paid_at: '2026-12-19T10:00:00Z' },
+          { id: 2, amount: 50, status: 'active', payment_source: 'pos_cash', notes: 'رسوم التركيب', paid_at: '2026-12-19T10:00:00Z' },
+          { id: 502, amount: -600, status: 'active', payment_source: 'contract_disbursement', paid_at: '2026-12-31T16:34:00Z' },
+        ],
+      }),
+    )
+
+    expect(ledger.downPaymentConfirmed).toBe(1000)
+    expect(ledger.downPaymentUnverified).toBe(0)
+    expect(ledger.confirmedOutstanding).toBe(0)
+  })
 })

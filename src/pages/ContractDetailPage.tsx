@@ -39,6 +39,7 @@ import {
   collectionPaymentMethodLabel,
   contractSourceLabel,
   convertToInstallmentLabel,
+  fmtContractDateTime,
   fmtContractMoney,
   fmtInvoiceContractDateTime,
   resolveCollectionPaymentMethod,
@@ -183,6 +184,11 @@ export function ContractDetailPage() {
         queryClient.invalidateQueries({ queryKey: ['contract-cases'] }),
         queryClient.invalidateQueries({ queryKey: ['installments'] }),
         queryClient.invalidateQueries({ queryKey: ['support-tasks'] }),
+        queryClient.invalidateQueries({ queryKey: ['inventory'] }),
+        queryClient.invalidateQueries({ queryKey: ['product-units'] }),
+        queryClient.invalidateQueries({ queryKey: ['gps-stock'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['customers'] }),
       ])
     },
     onError: (err) => setRevertError(getErrorMessage(err)),
@@ -260,6 +266,13 @@ export function ContractDetailPage() {
     queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'contract-detail', id] })
     queryClient.invalidateQueries({ queryKey: ['sales-invoice', 'device-problems', id] })
     queryClient.invalidateQueries({ queryKey: ['contract-cases'] })
+    queryClient.invalidateQueries({ queryKey: ['installments'] })
+    queryClient.invalidateQueries({ queryKey: ['support-tasks'] })
+    queryClient.invalidateQueries({ queryKey: ['inventory'] })
+    queryClient.invalidateQueries({ queryKey: ['product-units'] })
+    queryClient.invalidateQueries({ queryKey: ['gps-stock'] })
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    queryClient.invalidateQueries({ queryKey: ['customers'] })
   }
 
   return (
@@ -535,7 +548,7 @@ export function ContractDetailPage() {
                 </div>
                 {invoice.return_settlement?.executed_at ? (
                   <span className="text-on-surface-variant">
-                    تاريخ الاسترجاع: <strong className="text-on-surface">{fmtInvoiceContractDateTime({ ...invoice, invoice_date: invoice.return_settlement.executed_at })}</strong>
+                    تاريخ الاسترجاع: <strong className="text-on-surface">{fmtContractDateTime(invoice.return_settlement.executed_at)}</strong>
                   </span>
                 ) : null}
               </div>

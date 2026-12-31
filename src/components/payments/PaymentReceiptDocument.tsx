@@ -108,7 +108,8 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
       ? payment.batch_total
       : Number(payment.amount ?? 0)
   const isVoided = payment.status === 'void' || payment.status === 'voided'
-  const isRefundDoc = payment.refund_of_id != null || rawTotalAmount < 0
+  const isReturnRefund = payment.payment_source === 'contract_disbursement'
+  const isRefundDoc = payment.refund_of_id != null || rawTotalAmount < 0 || isReturnRefund
   const isRefunded = payment.status === 'refunded'
   const isReversal = isVoided || isRefundDoc || isRefunded
   const totalAmount = Math.abs(rawTotalAmount)
@@ -170,29 +171,37 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
   const reviewStatusText = payment.sales_invoice?.review_status
     ? (reviewStatusLabels[payment.sales_invoice.review_status] ?? payment.sales_invoice.review_status)
     : null
-  const txnStatusText = payment.status
-    ? (transactionStatusLabels[payment.status] ?? payment.status)
-    : null
+  const txnStatusText = isReturnRefund
+    ? payment.status === 'void' || payment.status === 'voided'
+      ? 'ملغى / معكوس'
+      : 'تم الصرف — سارٍ'
+    : payment.status
+      ? (transactionStatusLabels[payment.status] ?? payment.status)
+      : null
   const ribbonTitle = isVoided
     ? 'مستند عكسي — إلغاء دفعة'
-    : isRefundDoc
-      ? 'مستند عكسي — استرداد'
-      : isRefunded
-        ? 'إيصال دفعة مستردة'
-        : batchLines
-          ? 'إيصال دفع مجمع'
-          : isInstallmentPayment
-            ? 'إيصال تحصيل'
-            : 'إيصال دفع'
+    : isReturnRefund
+      ? 'مستند عكسي — استرداد استرجاع'
+      : isRefundDoc
+        ? 'مستند عكسي — استرداد'
+        : isRefunded
+          ? 'إيصال دفعة مستردة'
+          : batchLines
+            ? 'إيصال دفع مجمع'
+            : isInstallmentPayment
+              ? 'إيصال تحصيل'
+              : 'إيصال دفع'
   const amountLabel = isVoided
     ? 'المبلغ الملغى / المعكوس'
-    : isRefundDoc
-      ? 'المبلغ المسترد'
-      : batchLines
-        ? 'الإجمالي المدفوع'
-        : displayAllocations.length > 1
-          ? 'إجمالي الدفعة المحصّلة'
-          : 'المبلغ المدفوع'
+    : isReturnRefund
+      ? 'مبلغ الاسترداد'
+      : isRefundDoc
+        ? 'المبلغ المسترد'
+        : batchLines
+          ? 'الإجمالي المدفوع'
+          : displayAllocations.length > 1
+            ? 'إجمالي الدفعة المحصّلة'
+            : 'المبلغ المدفوع'
 
   return (
     <article ref={ref} className={`payment-receipt${isReversal ? ' payment-receipt--reversal' : ''}`}>

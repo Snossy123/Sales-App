@@ -5,7 +5,7 @@ export const paymentSourceLabels: Record<string, string> = {
   pos_cash: 'دفعة تعاقد كاش',
   transportation_fee: 'رسوم تنقلات',
   distributor_balance: 'رصيد عمولة',
-  contract_disbursement: 'أمر دفع',
+  contract_disbursement: 'استرداد استرجاع',
   verification: 'تحقق من سجل قديم',
 }
 

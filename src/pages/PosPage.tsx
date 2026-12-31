@@ -963,12 +963,22 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
 
   const manualDeviceEntry = allowsManualDeviceEntry(contractKind)
   useEffect(() => {
-    if (!executionBranchChanged || manualDeviceEntry || !warehouseId || !unitsQuery.isSuccess || unitsQuery.isFetching) return
+    if (manualDeviceEntry || !warehouseId || !unitsQuery.isSuccess || unitsQuery.isFetching) return
     const units = [...unitsQuery.data].sort((a, b) => a.id - b.id)
     setDeviceLines((previous) => {
       const used = new Set<number>()
       let changed = false
       const next = previous.map((line) => {
+        const currentIsAvailable =
+          line.productUnitId != null &&
+          units.some((candidate) => candidate.id === line.productUnitId && !used.has(candidate.id))
+        if (!executionBranchChanged && currentIsAvailable) {
+          used.add(line.productUnitId!)
+          return line
+        }
+        if (!executionBranchChanged && line.productUnitId == null) {
+          return line
+        }
         const unit = units.find((candidate) => candidate.id === line.productUnitId && !used.has(candidate.id))
           ?? units.find((candidate) => !used.has(candidate.id))
         if (unit) used.add(unit.id)

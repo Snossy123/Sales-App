@@ -7,7 +7,7 @@ const paymentSourceLabels: Record<string, string> = {
   down_payment: 'مقدم',
   pos_cash: 'دفعة تعاقد',
   transportation_fee: 'رسوم تنقلات',
-  contract_disbursement: 'أمر دفع',
+  contract_disbursement: 'استرداد استرجاع',
   service: 'خدمة',
   subscription_renewal: 'تجديد اشتراك',
   ownership_transfer: 'نقل ملكية',
@@ -24,6 +24,9 @@ export function resolveReceiptOperationLabel(payment: PaymentTransactionReceipt)
 
   if (source === 'down_payment') {
     return isNewContract ? 'مقدم جهاز GPS' : 'مقدم'
+  }
+  if (source === 'contract_disbursement') {
+    return Number(payment.amount ?? 0) < 0 ? 'استرداد استرجاع' : 'أمر دفع'
   }
   if (source === 'transportation_fee') {
     return 'رسوم تنقلات'

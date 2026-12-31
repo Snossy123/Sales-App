@@ -360,7 +360,7 @@ export function ContractInstallmentsTab({ invoice }: ContractInstallmentsTabProp
                 {ledger.installmentDiscountTotal > 0.009
                   ? ` · خصومات غير نقدية (لا تدخل الخزنة): ${formatContractMoney(ledger.installmentDiscountTotal)}`
                   : ''}
-                {ledger.downPaymentUnverified > 0
+                {!isReturned && ledger.downPaymentUnverified > 0
                   ? ` · المقدمة غير مؤكدة بسند: ${formatContractMoney(ledger.downPaymentUnverified)}`
                   : ''}
               </p>

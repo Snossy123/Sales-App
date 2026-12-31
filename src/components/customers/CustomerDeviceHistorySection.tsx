@@ -74,10 +74,16 @@ export function CustomerDeviceHistorySection({
     return rawListed.filter((device) => {
       const serialKey = device.serial_number?.trim().toLowerCase()
       const unitKey = device.product_unit_id ? `unit:${device.product_unit_id}` : null
-      if ((unitKey && seen.has(unitKey)) || (serialKey && seen.has(`serial:${serialKey}`))) {
+      const lineKey = device.sales_invoice_line_id ? `line:${device.sales_invoice_line_id}` : null
+      if (
+        (unitKey && seen.has(unitKey)) ||
+        (lineKey && seen.has(lineKey)) ||
+        (serialKey && seen.has(`serial:${serialKey}`))
+      ) {
         return false
       }
       if (unitKey) seen.add(unitKey)
+      if (lineKey) seen.add(lineKey)
       if (serialKey) seen.add(`serial:${serialKey}`)
       return true
     })
@@ -233,7 +239,14 @@ export function CustomerDeviceHistorySection({
                     const badge = resolveDeviceBadge(device, invoice)
                     return <StatusBadge status={badge.status} label={badge.label} />
                   })()}
-                  {canManageCases && device.sales_invoice_id && (device.contract_status ?? invoice?.contract_status) !== 'cancelled' && (device.contract_status ?? invoice?.contract_status) !== 'returned' ? (
+                  {device.sales_invoice_id && (device.contract_status ?? invoice?.contract_status) === 'returned' ? (
+                    <Link
+                      to={`/contracts/${device.sales_invoice_id}`}
+                      className="rounded border border-outline-variant px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/5"
+                    >
+                      عرض تسوية الاسترجاع
+                    </Link>
+                  ) : canManageCases && device.sales_invoice_id && (device.contract_status ?? invoice?.contract_status) !== 'cancelled' && (device.contract_status ?? invoice?.contract_status) !== 'returned' ? (
                     <Link
                       to={`/contracts/${device.sales_invoice_id}?tab=problems`}
                       className="rounded border border-outline-variant px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/5"

@@ -317,7 +317,9 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
   let unallocated = 0
 
   for (const payment of confirmedPayments) {
+    if (payment.payment_source === 'contract_disbursement') continue
     const amount = Number(payment.amount ?? 0)
+    if (amount < 0 && !payment.refund_of_id) continue
     if (payment.refund_of_id && allocatedReceipts.has(payment.refund_of_id)) continue
     if (payment.active_installment_allocations?.length) {
       if (!payment.refund_of_id) {
