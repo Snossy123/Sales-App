@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../../api/client'
-import type { PaginatedResponse, ReferralLead, ReferralLeadStatus } from '../../../api/types'
+import type { ReferralLead, ReferralLeadStatus } from '../../../api/types'
 import { AsyncState } from '../../../components/AsyncState'
+import { useAuthStore } from '../../../stores/authStore'
 import { CrmLeadDrawer } from '../components/CrmLeadDrawer'
 import { CRM_PRIMARY_BTN, CRM_SECONDARY_BTN, CrmPageShell } from '../components/CrmPageShell'
 import { ReferralStatusModal } from '../components/ReferralStatusModal'
@@ -16,13 +17,26 @@ import {
   REFERRAL_STATUSES,
   REFERRAL_STATUSES_NEED_MODAL,
 } from '../lib/referralLeads'
-
-type AgentFilter = 'all' | number
+import {
+  buildPipelineVisibleAgents,
+  computePipelineMetrics,
+  filterPipelineLeads,
+  resolveActiveAgentFilter,
+  resolvePipelineAccess,
+  type PipelineAgentFilter,
+  type ReferralLeadsPipelineResponse,
+} from '../lib/referralPipeline'
 
 export function CrmReferralsPipelinePage() {
+  const user = useAuthStore((s) => s.user)
+  const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const dragId = useRef<number | null>(null)
-  const [agentFilter, setAgentFilter] = useState<AgentFilter>('all')
+  const [requestedFilter, setRequestedFilter] = useState<PipelineAgentFilter>(() => {
+    const raw = searchParams.get('employee_id')
+    const parsed = Number(raw)
+    return raw && Number.isInteger(parsed) && parsed > 0 ? parsed : 'all'
+  })
   const [drawerId, setDrawerId] = useState<number | null>(null)
   const [statusLead, setStatusLead] = useState<ReferralLead | null>(null)
   const [statusTarget, setStatusTarget] = useState<ReferralLeadStatus | null>(null)
@@ -31,20 +45,34 @@ export function CrmReferralsPipelinePage() {
   const query = useQuery({
     queryKey: ['referral-leads'],
     queryFn: async () => {
-      const { data } = await api.get<PaginatedResponse<ReferralLead>>('/crm/referral-leads', {
+      const { data } = await api.get<ReferralLeadsPipelineResponse>('/crm/referral-leads', {
         params: {
           per_page: 200,
           include: 'referredByCustomer,referredByReferralLead,creator,assignee',
         },
       })
-      return data.data
+      return data
     },
   })
 
+  const access = useMemo(
+    () => resolvePipelineAccess(user, query.data),
+    [user, query.data],
+  )
+
+  const activeFilter = useMemo(
+    () => resolveActiveAgentFilter(access, requestedFilter),
+    [access, requestedFilter],
+  )
+
+  const dueEmployeeParam = access.canViewAll && typeof activeFilter === 'number' ? activeFilter : undefined
+
   const dueQuery = useQuery({
-    queryKey: ['referral-leads-due'],
+    queryKey: ['referral-leads-due', dueEmployeeParam ?? 'self-or-all'],
     queryFn: async () => {
-      const { data } = await api.get<ReferralLead[]>('/crm/referral-leads/follow-ups/due')
+      const { data } = await api.get<ReferralLead[]>('/crm/referral-leads/follow-ups/due', {
+        params: dueEmployeeParam ? { employee_id: dueEmployeeParam } : undefined,
+      })
       return data
     },
   })
@@ -60,37 +88,43 @@ export function CrmReferralsPipelinePage() {
     },
   })
 
+  const rawLeads = useMemo(() => query.data?.data ?? [], [query.data])
+
   const leads = useMemo(() => {
-    const raw = query.data ?? []
-    return raw.map((lead) =>
+    return rawLeads.map((lead) =>
       optimistic[lead.id] ? { ...lead, status: optimistic[lead.id] } : lead,
     )
-  }, [query.data, optimistic])
+  }, [rawLeads, optimistic])
 
-  const agents = useMemo(() => {
-    const map = new Map<number, string>()
-    for (const lead of query.data ?? []) {
-      const id = lead.assigned_to ?? lead.assignee?.id ?? lead.created_by
-      const name = lead.assignee?.name ?? lead.creator?.name
-      if (id && name) map.set(id, name)
+  const agents = useMemo(
+    () => buildPipelineVisibleAgents(access, rawLeads),
+    [access, rawLeads],
+  )
+
+  const visible = useMemo(
+    () => filterPipelineLeads(leads, activeFilter, access),
+    [leads, activeFilter, access],
+  )
+
+  const metrics = useMemo(
+    () => computePipelineMetrics(visible, dueQuery.data ?? [], access, activeFilter),
+    [visible, dueQuery.data, access, activeFilter],
+  )
+
+  const selectAgentFilter = (next: PipelineAgentFilter) => {
+    if (!access.canViewAll) return
+    setRequestedFilter(next)
+    const nextParams = new URLSearchParams(searchParams)
+    if (next === 'all') {
+      nextParams.delete('employee_id')
+    } else {
+      nextParams.set('employee_id', String(next))
     }
-    return Array.from(map.entries()).map(([id, name]) => ({ id, name }))
-  }, [query.data])
-
-  const visible = useMemo(() => {
-    if (agentFilter === 'all') return leads
-    return leads.filter(
-      (l) => (l.assigned_to ?? l.assignee?.id ?? l.created_by) === agentFilter,
-    )
-  }, [leads, agentFilter])
+    setSearchParams(nextParams, { replace: true })
+  }
 
   const leadsByStatus = (status: ReferralLeadStatus) =>
     visible.filter((lead) => lead.status === status)
-
-  const total = visible.length
-  const installed = leadsByStatus('installed').length
-  const scheduled = leadsByStatus('installation_scheduled').length
-  const conv = total > 0 ? ((installed / total) * 100).toFixed(1) + '%' : '0%'
 
   const invalidate = () => {
     setOptimistic({})
@@ -107,7 +141,7 @@ export function CrmReferralsPipelinePage() {
     const id = dragId.current
     dragId.current = null
     if (id == null) return
-    const lead = (query.data ?? []).find((l) => l.id === id)
+    const lead = rawLeads.find((l) => l.id === id)
     if (!lead || lead.status === targetStatus) return
 
     setOptimistic((prev) => ({ ...prev, [id]: targetStatus }))
@@ -150,7 +184,11 @@ export function CrmReferralsPipelinePage() {
     <CrmPageShell
       kicker="المبيعات"
       title="خط الترشيحات"
-      subtitle="كل ترشيح من أول مكالمة حتى التركيب — اسحب البطاقات لتحديث الحالة فوراً."
+      subtitle={
+        access.canViewAll
+          ? 'كل ترشيح من أول مكالمة حتى التركيب — اسحب البطاقات لتحديث الحالة فوراً.'
+          : 'ترشيحاتك فقط من أول مكالمة حتى التركيب — اسحب البطاقات لتحديث الحالة فوراً.'
+      }
       actions={
         <>
           <Link to="/crm/referrals/list" className={CRM_SECONDARY_BTN}>
@@ -166,47 +204,57 @@ export function CrmReferralsPipelinePage() {
         <CrmKpiCard
           variant="primary"
           label="إجمالي الترشيحات"
-          value={total}
-          hint="هذا الشهر"
+          value={metrics.total}
+          hint={access.canViewAll ? 'هذا الشهر' : 'ترشيحاتك فقط'}
         />
         <CrmKpiCard
           variant="danger"
           label="متابعات مستحقة اليوم"
-          value={dueQuery.data?.length ?? 0}
+          value={metrics.dueToday}
           hint="تحتاج مكالمة قبل نهاية اليوم"
         />
         <CrmKpiCard
           variant="warning"
           label="مواعيد تركيب مجدولة"
-          value={scheduled}
+          value={metrics.scheduled}
           hint="أقرب مواعيد التركيب"
         />
         <CrmKpiCard
           variant="success"
           label="معدل التحويل"
-          value={conv}
-          hint={`${installed} تركيب مكتمل`}
+          value={metrics.conversionRate}
+          hint={`${metrics.installed} تركيب مكتمل`}
         />
       </div>
 
       <CrmToolbar
         hint="اسحب أي بطاقة بين الأعمدة لتغيير حالتها"
         end={
-          <>
-            <CrmChip
-              label="كل الموظفين"
-              active={agentFilter === 'all'}
-              onClick={() => setAgentFilter('all')}
-            />
-            {agents.slice(0, 6).map((agent) => (
+          access.canViewAll ? (
+            <>
               <CrmChip
-                key={agent.id}
-                label={agent.name}
-                active={agentFilter === agent.id}
-                onClick={() => setAgentFilter(agent.id)}
+                label="كل الموظفين"
+                active={activeFilter === 'all'}
+                onClick={() => selectAgentFilter('all')}
               />
-            ))}
-          </>
+              {agents.slice(0, 6).map((agent) => (
+                <CrmChip
+                  key={agent.id}
+                  label={agent.name}
+                  active={activeFilter === agent.id}
+                  onClick={() => selectAgentFilter(agent.id)}
+                />
+              ))}
+            </>
+          ) : (
+            <span
+              data-testid="pipeline-locked-employee"
+              aria-disabled="true"
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary"
+            >
+              <span>الموظف: {user?.name ?? 'ترشيحاتي فقط'}</span>
+            </span>
+          )
         }
       />
 
