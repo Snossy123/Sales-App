@@ -93,11 +93,18 @@ export function isLegacyDeviceRowFilled(device: LegacyDeviceDraft): boolean {
 
 export function validateLegacyDeviceDraft(device: LegacyDeviceDraft): LegacyDeviceFieldErrors {
   const errors: LegacyDeviceFieldErrors = {}
-  if (!device.serial_number.trim()) {
-    errors.serial_number = 'السريال السوفت مطلوب'
-  }
-  if (!device.physical_serial.trim()) {
-    errors.physical_serial = 'السريال الفعلي مطلوب'
+  const soft = device.serial_number.trim()
+  const physical = device.physical_serial.trim()
+  if (!soft && !physical) {
+    errors.serial_number = 'أدخل السريال السوفت أو السريال الفعلي على الأقل'
+    errors.physical_serial = 'أدخل السريال السوفت أو السريال الفعلي على الأقل'
+  } else {
+    if (soft && !/^[0-9]+$/.test(soft)) {
+      errors.serial_number = 'السريال أرقام فقط'
+    }
+    if (physical && !/^[0-9]+$/.test(physical)) {
+      errors.physical_serial = 'السريال أرقام فقط'
+    }
   }
   if (!device.sim_number.trim()) {
     errors.sim_number = 'رقم الشريحة مطلوب'
@@ -133,10 +140,14 @@ export function legacyDevicesAreComplete(devices: LegacyDeviceDraft[]): boolean 
 }
 
 export function toRegisterDevicePayload(device: LegacyDeviceDraft) {
+  const soft = device.serial_number.trim()
+  const physical = device.physical_serial.trim()
+  const finalSoft = soft || physical
+  const finalPhysical = physical || soft
   return {
     origin: device.origin,
-    serial_number: device.serial_number.trim(),
-    physical_serial: device.physical_serial.trim(),
+    serial_number: finalSoft,
+    physical_serial: finalPhysical,
     sim_number: device.sim_number.trim(),
     username: device.username.trim(),
     renewal_type: device.renewal_type,

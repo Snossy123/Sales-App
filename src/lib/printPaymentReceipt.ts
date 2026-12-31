@@ -154,13 +154,21 @@ export async function printPaymentReceiptElement(receiptEl: HTMLElement): Promis
   await printPaymentReceiptHtml(receiptHtml)
 }
 
-export async function printPaymentReceiptById(paymentId: number): Promise<void> {
+export async function printPaymentReceiptById(
+  paymentId: number,
+  options?: { reprint?: boolean },
+): Promise<void> {
   const { data } = await api.get<PaymentTransactionReceipt>(`/payment-transactions/${paymentId}`, {
     params: { for_print: 1 },
   })
   const { organization, general } = useOrgSettingsStore.getState()
   const html = renderToStaticMarkup(
-    createElement(PaymentReceiptDocument, { payment: data, organization, general }),
+    createElement(PaymentReceiptDocument, {
+      payment: data,
+      organization,
+      general,
+      reprint: Boolean(options?.reprint),
+    }),
   )
   await printPaymentReceiptHtml(html)
 }

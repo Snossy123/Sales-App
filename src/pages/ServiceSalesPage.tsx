@@ -15,6 +15,7 @@ import type {
   ServiceCheckoutPayload,
 } from '../api/types'
 import { type ApiPaginated, computeInstallmentCount, serviceContractPrintPath } from '../lib/sales'
+import { autoPrintInvoicePaymentReceipt } from '../lib/paymentReceipt'
 import { cashLineCheckoutFields } from '../lib/cashSchedule'
 import { resolveCustomerTransactionSource } from '../lib/posCustomerSource'
 import { Icon } from '../components/Icon'
@@ -467,6 +468,7 @@ export function ServiceSalesPage({
       setLastInstallmentSale(hasInstallment)
       setLastInvoice(invoice)
       setSuccessMsg(`تم تسجيل العملية — فاتورة ${invoice.invoice_number ?? `#${invoice.id}`}`)
+      void autoPrintInvoicePaymentReceipt(invoice)
       const hasUninstall =
         invoice.lines?.some((line) => line.service?.category === 'uninstall') ||
         lines.some(

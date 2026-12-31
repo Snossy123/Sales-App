@@ -15,6 +15,7 @@ export function PaymentReceiptPrintPage() {
   const { id } = useParams<{ id: string }>()
   const [searchParams] = useSearchParams()
   const autoPrint = searchParams.get('print') === '1'
+  const isReprint = searchParams.get('reprint') === '1'
   const hasAutoPrinted = useRef(false)
   const receiptRef = useRef<HTMLElement | null>(null)
 
@@ -76,6 +77,7 @@ export function PaymentReceiptPrintPage() {
           <PaymentReceiptDocument
             ref={receiptRef}
             payment={query.data}
+            reprint={isReprint}
           />
         )}
       </AsyncState>

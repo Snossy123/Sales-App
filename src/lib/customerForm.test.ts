@@ -56,8 +56,8 @@ describe('customerForm', () => {
     expect(formatPhoneDisplay('منزل', '  ')).toBe('—')
   })
 
-  it('detects missing core fields for incomplete referral customer', () => {
-    const incomplete = {
+  it('treats national_id and address as optional while validating national_id format when entered', () => {
+    const optionalMissing = {
       name: 'عميل ترشيح',
       phone: '01012345678',
       national_id: null,
@@ -65,14 +65,17 @@ describe('customerForm', () => {
       acquisition_source: 'customer_referral',
       referred_by_customer_id: 5,
     }
-    expect(isReferralCustomer(incomplete)).toBe(true)
-    expect(getMissingCustomerFields(incomplete).map((m) => m.field)).toEqual([
-      'national_id',
-      'address',
-    ])
+    expect(isReferralCustomer(optionalMissing)).toBe(true)
+    expect(getMissingCustomerFields(optionalMissing)).toEqual([])
+
+    const invalidNationalId = {
+      ...optionalMissing,
+      national_id: '12345',
+    }
+    expect(getMissingCustomerFields(invalidNationalId).map((m) => m.field)).toEqual(['national_id'])
 
     const complete = {
-      ...incomplete,
+      ...optionalMissing,
       national_id: '30001011234567',
       address: 'الجيزة',
     }

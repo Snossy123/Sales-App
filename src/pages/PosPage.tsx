@@ -1,4 +1,5 @@
 import { repriceDeviceLine } from '../lib/deviceLinePricing'
+import { autoPrintInvoicePaymentReceipt } from '../lib/paymentReceipt'
 import { CheckoutPaymentSection } from '../components/pos/CheckoutPaymentSection'
 import { useCheckoutPayment } from '../hooks/useCheckoutPayment'
 import { useCustomerReferralRewards } from '../hooks/useCustomerReferralRewards'
@@ -1651,6 +1652,7 @@ function PosPageForm({ resumedContract, onSessionChange, onResumeContract, onChe
       if (isEditMode) {
         navigate(`/contracts/${invoice.id}`)
       } else {
+        void autoPrintInvoicePaymentReceipt(invoice)
         setSearchParams({}, { replace: true })
         onCheckoutComplete(invoice)
       }

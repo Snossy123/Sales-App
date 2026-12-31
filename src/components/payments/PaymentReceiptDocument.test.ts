@@ -6,8 +6,8 @@ import { CUSTOMER_SUPPORT_PHONE } from '../../lib/companyContacts'
 import { PAYMENT_RECEIPT_PRINT_CSS } from '../../lib/paymentReceiptPrintStyles'
 import { PaymentReceiptDocument } from './PaymentReceiptDocument'
 
-function renderReceipt(payment: PaymentTransactionReceipt): string {
-  return renderToStaticMarkup(createElement(PaymentReceiptDocument, { payment }))
+function renderReceipt(payment: PaymentTransactionReceipt, reprint = false): string {
+  return renderToStaticMarkup(createElement(PaymentReceiptDocument, { payment, reprint }))
 }
 
 describe('PaymentReceiptDocument', () => {
@@ -20,78 +20,81 @@ describe('PaymentReceiptDocument', () => {
     expect(PAYMENT_RECEIPT_PRINT_CSS).not.toContain('80mm')
   })
 
-  it('removes invoice number, renders cash as نقدي, uses الموظف, and includes support number', () => {
+  it('includes contract type/number, device serial, remaining balance, approval status, employee, branch, and support number', () => {
     const html = renderReceipt({
       id: 101,
       transaction_number: 'PAY-000477',
       amount: 150,
+      status: 'active',
       paid_at: '2026-12-29T20:53:00Z',
       payment_method: 'cash',
       payment_source: 'down_payment',
+      device_serial: '20261231999001',
+      reference: 'REF-101',
       customer: { id: 1, name: 'محمود فرحان نادي', phone: '01101848108' },
-      sales_invoice: { id: 19, invoice_number: 'INV-000019', branch: { id: 1, name_ar: 'امبابة' } },
+      sales_invoice: {
+        id: 19,
+        invoice_number: 'INV-000019',
+        contract_kind: 'new_contract',
+        review_status: 'pending',
+        branch: { id: 1, name_ar: 'امبابة' },
+      },
       user: { id: 3, name: 'Hossam' },
       contract_balance_after: 1200,
     })
 
-    expect(html).not.toContain('INV-000019')
-    expect(html).not.toContain('الفاتورة')
+    expect(html).toContain('INV-000019')
+    expect(html).toContain('العقد / الفاتورة :')
+    expect(html).toContain('20261231999001')
+    expect(html).toContain('الجهاز / السريال :')
+    expect(html).toContain('REF-101')
     expect(html).toContain('نقدي')
     expect(html).not.toContain('>كاش<')
-    expect(html).not.toContain('تفاصيل الدفع :')
-    expect(html).not.toContain('من :')
-    expect(html).not.toContain('إلى :')
     expect(html).toContain('الموظف :')
-    expect(html).not.toContain('<dt>المحصّل')
-    expect(html).not.toContain('المتبقي على العقد :')
+    expect(html).toContain('الفرع :')
+    expect(html).toContain('امبابة')
+    expect(html).toContain('حالة الاعتماد :')
+    expect(html).toContain('قيد المراجعة')
+    expect(html).toContain('المتبقي على العقد :')
+    expect(html).toContain('1,200 ج.م')
     expect(html).toContain(CUSTOMER_SUPPORT_PHONE)
     expect(html).toContain('شكراً لاختياركم شركة العراقي <span class="pr-star" aria-hidden="true">★</span>')
     expect(html).toContain('class="pr-logo"')
     expect(html).toContain('/contract/logo.png')
-    expect(html).toContain('إيصال تحصيل')
+    expect(html).toContain('إيصال دفع')
     expect(html).toContain('pr-ribbon')
     expect(html).toContain('pr-amount-badge')
   })
 
-  it('displays installment number and total remaining installments (not single installment)', () => {
+  it('never labels wallet/pos_cash payments as cash', () => {
     const html = renderReceipt({
       id: 102,
       transaction_number: 'PAY-000478',
       amount: 150,
+      status: 'active',
       paid_at: '2026-12-29T20:53:00Z',
       payment_method: 'wallet',
-      payment_source: 'installment',
+      payment_source: 'pos_cash',
       sender_transfer_number: '01023489765',
       beneficiary_name: 'asmaa',
       collection_payment_account: { phone: '01099998888', beneficiary_name: 'asmaa' },
       customer: { id: 1, name: 'محمود فرحان نادي', phone: '01101848108' },
       sales_invoice: { id: 19, invoice_number: 'INV-000019', branch: { id: 1, name_ar: 'امبابة' } },
-      installment_item: { id: 5, sequence: 1, amount: 500, paid_amount: 150 },
-      installment_count: 6,
-      installment_remaining_after: 350,
-      installments_remaining_total: 2350,
       contract_balance_after: 2350,
       user: { id: 3, name: 'Hossam' },
     })
 
-    expect(html).toContain('<dt>رقم القسط :</dt>')
-    expect(html).toContain('<dd>1</dd>')
-    expect(html).not.toContain('#1 من 6')
-    expect(html).not.toContain('المتبقي من الأقساط :')
-    expect(html).not.toContain('المتبقي من القسط :')
-    expect(html).not.toContain('المتبقي على القسط :')
-    expect(html).not.toContain('المتبقي على العقد :')
     expect(html).toContain('محفظة')
-    expect(html).toContain('تفاصيل الدفع :')
-    expect(html).toContain('من :')
+    expect(html).toContain('دفعة تعاقد')
+    expect(html).not.toContain('دفعة تعاقد كاش')
+    expect(html).not.toContain('>نقدي<')
     expect(html).toContain('01023489765')
-    expect(html).toContain('إلى :')
     expect(html).toContain('01099998888')
     expect(html).toContain('asmaa')
-    expect(html).not.toContain('INV-000019')
+    expect(html).toContain('INV-000019')
   })
 
-  it('shows remaining installments count without any remaining amount rows', () => {
+  it('displays installment number, remaining installments count, and remaining balance', () => {
     const fallbackHtml = renderReceipt({
       id: 105,
       transaction_number: 'PAY-000481',
@@ -107,12 +110,56 @@ describe('PaymentReceiptDocument', () => {
 
     expect(fallbackHtml).toContain('<dt>رقم القسط :</dt>')
     expect(fallbackHtml).toContain('<dd>3</dd>')
-    expect(fallbackHtml).not.toContain('#3')
-    expect(fallbackHtml).not.toContain('المتبقي من الأقساط :')
-    expect(fallbackHtml).not.toContain('المتبقي من القسط :')
-    expect(fallbackHtml).not.toContain('المتبقي على العقد :')
     expect(fallbackHtml).toContain('الأقساط المتبقية :')
     expect(fallbackHtml).toContain('4 أقساط')
+    expect(fallbackHtml).toContain('المتبقي على العقد :')
+    expect(fallbackHtml).toContain('2,000 ج.م')
+  })
+
+  it('renders copy badge on reprint and clear reversal header for voided/refunded documents', () => {
+    const reprintHtml = renderReceipt(
+      {
+        id: 201,
+        transaction_number: 'PAY-201',
+        amount: 300,
+        status: 'active',
+        payment_method: 'instapay',
+        payment_source: 'down_payment',
+      },
+      true,
+    )
+    expect(reprintHtml).toContain('نسخة — إعادة طباعة')
+    expect(reprintHtml).toContain('إنستاباي')
+
+    const voidHtml = renderReceipt({
+      id: 202,
+      transaction_number: 'PAY-202',
+      amount: 300,
+      status: 'voided',
+      payment_method: 'cash',
+      payment_source: 'down_payment',
+      refund_reason: 'إدخال خاطئ',
+    })
+    expect(voidHtml).toContain('مستند عكسي — إلغاء دفعة')
+    expect(voidHtml).toContain('إدخال خاطئ')
+    expect(voidHtml).toContain('payment-receipt--reversal')
+    expect(voidHtml).not.toContain('المتبقي على العقد :')
+
+    const refundHtml = renderReceipt({
+      id: 203,
+      transaction_number: 'REF-203',
+      amount: -300,
+      status: 'active',
+      refund_of_id: 201,
+      refund_of: { id: 201, transaction_number: 'PAY-201' },
+      refund_reason: 'استرداد عميل',
+      payment_method: 'bank_transfer',
+      payment_source: 'refund',
+    })
+    expect(refundHtml).toContain('مستند عكسي — استرداد')
+    expect(refundHtml).toContain('PAY-201')
+    expect(refundHtml).toContain('-300 ج.م')
+    expect(refundHtml).toContain('تحويل بنكي')
   })
 
   it('displays bank name and account number for non-cash bank transfer payments', () => {
@@ -192,6 +239,7 @@ describe('PaymentReceiptDocument', () => {
     expect(html).toContain('200 ج.م')
     expect(html).toContain('إجمالي الدفعة المحصّلة')
     expect(html).toContain('500 ج.م')
-    expect(html).not.toContain('المتبقي على العقد :')
+    expect(html).toContain('المتبقي على العقد :')
+    expect(html).toContain('1,500 ج.م')
   })
 })

@@ -54,8 +54,7 @@ export function CustomerLegacyDevicesFields({
         <div>
           <h3 className="text-sm font-bold text-on-surface">عميل قديم (أجهزة قبل السيستم)</h3>
           <p className="mt-0.5 text-xs text-on-surface-variant">
-            سجّل السريال السوفت والسريال الفعلي والشريحة واسم المستخدم ونوع الاشتراك والأقساط المتبقية لكل جهاز حتى
-            التجديد والتحصيل ونقل الملكية يشتغلوا بدون تسجيل الجهاز من مخزون الشركة.
+            سجّل السريال السوفت أو السريال الفعلي (يكفي إدخال أحدهما في البداية وسيُملأ الآخر بنفس القيمة تلقائيًا ويمكن تعديل السوفت لاحقًا)، مع الشريحة واسم المستخدم ونوع الاشتراك والأقساط المتبقية لكل جهاز.
           </p>
         </div>
         {showToggle && (
@@ -119,33 +118,45 @@ export function CustomerLegacyDevicesFields({
 
                 <div className="grid grid-cols-1 gap-sm sm:grid-cols-2 xl:grid-cols-4">
                   <label className="block text-sm">
-                    <span className="mb-xs block text-on-surface-variant">السريال السوفت *</span>
+                    <span className="mb-xs block text-on-surface-variant">السريال السوفت (أرقام فقط)</span>
                     <TextInput
                       mode="phone"
                       value={device.serial_number}
                       onChange={(e) =>
                         patchDevice(device.key, { serial_number: normalizeScannedDigits(e.target.value) })
                       }
+                      placeholder={device.physical_serial.trim() || undefined}
                       dir="ltr"
                       className={`${inputClass}${errors.serial_number ? ' border-error' : ''}`}
                     />
                     {errors.serial_number && (
                       <p className="mt-xs text-xs text-error">{errors.serial_number}</p>
                     )}
+                    {!device.serial_number.trim() && device.physical_serial.trim() && (
+                      <p className="mt-xs text-[11px] text-on-surface-variant">
+                        سيُحفظ تلقائيًا بنفس السريال الفعلي: <span dir="ltr">{device.physical_serial.trim()}</span>
+                      </p>
+                    )}
                   </label>
                   <label className="block text-sm">
-                    <span className="mb-xs block text-on-surface-variant">السريال الفعلي *</span>
+                    <span className="mb-xs block text-on-surface-variant">السريال الفعلي (أرقام فقط)</span>
                     <TextInput
                       mode="phone"
                       value={device.physical_serial}
                       onChange={(e) =>
                         patchDevice(device.key, { physical_serial: normalizeScannedDigits(e.target.value) })
                       }
+                      placeholder={device.serial_number.trim() || undefined}
                       dir="ltr"
                       className={`${inputClass}${errors.physical_serial ? ' border-error' : ''}`}
                     />
                     {errors.physical_serial && (
                       <p className="mt-xs text-xs text-error">{errors.physical_serial}</p>
+                    )}
+                    {!device.physical_serial.trim() && device.serial_number.trim() && (
+                      <p className="mt-xs text-[11px] text-on-surface-variant">
+                        سيُحفظ تلقائيًا بنفس السريال السوفت: <span dir="ltr">{device.serial_number.trim()}</span>
+                      </p>
                     )}
                   </label>
                   <label className="block text-sm">

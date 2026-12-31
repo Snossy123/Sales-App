@@ -1260,12 +1260,27 @@ export interface PaymentTransaction {
   sales_invoice?: {
     id?: number
     invoice_number?: string
+    contract_kind?: string | null
+    payment_term?: string | null
+    review_status?: string | null
+    contract_status?: string | null
     total?: string | number
     paid_amount?: string | number
     installment_discount_total?: string | number
     balance_due?: string | number
     branch?: { id?: number; name?: string; name_ar?: string | null }
   }
+  device_serial?: string | null
+  refund_reason?: string | null
+  refunded_at?: string | null
+  refund_of?: {
+    id?: number
+    transaction_number?: string
+    amount?: string | number
+    payment_method?: string
+    paid_at?: string | null
+  } | null
+  refunded_by_user?: { id?: number; name?: string } | null
   installment_item?: {
     id?: number
     sequence?: number

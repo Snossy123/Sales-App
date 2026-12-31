@@ -1,6 +1,7 @@
 import { forwardRef } from 'react'
 import type { GeneralSettings, OrganizationProfile, PaymentTransactionReceipt } from '../../api/types'
 import { CUSTOMER_SUPPORT_PHONE } from '../../lib/companyContacts'
+import { contractKindLabel } from '../../lib/contractKinds'
 import { extractTransferDetail, paymentMethodLabels } from '../../lib/paymentSources'
 import { resolvePublicStorageUrl } from '../../lib/storageUrl'
 import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
@@ -9,15 +10,37 @@ const paymentSourceLabels: Record<string, string> = {
   installment: 'قسط',
   external: 'تحصيل خارجي',
   down_payment: 'مقدم',
-  pos_cash: 'دفعة تعاقد كاش',
+  pos_cash: 'دفعة تعاقد',
   transportation_fee: 'رسوم تنقلات',
   contract_disbursement: 'أمر دفع',
+  service: 'خدمة',
+  subscription_renewal: 'تجديد اشتراك',
+  ownership_transfer: 'نقل ملكية',
+  contract_return_debt: 'مديونية استرجاع',
+  distributor_balance: 'رصيد موزع',
+  verification: 'تحقق من سجل قديم',
+  refund: 'استرداد',
+}
+
+const reviewStatusLabels: Record<string, string> = {
+  pending: 'قيد المراجعة',
+  approved: 'معتمد',
+  rejected: 'مرفوض',
+  cancelled: 'ملغى',
+}
+
+const transactionStatusLabels: Record<string, string> = {
+  active: 'سارٍ',
+  void: 'ملغى / معكوس',
+  voided: 'ملغى / معكوس',
+  refunded: 'مُسترد',
 }
 
 interface Props {
   payment: PaymentTransactionReceipt
   organization?: OrganizationProfile | null
   general?: GeneralSettings | null
+  reprint?: boolean
 }
 
 function formatPaidAt(value?: string | null): string {
@@ -74,7 +97,7 @@ function CornerNotch({ className }: { className: string }) {
 }
 
 export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function PaymentReceiptDocument(
-  { payment, organization: organizationProp, general: generalProp },
+  { payment, organization: organizationProp, general: generalProp, reprint = false },
   ref,
 ) {
   const storeOrganization = useOrgSettingsStore((s) => s.organization)
@@ -92,10 +115,15 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
     ? [transferDetail.beneficiary_name, transferDetail.bank_name].filter(Boolean).join(' — ')
     : ''
   const installmentNumber = payment.installment_item?.sequence ?? payment.installment_item?.installment_number
-  const totalAmount =
+  const rawTotalAmount =
     typeof payment.batch_total === 'number' && payment.batch_total > 0
       ? payment.batch_total
       : Number(payment.amount ?? 0)
+  const isVoided = payment.status === 'void' || payment.status === 'voided'
+  const isRefundDoc = payment.refund_of_id != null || rawTotalAmount < 0
+  const isRefunded = payment.status === 'refunded'
+  const isReversal = isVoided || isRefundDoc || isRefunded
+  const totalAmount = Math.abs(rawTotalAmount)
   const displayAllocations =
     payment.batch_allocations && payment.batch_allocations.length > 0
       ? payment.batch_allocations
@@ -129,9 +157,51 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
     payment.batch_transaction_numbers && payment.batch_transaction_numbers.length > 1
       ? payment.batch_transaction_numbers.join('، ')
       : payment.transaction_number
+  const invoiceNumber = payment.sales_invoice?.invoice_number ?? null
+  const contractTypeText = payment.sales_invoice?.contract_kind
+    ? contractKindLabel(payment.sales_invoice.contract_kind)
+    : null
+  const contractLineText = [contractTypeText, invoiceNumber ? `#${invoiceNumber}` : null]
+    .filter(Boolean)
+    .join(' — ')
+  const deviceSerial = payment.device_serial?.trim() || null
+  const paymentMethodLabel =
+    paymentMethodLabels[payment.payment_method ?? ''] ?? payment.payment_method ?? '—'
+  const referenceText =
+    payment.reference?.trim() ||
+    transferDetail?.sender_transfer_number?.trim() ||
+    null
+  const remainingBalance =
+    typeof payment.contract_balance_after === 'number'
+      ? Math.max(0, payment.contract_balance_after)
+      : payment.sales_invoice?.balance_due != null
+        ? Math.max(0, Number(payment.sales_invoice.balance_due))
+        : null
+  const reviewStatusText = payment.sales_invoice?.review_status
+    ? (reviewStatusLabels[payment.sales_invoice.review_status] ?? payment.sales_invoice.review_status)
+    : null
+  const txnStatusText = payment.status
+    ? (transactionStatusLabels[payment.status] ?? payment.status)
+    : null
+  const ribbonTitle = isVoided
+    ? 'مستند عكسي — إلغاء دفعة'
+    : isRefundDoc
+      ? 'مستند عكسي — استرداد'
+      : isRefunded
+        ? 'إيصال دفعة مستردة'
+        : isInstallmentPayment
+          ? 'إيصال تحصيل'
+          : 'إيصال دفع'
+  const amountLabel = isVoided
+    ? 'المبلغ الملغى / المعكوس'
+    : isRefundDoc
+      ? 'المبلغ المسترد'
+      : displayAllocations.length > 1
+        ? 'إجمالي الدفعة المحصّلة'
+        : 'المبلغ المدفوع'
 
   return (
-    <article ref={ref} className="payment-receipt">
+    <article ref={ref} className={`payment-receipt${isReversal ? ' payment-receipt--reversal' : ''}`}>
       <div className="pr-frame">
         <CornerNotch className="pr-corner-tr" />
         <CornerNotch className="pr-corner-tl" />
@@ -151,19 +221,20 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
 
           <div className="pr-ribbon-wrap">
             <div className="pr-ribbon-group">
-              <span className="pr-ribbon-tail pr-ribbon-tail-right" aria-hidden="true" />
-              <h1 className="pr-ribbon">إيصال تحصيل</h1>
-              <span className="pr-ribbon-tail pr-ribbon-tail-left" aria-hidden="true" />
+              <span className={`pr-ribbon-tail pr-ribbon-tail-right${isReversal ? ' pr-ribbon-tail--reversal' : ''}`} aria-hidden="true" />
+              <h1 className={`pr-ribbon${isReversal ? ' pr-ribbon--reversal' : ''}`}>{ribbonTitle}</h1>
+              <span className={`pr-ribbon-tail pr-ribbon-tail-left${isReversal ? ' pr-ribbon-tail--reversal' : ''}`} aria-hidden="true" />
             </div>
+            {reprint ? <div className="pr-copy-badge">نسخة — إعادة طباعة</div> : null}
           </div>
 
           <dl className="pr-meta">
             <div className="pr-row">
-              <dt>رقم العملية :</dt>
+              <dt>رقم الإيصال / العملية :</dt>
               <dd dir="ltr">{txnNumbers}</dd>
             </div>
             <div className="pr-row">
-              <dt>التاريخ :</dt>
+              <dt>التاريخ والوقت :</dt>
               <dd>{formatPaidAt(payment.paid_at)}</dd>
             </div>
             <div className="pr-row">
@@ -174,6 +245,18 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
               <div className="pr-row">
                 <dt>الهاتف :</dt>
                 <dd dir="ltr">{payment.customer.phone}</dd>
+              </div>
+            ) : null}
+            {contractLineText ? (
+              <div className="pr-row">
+                <dt>العقد / الفاتورة :</dt>
+                <dd>{contractLineText}</dd>
+              </div>
+            ) : null}
+            {deviceSerial ? (
+              <div className="pr-row">
+                <dt>الجهاز / السريال :</dt>
+                <dd dir="ltr">{deviceSerial}</dd>
               </div>
             ) : null}
             <div className="pr-row">
@@ -208,8 +291,14 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
             ) : null}
             <div className="pr-row">
               <dt>طريقة الدفع :</dt>
-              <dd>{paymentMethodLabels[payment.payment_method ?? ''] ?? payment.payment_method ?? '—'}</dd>
+              <dd>{paymentMethodLabel}</dd>
             </div>
+            {referenceText ? (
+              <div className="pr-row">
+                <dt>المرجع :</dt>
+                <dd dir="ltr">{referenceText}</dd>
+              </div>
+            ) : null}
             {transferDetail ? (
               <div className="pr-transfer-block">
                 <div className="pr-transfer-heading">تفاصيل الدفع :</div>
@@ -234,6 +323,30 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
                 ) : null}
               </div>
             ) : null}
+            {payment.refund_of?.transaction_number ? (
+              <div className="pr-row">
+                <dt>العملية الأصلية :</dt>
+                <dd dir="ltr">{payment.refund_of.transaction_number}</dd>
+              </div>
+            ) : null}
+            {payment.refund_reason ? (
+              <div className="pr-row">
+                <dt>سبب الإلغاء / الاسترداد :</dt>
+                <dd>{payment.refund_reason}</dd>
+              </div>
+            ) : null}
+            {reviewStatusText ? (
+              <div className="pr-row">
+                <dt>حالة الاعتماد :</dt>
+                <dd>{reviewStatusText}</dd>
+              </div>
+            ) : null}
+            {txnStatusText ? (
+              <div className="pr-row">
+                <dt>حالة الإيصال :</dt>
+                <dd>{txnStatusText}</dd>
+              </div>
+            ) : null}
             {payment.user?.name ? (
               <div className="pr-row">
                 <dt>الموظف :</dt>
@@ -248,20 +361,31 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
             ) : null}
           </dl>
 
-          <div className="pr-amount-badge">
-            <div className="pr-amount-badge-inner">
-              <p className="pr-amount-label">
-                {displayAllocations.length > 1 ? 'إجمالي الدفعة المحصّلة' : 'المبلغ المحصّل'}
-              </p>
-              <p className="pr-amount-value">{formatMoney(totalAmount)}</p>
+          <div className={`pr-amount-badge${isReversal ? ' pr-amount-badge--reversal' : ''}`}>
+            <div className={`pr-amount-badge-inner${isReversal ? ' pr-amount-badge-inner--reversal' : ''}`}>
+              <p className="pr-amount-label">{amountLabel}</p>
+              <p className="pr-amount-value">{isRefundDoc ? `-${formatMoney(totalAmount)}` : formatMoney(totalAmount)}</p>
             </div>
           </div>
+
+          {remainingBalance != null && !isReversal ? (
+            <div className="pr-remaining-box">
+              <div className="pr-remaining-row">
+                <span>المتبقي على العقد :</span>
+                <strong>{formatMoney(remainingBalance)}</strong>
+              </div>
+            </div>
+          ) : null}
 
           <footer className="pr-footer">
             <p className="pr-footer-highlight">
               شكراً لاختياركم شركة العراقي <span className="pr-star" aria-hidden="true">★</span>
             </p>
-            <p className="pr-footer-note">هذا الإيصال دليل على استلام المبلغ المذكور</p>
+            <p className="pr-footer-note">
+              {isReversal
+                ? 'هذا المستند العكسي دليل على إلغاء أو استرداد العملية المذكورة'
+                : 'هذا الإيصال دليل على استلام المبلغ المذكور'}
+            </p>
             <div className="pr-support-line">
               <span>خدمة العملاء :</span>
               <span dir="ltr" className="pr-support-num">

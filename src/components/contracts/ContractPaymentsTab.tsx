@@ -161,13 +161,15 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
               header: 'إجراءات',
               render: (row) => (
                 <div className="flex flex-wrap items-center gap-xs">
-                  {row.status === 'active' && Number(row.amount ?? 0) !== 0 ? (
+                  {Number(row.amount ?? 0) !== 0 ? (
                     <button
                       type="button"
-                      onClick={() => openPaymentReceiptPrint(row.id)}
+                      onClick={() => openPaymentReceiptPrint(row.id, { reprint: true })}
                       className="text-xs font-medium text-primary hover:underline"
                     >
-                      طباعة الإيصال
+                      {row.status === 'void' || row.status === 'voided' || row.refund_of_id || row.status === 'refunded'
+                        ? 'طباعة مستند عكسي'
+                        : 'إعادة طباعة الإيصال'}
                     </button>
                   ) : null}
                   {canRefund && row.status === 'active' && Number(row.amount ?? 0) > 0 ? (

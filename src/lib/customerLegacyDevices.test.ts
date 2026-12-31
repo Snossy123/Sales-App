@@ -8,15 +8,50 @@ import {
 } from './customerLegacyDevices'
 
 describe('customerLegacyDevices', () => {
-  it('requires soft serial, physical serial, sim, and complete GPS username', () => {
+  it('requires at least one serial (soft or physical), sim, and complete GPS username', () => {
     const draft = emptyLegacyDeviceDraft()
     expect(validateLegacyDeviceDraft(draft)).toEqual({
-      serial_number: 'السريال السوفت مطلوب',
-      physical_serial: 'السريال الفعلي مطلوب',
+      serial_number: 'أدخل السريال السوفت أو السريال الفعلي على الأقل',
+      physical_serial: 'أدخل السريال السوفت أو السريال الفعلي على الأقل',
       sim_number: 'رقم الشريحة مطلوب',
       username: 'اسم المستخدم مطلوب',
     })
 
+    // Only soft serial entered -> valid
+    expect(
+      validateLegacyDeviceDraft({
+        ...draft,
+        serial_number: '1000001',
+        physical_serial: '',
+        sim_number: '01011110000',
+        username: 'Eleraqy123',
+      }),
+    ).toEqual({})
+
+    // Only physical serial entered -> valid
+    expect(
+      validateLegacyDeviceDraft({
+        ...draft,
+        serial_number: '',
+        physical_serial: '2000001',
+        sim_number: '01011110000',
+        username: 'Eleraqy123',
+      }),
+    ).toEqual({})
+
+    // Non-digits rejected
+    expect(
+      validateLegacyDeviceDraft({
+        ...draft,
+        serial_number: 'ABC123',
+        sim_number: '01011110000',
+        username: 'Eleraqy123',
+      }),
+    ).toEqual({
+      serial_number: 'السريال أرقام فقط',
+    })
+
+    // Both entered (same or different) -> valid
     expect(
       validateLegacyDeviceDraft({
         ...draft,
@@ -26,6 +61,28 @@ describe('customerLegacyDevices', () => {
         username: 'Eleraqy123',
       }),
     ).toEqual({})
+  })
+
+  it('auto-fills the empty serial field in the register payload when only one is entered', () => {
+    const onlyPhysical = toRegisterDevicePayload({
+      ...emptyLegacyDeviceDraft(),
+      serial_number: '',
+      physical_serial: '2000009',
+      sim_number: '01011110009',
+      username: 'Eleraqy129',
+    })
+    expect(onlyPhysical.serial_number).toBe('2000009')
+    expect(onlyPhysical.physical_serial).toBe('2000009')
+
+    const onlySoft = toRegisterDevicePayload({
+      ...emptyLegacyDeviceDraft(),
+      serial_number: '1000009',
+      physical_serial: '',
+      sim_number: '01011110009',
+      username: 'Eleraqy129',
+    })
+    expect(onlySoft.serial_number).toBe('1000009')
+    expect(onlySoft.physical_serial).toBe('1000009')
   })
 
   it('requires remaining installment count and amount together', () => {

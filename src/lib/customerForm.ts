@@ -198,11 +198,8 @@ export function getMissingCustomerFields(customer?: {
     missing.push({ field: 'phone', label: 'رقم الهاتف (11 رقم مصري)' })
   }
   const nationalId = String(customer.national_id ?? '').trim()
-  if (!nationalId || !NATIONAL_ID_RE.test(nationalId)) {
-    missing.push({ field: 'national_id', label: 'الرقم القومي (14 رقم)' })
-  }
-  if (!String(customer.address ?? '').trim()) {
-    missing.push({ field: 'address', label: 'العنوان' })
+  if (nationalId && !NATIONAL_ID_RE.test(nationalId)) {
+    missing.push({ field: 'national_id', label: 'الرقم القومي (14 رقم إن أُدخل)' })
   }
   return missing
 }

@@ -21,6 +21,7 @@ export interface PaymentTransactionRow {
   id: number
   transaction_number: string
   amount: string | number
+  refund_of_id?: number | null
   refunded_amount?: string | number
   status: string
   payment_source?: string
@@ -423,13 +424,15 @@ export function PaymentsPage() {
                 header: '',
                 render: (r) => (
                   <div className="flex flex-wrap gap-2">
-                    {r.status === 'active' && Number(r.amount) !== 0 ? (
+                    {Number(r.amount) !== 0 ? (
                       <button
                         type="button"
-                        onClick={() => openPaymentReceiptPrint(r.id)}
+                        onClick={() => openPaymentReceiptPrint(r.id, { reprint: true })}
                         className="text-sm text-primary hover:underline"
                       >
-                        طباعة
+                        {r.status === 'void' || r.status === 'voided' || r.refund_of_id || r.status === 'refunded'
+                          ? 'مستند عكسي'
+                          : 'إعادة طباعة'}
                       </button>
                     ) : null}
                     {canRefund && r.status === 'active' && Number(r.amount) > 0 ? (

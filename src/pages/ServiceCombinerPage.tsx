@@ -1,4 +1,5 @@
 import { CheckoutPaymentSection } from '../components/pos/CheckoutPaymentSection'
+import { autoPrintInvoicePaymentReceipt } from '../lib/paymentReceipt'
 import { useCheckoutPayment } from '../hooks/useCheckoutPayment'
 import { Application, Calendar, Exchange, Fingerprint, SettingTwo, Tool, Toolkit, PeoplePlus } from '@icon-park/react'
 import { useMemo, useState, useEffect, useRef, type FormEvent } from 'react'
@@ -1292,6 +1293,7 @@ export function ServiceCombinerPage({ editInvoiceId }: { editInvoiceId?: number 
       setLastInvoice(invoice)
       setSuccessMsg(successMessage)
       setLastInstallmentSale(hasInstallment)
+      void autoPrintInvoicePaymentReceipt(invoice)
       if (hasUninstall) {
         setUninstallInvoice(invoice)
       }

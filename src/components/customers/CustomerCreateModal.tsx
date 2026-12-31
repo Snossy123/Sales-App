@@ -296,8 +296,8 @@ function CustomerCreateForm({
             </label>
             <label className="col-span-12 block text-sm sm:col-span-4">
               <span className="mb-xs block text-on-surface-variant">
-                الرقم القومي (14 رقم — مطلوب للتعاقد)
-                {(isEdit || submitAttempted) && missingSet.has('national_id') && <span className="ms-1 text-xs font-bold text-amber-800">ناقص</span>}
+                الرقم القومي (اختياري — 14 رقمًا إن أُدخل)
+                {(isEdit || submitAttempted) && missingSet.has('national_id') && <span className="ms-1 text-xs font-bold text-amber-800">غير صالح</span>}
               </span>
               <TextInput
                 mode="phone"
@@ -309,8 +309,7 @@ function CustomerCreateForm({
             </label>
             <label className="col-span-12 block text-sm sm:col-span-4">
               <span className="mb-xs block text-on-surface-variant">
-                العنوان (مطلوب للتعاقد)
-                {(isEdit || submitAttempted) && missingSet.has('address') && <span className="ms-1 text-xs font-bold text-amber-800">ناقص</span>}
+                العنوان (اختياري)
               </span>
               <TextInput
                 mode="arabic"
