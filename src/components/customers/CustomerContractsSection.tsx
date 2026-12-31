@@ -30,6 +30,7 @@ import {
   invoiceStatusLabel,
   normalizeInstallmentStatus,
   paymentStatusLabel,
+  reconcileContractLedger,
   type ContractStatusFilter,
 } from '../../lib/customerContracts'
 import { formatInvoiceDate } from '../../lib/sales'
@@ -97,6 +98,7 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
         <div className="space-y-sm">
           {filteredInvoices.map((invoice) => {
             const summary = buildContractSummary(invoice)
+            const ledger = reconcileContractLedger(invoice)
             const installmentItems = getInstallmentItems(invoice)
             const summaryLine = buildContractSummaryLine(invoice)
             const saleBranch = invoice.branch?.name_ar || invoice.branch?.name
@@ -105,6 +107,8 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
 
             const isReturned = invoice.contract_status === 'returned'
             const isCancelled = invoice.contract_status === 'cancelled'
+            const displayedRemaining =
+              isReturned || isCancelled ? ledger.confirmedOutstanding : summary.remaining
             return (
               <CollapsibleSection
                 key={invoice.id}
@@ -180,7 +184,7 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                       </div>
                       <div>
                         <dt className="inline text-on-surface-variant">المتبقي: </dt>
-                        <dd className="inline tabular-nums font-semibold text-primary">{formatContractMoney(summary.remaining)}</dd>
+                        <dd className="inline tabular-nums font-semibold text-primary">{formatContractMoney(displayedRemaining)}</dd>
                       </div>
                     </dl>
                   </div>
@@ -359,15 +363,20 @@ export function CustomerContractsSection({ invoices }: CustomerContractsSectionP
                               const transferred =
                                 item.is_ownership_transferred ||
                                 Boolean(item.ownership_transferred_at)
+                              const suspended =
+                                item.status !== 'cancelled' &&
+                                (item.is_suspended || Boolean(item.suspended_at))
                               return (
                                 <StatusBadge
                                   status={
-                                    transferred
-                                      ? 'blocked'
-                                      : normalizeInstallmentStatus(
-                                          String(row.status),
-                                          item.due_date,
-                                        )
+                                    item.status === 'cancelled'
+                                      ? 'cancelled'
+                                      : transferred || suspended
+                                        ? 'blocked'
+                                        : normalizeInstallmentStatus(
+                                            String(row.status),
+                                            item.due_date,
+                                          )
                                   }
                                   label={installmentStatusLabel(
                                     String(row.status),

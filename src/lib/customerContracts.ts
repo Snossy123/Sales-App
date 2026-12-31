@@ -216,6 +216,9 @@ function plannedItemsFromPlan(
   const baseAmount = fixed ?? Math.floor((financed / count) * 100) / 100
   let remainingCents = Math.round(financed * 100)
 
+  const isClosedContract =
+    invoice.contract_status === 'returned' || invoice.contract_status === 'cancelled'
+
   return Array.from({ length: count }, (_, index) => {
     const amountCents = index === count - 1
       ? remainingCents
@@ -231,7 +234,31 @@ function plannedItemsFromPlan(
       due_date: installmentDueDate(firstDue, index, plan.interval_type, plan.interval_days),
       amount: amountCents / 100,
       paid_amount: 0,
-      status: 'pending',
+      status: isClosedContract ? 'cancelled' : 'pending',
+    }
+  })
+}
+
+function normalizeClosedContractItems(
+  invoice: SalesInvoice,
+  items: InstallmentItem[],
+): InstallmentItem[] {
+  const isClosedContract =
+    invoice.contract_status === 'returned' || invoice.contract_status === 'cancelled'
+  if (!isClosedContract) return items
+
+  const returnDebtPlanId = invoice.return_settlement?.installment_plan_id ?? null
+
+  return items.map((item) => {
+    if (item.status === 'paid' || item.status === 'cancelled') return item
+    if (returnDebtPlanId != null && item.installment_plan_id === returnDebtPlanId) {
+      return item
+    }
+    return {
+      ...item,
+      status: 'cancelled' as const,
+      suspended_at: null,
+      is_suspended: false,
     }
   })
 }
@@ -246,16 +273,16 @@ export function getInstallmentItems(invoice: SalesInvoice): InstallmentItem[] {
   }
 
   if (aggregated.length > 0) {
-    return aggregated
+    return normalizeClosedContractItems(invoice, aggregated)
   }
 
   const plan = getInstallmentPlan(invoice)
   if (plan?.items?.length) {
-    return plan.items
+    return normalizeClosedContractItems(invoice, plan.items)
   }
 
   if (invoice.installment_items?.length) {
-    return invoice.installment_items
+    return normalizeClosedContractItems(invoice, invoice.installment_items)
   }
 
   const planned: InstallmentItem[] = []
@@ -267,7 +294,7 @@ export function getInstallmentItems(invoice: SalesInvoice): InstallmentItem[] {
     planned.push(...plannedItemsFromPlan(resolved, invoice, lineTotal))
   }
 
-  return planned
+  return normalizeClosedContractItems(invoice, planned)
 }
 
 export interface LegacyScheduleCredit {
@@ -348,15 +375,21 @@ export function reconcileContractLedger(invoice: SalesInvoice): ContractLedger {
 
   let activeOutstanding = 0
   let totalDiscount = 0
+  const isClosedContract =
+    invoice.contract_status === 'returned' || invoice.contract_status === 'cancelled'
+  const returnDebtPlanId = invoice.return_settlement?.installment_plan_id ?? null
+
   for (const item of items) {
     const confirmed = appliedByItem.get(item.id) ?? 0
     const rewardPaid = rewardPaidByItem.get(item.id) ?? 0
     const discount = installmentDiscountAmount(item)
     totalDiscount += discount
+    const isReturnDebtItem = returnDebtPlanId != null && item.installment_plan_id === returnDebtPlanId
     const isInactive =
       item.status === 'cancelled' ||
       Boolean(item.is_suspended || item.suspended_at) ||
-      Boolean(item.is_ownership_transferred || item.ownership_transferred_at)
+      Boolean(item.is_ownership_transferred || item.ownership_transferred_at) ||
+      (isClosedContract && !isReturnDebtItem)
     const legacy = Math.max(0, Number(item.paid_amount ?? 0) - confirmed - rewardPaid)
     if (legacy > 0.009) {
       legacyCredits.push({

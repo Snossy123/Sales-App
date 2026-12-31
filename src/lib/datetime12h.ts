@@ -54,7 +54,26 @@ export function formatDatetimeLocal(parts: DateTime12hParts): string {
 export function formatDatetime12hDisplay(value: string | null | undefined): string {
   if (!value) return '—'
 
-  const parts = parseDatetimeLocal(value)
+  const trimmed = value.trim()
+  // Strings with an explicit timezone offset (Z or ±HH:MM) represent a real instant:
+  // format consistently in Africa/Cairo rather than stripping the offset.
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/.test(trimmed)) {
+    const instant = new Date(trimmed)
+    if (!Number.isNaN(instant.getTime())) {
+      return instant.toLocaleString('ar-EG', {
+        timeZone: 'Africa/Cairo',
+        numberingSystem: 'latn',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      })
+    }
+  }
+
+  const parts = parseDatetimeLocal(trimmed)
   if (!parts) return value
 
   const d = new Date(formatDatetimeLocal(parts))

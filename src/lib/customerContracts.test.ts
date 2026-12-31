@@ -778,4 +778,80 @@ describe('getInstallmentItems after return debt settlement', () => {
     expect(ledger.downPaymentUnverified).toBe(0)
     expect(ledger.confirmedOutstanding).toBe(0)
   })
+
+  it('marks all 6 planned upcoming installments as cancelled and remaining 0 when returned before review', () => {
+    const returnedBeforeReview = invoice({
+      total: 7290,
+      paid_amount: 0,
+      balance_due: 0,
+      contract_status: 'returned',
+      review_status: 'cancelled',
+      lines: [
+        {
+          id: 1,
+          unit_price: 7290,
+          line_total: 7290,
+          payment_term: 'installment',
+          installment_plan: {
+            id: 90,
+            sales_invoice_line_id: 1,
+            down_payment: 0,
+            installment_count: 6,
+            installment_amount: 1215,
+            interval_type: 'monthly',
+            first_due_date: '2027-01-31',
+            items: [],
+          },
+        },
+      ],
+      payment_transactions: [],
+    })
+
+    const items = getInstallmentItems(returnedBeforeReview)
+    expect(items).toHaveLength(6)
+    expect(items.every((item) => item.status === 'cancelled')).toBe(true)
+    const ledger = reconcileContractLedger(returnedBeforeReview)
+    expect(ledger.confirmedOutstanding).toBe(0)
+    expect(ledger.confirmedOverdue).toBe(0)
+  })
+
+  it('preserves historically paid items and cancels unpaid stale items on a returned contract', () => {
+    const returnedWithStale = invoice({
+      total: 8505,
+      paid_amount: 1215,
+      balance_due: 0,
+      contract_status: 'returned',
+      lines: [
+        {
+          id: 1,
+          unit_price: 8505,
+          line_total: 8505,
+          payment_term: 'installment',
+          installment_plan: {
+            id: 91,
+            sales_invoice_line_id: 1,
+            down_payment: 0,
+            installment_count: 7,
+            items: [
+              { id: 1, due_date: '2026-11-30', amount: 1215, paid_amount: 1215, status: 'paid' },
+              { id: 2, due_date: '2027-01-31', amount: 1215, paid_amount: 0, status: 'pending' },
+              { id: 3, due_date: '2027-02-28', amount: 1215, paid_amount: 0, status: 'pending' },
+              { id: 4, due_date: '2027-03-31', amount: 1215, paid_amount: 0, status: 'pending' },
+              { id: 5, due_date: '2027-04-30', amount: 1215, paid_amount: 0, status: 'pending' },
+              { id: 6, due_date: '2027-05-31', amount: 1215, paid_amount: 0, status: 'pending' },
+              { id: 7, due_date: '2027-06-30', amount: 1215, paid_amount: 0, status: 'pending' },
+            ],
+          },
+        },
+      ],
+      payment_transactions: [],
+    })
+
+    const items = getInstallmentItems(returnedWithStale)
+    expect(items.filter((item) => item.status === 'paid')).toHaveLength(1)
+    expect(items.filter((item) => item.status === 'cancelled')).toHaveLength(6)
+    const ledger = reconcileContractLedger(returnedWithStale)
+    expect(ledger.confirmedOutstanding).toBe(0)
+    expect(ledger.confirmedOverdue).toBe(0)
+  })
 })

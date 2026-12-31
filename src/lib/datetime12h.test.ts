@@ -70,4 +70,11 @@ describe('datetime12h', () => {
     expect(formatDatetime12hDisplay(undefined)).toBe('—')
     expect(formatDatetime12hDisplay('')).toBe('—')
   })
+
+  it('converts UTC/offset ISO timestamps to Africa/Cairo time', () => {
+    // 16:34 UTC on 2026-12-31 is 18:34 (06:34 م) in Africa/Cairo (UTC+2)
+    const formatted = formatDatetime12hDisplay('2026-12-31T16:34:00+00:00')
+    expect(formatted).toContain('06:34')
+    expect(formatted).not.toContain('04:34')
+  })
 })
