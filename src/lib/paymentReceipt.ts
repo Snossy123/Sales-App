@@ -1,6 +1,6 @@
 import { api } from '../api/client'
 import type { PaymentTransaction, SalesInvoice } from '../api/types'
-import { printPaymentReceiptById } from './printPaymentReceipt'
+import { printPaymentReceiptsByIds } from './printPaymentReceipt'
 
 const autoPrintedKeys = new Set<string>()
 
@@ -19,6 +19,12 @@ function markAutoPrinted(key: string): boolean {
   return true
 }
 
+export function normalizeReceiptIds(ids: Array<number | undefined | null>): number[] {
+  return [...new Set(ids.filter((id): id is number => typeof id === 'number' && id > 0))].sort(
+    (a, b) => a - b,
+  )
+}
+
 export function openPaymentReceiptPrint(
   paymentId: number,
   options?: { reprint?: boolean; autoPrint?: boolean },
@@ -30,29 +36,46 @@ export function openPaymentReceiptPrint(
   window.open(`/payments/${paymentId}/receipt${qs ? `?${qs}` : ''}`, '_blank', 'noopener,noreferrer')
 }
 
+export function openPaymentReceiptsPrint(
+  paymentIds: number[],
+  options?: { reprint?: boolean; autoPrint?: boolean },
+): void {
+  const ids = normalizeReceiptIds(paymentIds)
+  if (ids.length === 0) return
+  if (ids.length === 1) {
+    openPaymentReceiptPrint(ids[0], options)
+    return
+  }
+
+  const params = new URLSearchParams()
+  params.set('ids', ids.join(','))
+  if (options?.autoPrint !== false) params.set('print', '1')
+  if (options?.reprint) params.set('reprint', '1')
+  window.open(`/payments/${ids[0]}/receipt?${params.toString()}`, '_blank', 'noopener,noreferrer')
+}
+
 export function collectionReceiptIds(
   data?: { id?: number; related_payment_ids?: number[] } | null,
 ): number[] {
-  const ids = [data?.id, ...(data?.related_payment_ids ?? [])]
-    .filter((id): id is number => typeof id === 'number' && id > 0)
-  return [...new Set(ids)]
+  return normalizeReceiptIds([data?.id, ...(data?.related_payment_ids ?? [])])
 }
 
-/** Print the consolidated receipt directly in the same tab immediately after collection. */
+/** Print ALL related receipts independently inside a single print job immediately after collection. */
 export function openCollectionReceipts(
   data?: { id?: number; related_payment_ids?: number[] } | null,
 ): void {
   const ids = collectionReceiptIds(data)
   if (ids.length === 0) return
-  const lastId = ids[ids.length - 1]
-  void printPaymentReceiptById(lastId).catch(() => {
-    openPaymentReceiptPrint(lastId)
+  void printPaymentReceiptsByIds(ids).catch(() => {
+    openPaymentReceiptsPrint(ids)
   })
 }
 
 /**
- * Automatically print the payment receipt ONCE after saving/confirming a contract,
- * service, renewal, or ownership transfer ONLY when an actual payment > 0 exists.
+ * Automatically print ALL active positive payment receipts on a contract/service/renewal/transfer
+ * (e.g., down payment + installation fee + transportation fee) ONCE after save/confirm.
+ * Each receipt is printed independently with its own number, amount, source label, payment method,
+ * approval status, and remaining contract balance. Strictly read-only (never creates/duplicates payments).
  */
 export async function autoPrintInvoicePaymentReceipt(
   invoice?: Pick<SalesInvoice, 'id' | 'paid_amount' | 'payment_transactions'> | null,
@@ -77,16 +100,16 @@ export async function autoPrintInvoicePaymentReceipt(
     }
   }
 
-  if (activePayments.length === 0) return false
+  const ids = normalizeReceiptIds(activePayments.map((tx) => tx.id))
+  if (ids.length === 0) return false
 
-  const target = activePayments[activePayments.length - 1]
-  const dedupeKey = `invoice:${invoice.id}:payment:${target.id}`
+  const dedupeKey = `invoice:${invoice.id}:payments:${ids.join(',')}`
   if (!markAutoPrinted(dedupeKey)) return false
 
   try {
-    await printPaymentReceiptById(target.id, { reprint: false })
+    await printPaymentReceiptsByIds(ids, { reprint: false })
   } catch {
-    openPaymentReceiptPrint(target.id, { reprint: false })
+    openPaymentReceiptsPrint(ids, { reprint: false })
   }
   return true
 }

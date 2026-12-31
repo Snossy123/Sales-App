@@ -2,25 +2,13 @@ import { forwardRef } from 'react'
 import type { GeneralSettings, OrganizationProfile, PaymentTransactionReceipt } from '../../api/types'
 import { CUSTOMER_SUPPORT_PHONE } from '../../lib/companyContacts'
 import { contractKindLabel } from '../../lib/contractKinds'
-import { extractTransferDetail, paymentMethodLabels } from '../../lib/paymentSources'
+import { extractTransferDetail } from '../../lib/paymentSources'
+import {
+  resolvePaymentMethodLabel,
+  resolveReceiptOperationLabel,
+} from '../../lib/paymentReceiptConsolidation'
 import { resolvePublicStorageUrl } from '../../lib/storageUrl'
 import { useOrgSettingsStore } from '../../stores/orgSettingsStore'
-
-const paymentSourceLabels: Record<string, string> = {
-  installment: 'قسط',
-  external: 'تحصيل خارجي',
-  down_payment: 'مقدم',
-  pos_cash: 'دفعة تعاقد',
-  transportation_fee: 'رسوم تنقلات',
-  contract_disbursement: 'أمر دفع',
-  service: 'خدمة',
-  subscription_renewal: 'تجديد اشتراك',
-  ownership_transfer: 'نقل ملكية',
-  contract_return_debt: 'مديونية استرجاع',
-  distributor_balance: 'رصيد موزع',
-  verification: 'تحقق من سجل قديم',
-  refund: 'استرداد',
-}
 
 const reviewStatusLabels: Record<string, string> = {
   pending: 'قيد المراجعة',
@@ -165,12 +153,14 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
     .filter(Boolean)
     .join(' — ')
   const deviceSerial = payment.device_serial?.trim() || null
-  const paymentMethodLabel =
-    paymentMethodLabels[payment.payment_method ?? ''] ?? payment.payment_method ?? '—'
-  const referenceText =
-    payment.reference?.trim() ||
-    transferDetail?.sender_transfer_number?.trim() ||
-    null
+  const batchLines = payment.batch_lines && payment.batch_lines.length > 1 ? payment.batch_lines : null
+  const hasMixedMethods = Boolean(payment.has_mixed_payment_methods)
+  const paymentMethodLabel = payment.payment_method_summary
+    ? payment.payment_method_summary
+    : resolvePaymentMethodLabel(payment.payment_method)
+  const referenceText = !batchLines
+    ? (payment.reference?.trim() || transferDetail?.sender_transfer_number?.trim() || null)
+    : null
   const remainingBalance =
     typeof payment.contract_balance_after === 'number'
       ? Math.max(0, payment.contract_balance_after)
@@ -189,16 +179,20 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
       ? 'مستند عكسي — استرداد'
       : isRefunded
         ? 'إيصال دفعة مستردة'
-        : isInstallmentPayment
-          ? 'إيصال تحصيل'
-          : 'إيصال دفع'
+        : batchLines
+          ? 'إيصال دفع مجمع'
+          : isInstallmentPayment
+            ? 'إيصال تحصيل'
+            : 'إيصال دفع'
   const amountLabel = isVoided
     ? 'المبلغ الملغى / المعكوس'
     : isRefundDoc
       ? 'المبلغ المسترد'
-      : displayAllocations.length > 1
-        ? 'إجمالي الدفعة المحصّلة'
-        : 'المبلغ المدفوع'
+      : batchLines
+        ? 'الإجمالي المدفوع'
+        : displayAllocations.length > 1
+          ? 'إجمالي الدفعة المحصّلة'
+          : 'المبلغ المدفوع'
 
   return (
     <article ref={ref} className={`payment-receipt${isReversal ? ' payment-receipt--reversal' : ''}`}>
@@ -259,10 +253,42 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
                 <dd dir="ltr">{deviceSerial}</dd>
               </div>
             ) : null}
-            <div className="pr-row">
-              <dt>نوع العملية :</dt>
-              <dd>{paymentSourceLabels[payment.payment_source ?? ''] ?? payment.payment_source ?? '—'}</dd>
-            </div>
+            {batchLines ? (
+              <div className="pr-alloc-block pr-lines-block">
+                <div className="pr-alloc-heading">تفاصيل البنود المدفوعة :</div>
+                {batchLines.map((line) => {
+                  const showMethodOrRef = hasMixedMethods || Boolean(line.reference) || Boolean(line.account_number)
+                  const recipientInfo = [line.beneficiary_name, line.bank_name].filter(Boolean).join(' — ')
+                  return (
+                    <div key={line.id} className="pr-line-item">
+                      <div className="pr-line-top">
+                        <span>
+                          {line.label} (<span dir="ltr">{line.transaction_number}</span>)
+                        </span>
+                        <span className="pr-nowrap">{formatMoney(Number(line.amount))}</span>
+                      </div>
+                      {showMethodOrRef ? (
+                        <div className="pr-line-sub">
+                          <span>{line.payment_method_label}</span>
+                          {line.reference ? (
+                            <span dir="ltr"> · مرجع: {line.reference}</span>
+                          ) : null}
+                          {line.account_number ? (
+                            <span dir="ltr"> · إلى: {line.account_number}</span>
+                          ) : null}
+                          {recipientInfo ? <span> ({recipientInfo})</span> : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+            ) : (
+              <div className="pr-row">
+                <dt>نوع العملية :</dt>
+                <dd>{resolveReceiptOperationLabel(payment)}</dd>
+              </div>
+            )}
             {isInstallmentPayment && installmentNumberText ? (
               <div className="pr-row">
                 <dt>رقم القسط :</dt>
@@ -299,7 +325,7 @@ export const PaymentReceiptDocument = forwardRef<HTMLElement, Props>(function Pa
                 <dd dir="ltr">{referenceText}</dd>
               </div>
             ) : null}
-            {transferDetail ? (
+            {!batchLines && transferDetail ? (
               <div className="pr-transfer-block">
                 <div className="pr-transfer-heading">تفاصيل الدفع :</div>
                 {transferDetail.sender_transfer_number ? (

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { PaymentTransactionReceipt } from '../../api/types'
 import { CUSTOMER_SUPPORT_PHONE } from '../../lib/companyContacts'
 import { PAYMENT_RECEIPT_PRINT_CSS } from '../../lib/paymentReceiptPrintStyles'
+import { consolidatePaymentReceipts } from '../../lib/paymentReceiptConsolidation'
 import { PaymentReceiptDocument } from './PaymentReceiptDocument'
 
 function renderReceipt(payment: PaymentTransactionReceipt, reprint = false): string {
@@ -16,8 +17,79 @@ describe('PaymentReceiptDocument', () => {
     expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('max-width: 100%;')
     expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('margin: 0 auto;')
     expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('size: 72mm auto;')
+    expect(PAYMENT_RECEIPT_PRINT_CSS).toContain('page-break-after: always;')
     expect(PAYMENT_RECEIPT_PRINT_CSS).not.toContain('76mm')
     expect(PAYMENT_RECEIPT_PRINT_CSS).not.toContain('80mm')
+  })
+
+  it('consolidates INV-000269 three payments into ONE itemized receipt totalling 740 EGP with per-line method, ref, status, and unchanged remaining balance', () => {
+    const consolidated = consolidatePaymentReceipts([
+      {
+        id: 501,
+        transaction_number: 'PAY-000501',
+        amount: 90,
+        status: 'active',
+        payment_source: 'transportation_fee',
+        payment_method: 'wallet',
+        sender_transfer_number: '01023489765',
+        sales_invoice: { id: 269, invoice_number: 'INV-000269', contract_kind: 'new_contract', review_status: 'pending' },
+        contract_balance_after: 1500,
+      },
+      {
+        id: 499,
+        transaction_number: 'PAY-000499',
+        amount: 500,
+        status: 'active',
+        payment_source: 'down_payment',
+        payment_method: 'cash',
+        sales_invoice: { id: 269, invoice_number: 'INV-000269', contract_kind: 'new_contract', review_status: 'pending' },
+        contract_balance_after: 1500,
+      },
+      {
+        id: 500,
+        transaction_number: 'PAY-000500',
+        amount: 150,
+        status: 'active',
+        payment_source: 'pos_cash',
+        notes: 'رسوم تركيب',
+        payment_method: 'cash',
+        sales_invoice: { id: 269, invoice_number: 'INV-000269', contract_kind: 'new_contract', review_status: 'pending' },
+        contract_balance_after: 1500,
+      },
+    ])
+
+    expect(consolidated).not.toBeNull()
+    expect(consolidated!.batch_total).toBe(740)
+    expect(consolidated!.batch_transaction_numbers).toEqual(['PAY-000499', 'PAY-000500', 'PAY-000501'])
+    expect(consolidated!.has_mixed_payment_methods).toBe(true)
+    expect(consolidated!.payment_method_summary).toBe('نقدي + محفظة')
+
+    const html = renderReceipt(consolidated!)
+    expect(html).toContain('إيصال دفع مجمع')
+    expect(html).toContain('INV-000269')
+    expect(html).toContain('مقدم جهاز GPS')
+    expect(html).toContain('PAY-000499')
+    expect(html).toContain('500 ج.م')
+    expect(html).toContain('رسوم تركيب')
+    expect(html).toContain('PAY-000500')
+    expect(html).toContain('150 ج.م')
+    expect(html).toContain('رسوم تنقلات')
+    expect(html).toContain('PAY-000501')
+    expect(html).toContain('90 ج.م')
+    expect(html).toContain('الإجمالي المدفوع')
+    expect(html).toContain('740 ج.م')
+    expect(html).toContain('نقدي + محفظة')
+    expect(html).toContain('01023489765')
+    expect(html).not.toContain('دفعة تعاقد كاش')
+    expect(html).toContain('قيد المراجعة')
+    expect(html).toContain('المتبقي على العقد :')
+    expect(html).toContain('1,500 ج.م')
+
+    // Reprint renders the exact same consolidated receipt with copy badge
+    const reprintHtml = renderReceipt(consolidated!, true)
+    expect(reprintHtml).toContain('نسخة — إعادة طباعة')
+    expect(reprintHtml).toContain('740 ج.م')
+    expect(reprintHtml).toContain('1,500 ج.م')
   })
 
   it('includes contract type/number, device serial, remaining balance, approval status, employee, branch, and support number', () => {

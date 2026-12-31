@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, getErrorMessage } from '../../../api/client'
 import type { Employee, PaginatedResponse, SupportTask, SupportTaskStatus } from '../../../api/types'
-import { userHasPermission } from '../../../lib/access'
+import { userCanPerform, userHasPermission } from '../../../lib/access'
 import { useAuthStore } from '../../../stores/authStore'
 import { AsyncState } from '../../../components/AsyncState'
 import { DataTable } from '../../../components/DataTable'
@@ -29,6 +30,7 @@ export function SupportTasksAdminPage() {
   const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const canAssign = userHasPermission(user, 'support.assign_tasks')
+  const canManageCases = userCanPerform(user, 'contract_cases.manage')
   const [statusFilter, setStatusFilter] = useState<SupportTaskStatus | ''>('')
   const [employeeFilter, setEmployeeFilter] = useState<number | ''>('')
   const [completeTask, setCompleteTask] = useState<SupportTask | null>(null)
@@ -184,7 +186,31 @@ export function SupportTasksAdminPage() {
           keyExtractor={(row) => row.id}
           pageSize={15}
           columns={[
-            { key: 'invoice_number', header: 'العقد', render: (row) => row.invoice_number ?? '—' },
+            {
+              key: 'invoice_number',
+              header: 'العقد',
+              render: (row) =>
+                row.sales_invoice_id ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Link
+                      to={`/contracts/${row.sales_invoice_id}`}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      {row.invoice_number ?? `#${row.sales_invoice_id}`}
+                    </Link>
+                    {canManageCases && (
+                      <Link
+                        to={`/contracts/${row.sales_invoice_id}?tab=problems`}
+                        className="rounded border border-outline-variant px-1.5 py-0.5 text-[11px] text-on-surface hover:bg-surface-container"
+                      >
+                        المشكلة / الاستبدال
+                      </Link>
+                    )}
+                  </div>
+                ) : (
+                  row.invoice_number ?? '—'
+                ),
+            },
             { key: 'customer_name', header: 'العميل', render: (row) => row.customer_name ?? '—' },
             { key: 'serial_number', header: 'السيريال', render: (row) => row.serial_number ?? '—' },
             { key: 'vehicle_info', header: 'المركبة', render: (row) => row.vehicle_info ?? row.vehicle_type ?? '—' },

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { api } from '../api/client'
 import type { PaymentTransactionReceipt } from '../api/types'
 import { PaymentReceiptDocument } from '../components/payments/PaymentReceiptDocument'
+import { consolidatePaymentReceipts } from './paymentReceiptConsolidation'
 import { useOrgSettingsStore } from '../stores/orgSettingsStore'
 import { PAYMENT_RECEIPT_PRINT_CSS } from './paymentReceiptPrintStyles'
 
@@ -154,21 +155,42 @@ export async function printPaymentReceiptElement(receiptEl: HTMLElement): Promis
   await printPaymentReceiptHtml(receiptHtml)
 }
 
-export async function printPaymentReceiptById(
-  paymentId: number,
+export async function printPaymentReceiptsByIds(
+  paymentIds: number[],
   options?: { reprint?: boolean },
 ): Promise<void> {
-  const { data } = await api.get<PaymentTransactionReceipt>(`/payment-transactions/${paymentId}`, {
-    params: { for_print: 1 },
-  })
+  const ids = [...new Set(paymentIds.filter((id) => typeof id === 'number' && id > 0))].sort(
+    (a, b) => a - b,
+  )
+  if (ids.length === 0) return
+
+  const responses = await Promise.all(
+    ids.map((paymentId) =>
+      api.get<PaymentTransactionReceipt>(`/payment-transactions/${paymentId}`, {
+        params: { for_print: 1 },
+      }),
+    ),
+  )
+
+  const consolidated = consolidatePaymentReceipts(responses.map((res) => res.data))
+  if (!consolidated) return
+
   const { organization, general } = useOrgSettingsStore.getState()
   const html = renderToStaticMarkup(
     createElement(PaymentReceiptDocument, {
-      payment: data,
+      payment: consolidated,
       organization,
       general,
       reprint: Boolean(options?.reprint),
     }),
   )
+
   await printPaymentReceiptHtml(html)
+}
+
+export async function printPaymentReceiptById(
+  paymentId: number,
+  options?: { reprint?: boolean },
+): Promise<void> {
+  await printPaymentReceiptsByIds([paymentId], options)
 }

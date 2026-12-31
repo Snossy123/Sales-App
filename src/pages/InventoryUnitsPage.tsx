@@ -13,6 +13,8 @@ import { SalesPageShell } from '../components/SalesPageShell'
 import { StatusBadge } from '../components/StatusBadge'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { resolveInventoryUnitSerial } from '../lib/deviceSerials'
+import { userCanPerform } from '../lib/access'
+import { useAuthStore } from '../stores/authStore'
 import { formatNumber } from '../lib/format'
 import {
   parseMultiIntParam,
@@ -124,6 +126,8 @@ const STATE_BADGE_MAP: Record<string, string> = {
 }
 
 export function InventoryUnitsPage() {
+  const user = useAuthStore((s) => s.user)
+  const canManageCases = userCanPerform(user, 'contract_cases.manage')
   const [searchParams, setSearchParams] = useSearchParams()
   const [page, setPage] = useState(1)
   const [searchText, setSearchText] = useState(() => searchParams.get('search') ?? '')
@@ -850,9 +854,19 @@ export function InventoryUnitsPage() {
                   render: (row) => {
                     if (row.sales_invoice) {
                       return (
-                        <Link to={`/contracts/${row.sales_invoice.id}`} className="text-xs font-semibold text-primary hover:underline">
-                          {row.sales_invoice.invoice_number || `#${row.sales_invoice.id}`}
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link to={`/contracts/${row.sales_invoice.id}`} className="text-xs font-semibold text-primary hover:underline">
+                            {row.sales_invoice.invoice_number || `#${row.sales_invoice.id}`}
+                          </Link>
+                          {canManageCases && (
+                            <Link
+                              to={`/contracts/${row.sales_invoice.id}?tab=problems`}
+                              className="rounded border border-outline-variant px-1.5 py-0.5 text-[11px] font-medium text-on-surface hover:bg-surface-container"
+                            >
+                              مشكلة / استبدال
+                            </Link>
+                          )}
+                        </div>
                       )
                     }
                     if (row.custody_employee) return `موظف: ${row.custody_employee.name}`

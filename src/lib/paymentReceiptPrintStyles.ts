@@ -210,6 +210,35 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.pr-line-item {
+  padding: 0.8mm 1mm;
+  border-bottom: 1px dashed #d5dce7;
+}
+
+.pr-line-item:last-child {
+  border-bottom: none;
+}
+
+.pr-line-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2mm;
+  font-size: 8.4pt;
+  font-weight: 800;
+  color: #0f2042;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-line-sub {
+  margin-top: 0.3mm;
+  font-size: 7.4pt;
+  font-weight: 600;
+  color: #1f3358;
+  text-align: right;
+  word-break: break-word;
+}
+
 .pr-transfer-block {
   padding: 1.2mm 0;
   border-bottom: 1px dotted #c6cedb;
@@ -371,5 +400,7 @@ body {
   @page { margin: 0; size: 72mm auto; }
   html, body { width: 100%; }
   .payment-receipt { width: 70mm; max-width: 100%; margin: 0 auto; }
+  .pr-sheet { display: block; page-break-inside: avoid; break-inside: avoid; }
+  .pr-sheet:not(:last-child) { page-break-after: always; break-after: page; }
 }
 `

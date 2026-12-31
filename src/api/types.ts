@@ -1305,6 +1305,9 @@ export interface PaymentTransaction {
     late_fee: number
     amount: number
   }[]
+  batch_lines?: PaymentReceiptBatchLine[]
+  payment_method_summary?: string | null
+  has_mixed_payment_methods?: boolean
   contract_balance_after?: number | null
   installment_remaining_after?: number | null
   installments_remaining_total?: number | null
@@ -1317,6 +1320,19 @@ export interface PaymentTransaction {
     beneficiary_name?: string | null
     bank_name?: string | null
   } | null
+}
+
+export interface PaymentReceiptBatchLine {
+  id: number
+  transaction_number: string
+  label: string
+  amount: number
+  payment_method?: string | null
+  payment_method_label: string
+  reference?: string | null
+  account_number?: string | null
+  beneficiary_name?: string | null
+  bank_name?: string | null
 }
 
 export type PaymentTransactionReceipt = PaymentTransaction

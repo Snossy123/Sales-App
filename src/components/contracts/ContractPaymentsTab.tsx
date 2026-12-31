@@ -4,7 +4,7 @@ import { api } from '../../api/client'
 import type { InstallmentDiscount, PaymentTransaction, SalesInvoice } from '../../api/types'
 import { formatContractMoney, reconcileContractLedger } from '../../lib/customerContracts'
 import { formatDatetime12hDisplay } from '../../lib/datetime12h'
-import { openPaymentReceiptPrint } from '../../lib/paymentReceipt'
+import { openPaymentReceiptPrint, openPaymentReceiptsPrint } from '../../lib/paymentReceipt'
 import { userCanPerform } from '../../lib/access'
 import { useAuthStore } from '../../stores/authStore'
 import { PaymentVerificationPanel } from './PaymentVerificationPanel'
@@ -98,6 +98,14 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
     return Math.round(Math.max(voided, refunded) * 100) / 100
   }, [payments])
 
+  const activePositiveIds = useMemo(
+    () =>
+      payments
+        .filter((payment) => payment.status === 'active' && Number(payment.amount ?? 0) > 0 && !payment.refund_of_id)
+        .map((payment) => payment.id)
+        .sort((a, b) => a - b),
+    [payments],
+  )
   const legacyCredits = ledger.legacyCredits
   const discounts = invoice.installment_discounts ?? []
 
@@ -108,6 +116,17 @@ export function ContractPaymentsTab({ invoice, active }: ContractPaymentsTabProp
         isError={shouldFetchFallback && fallbackQuery.isError}
         error={fallbackQuery.error}
       >
+        {activePositiveIds.length > 1 ? (
+          <div className="mb-sm flex justify-end">
+            <button
+              type="button"
+              onClick={() => openPaymentReceiptsPrint(activePositiveIds, { reprint: true })}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface-container-lowest px-md py-1.5 text-xs font-semibold text-primary hover:bg-primary/5"
+            >
+              إعادة طباعة الإيصال المجمع ({activePositiveIds.length})
+            </button>
+          </div>
+        ) : null}
         {reversedTotal > 0 ? (
           <div className="mb-sm rounded-lg border border-error/30 bg-error/5 px-md py-sm text-sm text-error">
             إجمالي المبالغ المعكوسة / المستردة على هذا العقد: <strong>{formatContractMoney(reversedTotal)}</strong>

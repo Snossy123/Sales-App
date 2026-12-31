@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -7,6 +7,8 @@ import { AsyncState } from '../components/AsyncState'
 import { PaymentReceiptDocument } from '../components/payments/PaymentReceiptDocument'
 import { Icon } from '../components/Icon'
 import { useOrgSettingsBootstrap } from '../hooks/useOrgSettings'
+import { normalizeReceiptIds } from '../lib/paymentReceipt'
+import { consolidatePaymentReceipts } from '../lib/paymentReceiptConsolidation'
 import { printPaymentReceiptElement } from '../lib/printPaymentReceipt'
 import '../styles/payment-receipt.css'
 
@@ -19,21 +21,35 @@ export function PaymentReceiptPrintPage() {
   const hasAutoPrinted = useRef(false)
   const receiptRef = useRef<HTMLElement | null>(null)
 
+  const receiptIds = useMemo(() => {
+    const rawIds = searchParams.get('ids')
+    if (rawIds) {
+      const parsed = rawIds.split(',').map((part) => Number(part.trim()))
+      const clean = normalizeReceiptIds(parsed)
+      if (clean.length > 0) return clean
+    }
+    const single = Number(id)
+    return Number.isInteger(single) && single > 0 ? [single] : []
+  }, [id, searchParams])
+
   const query = useQuery({
-    queryKey: ['payment-transactions', 'receipt', id],
+    queryKey: ['payment-transactions', 'receipts', receiptIds.join(',')],
     queryFn: async () => {
-      const { data } = await api.get<PaymentTransactionReceipt>(`/payment-transactions/${id}`, {
-        params: { for_print: 1 },
-      })
-      return data
+      const responses = await Promise.all(
+        receiptIds.map((receiptId) =>
+          api.get<PaymentTransactionReceipt>(`/payment-transactions/${receiptId}`, {
+            params: { for_print: 1 },
+          }),
+        ),
+      )
+      return consolidatePaymentReceipts(responses.map((res) => res.data))
     },
-    enabled: Boolean(id),
+    enabled: receiptIds.length > 0,
   })
 
   const handlePrint = async () => {
-    const receiptEl = receiptRef.current
-    if (!receiptEl) return
-    await printPaymentReceiptElement(receiptEl)
+    if (!receiptRef.current) return
+    await printPaymentReceiptElement(receiptRef.current)
   }
 
   useEffect(() => {
@@ -63,7 +79,7 @@ export function PaymentReceiptPrintPage() {
         </Link>
         <button type="button" onClick={() => void handlePrint()}>
           <Icon name="print" size={18} />
-          طباعة الإيصال
+          {receiptIds.length > 1 ? 'طباعة الإيصال المجمع' : 'طباعة الإيصال'}
         </button>
       </div>
 

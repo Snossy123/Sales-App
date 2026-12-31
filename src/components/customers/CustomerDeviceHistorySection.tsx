@@ -8,6 +8,8 @@ import { renewalTypeLabels } from '../../lib/contractFields'
 import { StatusBadge } from '../StatusBadge'
 import { Icon } from '../Icon'
 import { describeDeviceSerials } from '../../lib/deviceSerials'
+import { userCanPerform } from '../../lib/access'
+import { useAuthStore } from '../../stores/authStore'
 import { CustomerLegacyDevicesFields } from './CustomerLegacyDevicesFields'
 import {
   emptyLegacyDeviceDraft,
@@ -27,6 +29,8 @@ export function CustomerDeviceHistorySection({
   invoices,
   initialWarning = null,
 }: CustomerDeviceHistorySectionProps) {
+  const user = useAuthStore((s) => s.user)
+  const canManageCases = userCanPerform(user, 'contract_cases.manage')
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
   const [devices, setDevices] = useState<LegacyDeviceDraft[]>([emptyLegacyDeviceDraft()])
@@ -229,6 +233,14 @@ export function CustomerDeviceHistorySection({
                     const badge = resolveDeviceBadge(device, invoice)
                     return <StatusBadge status={badge.status} label={badge.label} />
                   })()}
+                  {canManageCases && device.sales_invoice_id && (device.contract_status ?? invoice?.contract_status) !== 'cancelled' && (device.contract_status ?? invoice?.contract_status) !== 'returned' ? (
+                    <Link
+                      to={`/contracts/${device.sales_invoice_id}?tab=problems`}
+                      className="rounded border border-outline-variant px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/5"
+                    >
+                      مشكلة / استبدال
+                    </Link>
+                  ) : null}
                 </li>
               )
             })}
