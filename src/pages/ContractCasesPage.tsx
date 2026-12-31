@@ -53,7 +53,7 @@ interface ContractCaseRow extends PreliminaryCaseTarget {
   created_at?: string | null
   opened_by?: number | { id: number; name: string } | null
   opened_by_user?: { id: number; name: string } | null
-  sales_invoice?: Pick<SalesInvoice, 'id' | 'invoice_number' | 'warehouse_id'> & {
+  sales_invoice?: Pick<SalesInvoice, 'id' | 'invoice_number' | 'warehouse_id' | 'contract_status'> & {
     customer?: { id: number; name: string; phone?: string | null } | null
   }
 }
